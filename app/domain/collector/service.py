@@ -113,10 +113,11 @@ def collect_commits(
                 additions += added
                 deletions += deleted
 
-        committed_at_raw = commit.committed_date or commit.created_at
+        # 使用 authored_date 而不是 committed_date，以获取原始提交时间而不是合并时间
+        authored_date_raw = commit.authored_date or commit.committed_date or commit.created_at
         committed_at = (
-            datetime.fromisoformat(committed_at_raw.replace("Z", "+00:00"))
-            if committed_at_raw
+            datetime.fromisoformat(authored_date_raw.replace("Z", "+00:00"))
+            if authored_date_raw
             else datetime.utcnow()
         )
 

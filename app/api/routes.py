@@ -1,47 +1,135 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
-from app.core.models import DailyStat
-from app.domain.processor.service import get_monthly_avg
+from app.core.models import Repo, User
+from app.domain.processor.service import (
+    get_repo_leaderboard,
+    get_repo_monthly_metrics,
+    get_repo_totals,
+    get_repo_user_commits,
+    list_repos,
+)
 
 router = APIRouter()
 
 
-@router.get("/metrics/monthly")
-def get_monthly_metrics(
-    months: int = Query(12, ge=1, le=36),
-    session: Session = Depends(get_db_session),
-) -> list[dict[str, Any]]:
-    today = date.today()
-    results: list[dict[str, Any]] = []
+def _ensure_repo(session: Session, repo_id: int) -> None:
+    repo = session.get(Repo, repo_id)
+    if repo is None:
+        raise HTTPException(status_code=404, detail="Repo not found")
 
-    repo_user_pairs = (
-        session.query(DailyStat.repo_id, DailyStat.user_id).distinct().all()
+
+def _validate_month_anchor(year: int | None, month: int | None) -> None:
+    # Require both year and month together to avoid ambiguous windows.
+    if (year is None) != (month is None):
+        raise HTTPException(
+            status_code=400, detail="year and month must be provided together"
+        )
+
+
+def _ensure_repo_user(session: Session, repo_id: int, user_id: int) -> User:
+    user = session.get(User, user_id)
+    if user is None or user.repo_id != repo_id:
+        raise HTTPException(status_code=404, detail="User not found in repo")
+    return user
+
+
+@router.get("/repos")
+def api_list_repos(session: Session = Depends(get_db_session)) -> list[dict[str, Any]]:
+    return list_repos(session)
+
+
+@router.get("/repos/{repo_id}/metrics/monthly")
+def api_repo_monthly_metrics(
+    repo_id: int = Path(..., ge=1),
+    months: int = Query(12, ge=1, le=36),
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    _validate_month_anchor(year, month)
+    _ensure_repo(session, repo_id)
+    return get_repo_monthly_metrics(
+        session,
+        repo_id=repo_id,
+        months=months,
+        year=year,
+        month=month,
     )
 
-    for repo_id, user_id in repo_user_pairs:
-        for offset in range(months):
-            year = today.year
-            month = today.month - offset
-            while month <= 0:
-                month += 12
-                year -= 1
 
-            avg = get_monthly_avg(session, repo_id, user_id, year, month)
-            results.append(
-                {
-                    "repo_id": repo_id,
-                    "user_id": user_id,
-                    "month": f"{year:04d}-{month:02d}",
-                    "avg_added": avg["avg_added"],
-                    "avg_deleted": avg["avg_deleted"],
-                }
-            )
+@router.get("/repos/{repo_id}/leaderboard")
+def api_repo_leaderboard(
+    repo_id: int = Path(..., ge=1),
+    period: str = Query("month"),
+    months: int = Query(1, ge=1, le=12),
+    limit: int = Query(20, ge=1, le=100),
+    sort: str = Query("net"),
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    if period != "month":
+        raise HTTPException(status_code=400, detail="Only period=month is supported")
+    if sort not in {"net", "added", "commits", "per_workday"}:
+        raise HTTPException(
+            status_code=400, detail="sort must be net|added|commits|per_workday"
+        )
+    _validate_month_anchor(year, month)
+    _ensure_repo(session, repo_id)
+    return get_repo_leaderboard(
+        session,
+        repo_id=repo_id,
+        months=months,
+        limit=limit,
+        sort=sort,
+        year=year,
+        month=month,
+    )
 
-    return results
+
+@router.get("/repos/{repo_id}/totals")
+def api_repo_totals(
+    repo_id: int = Path(..., ge=1),
+    period: str = Query("month"),
+    months: int = Query(1, ge=1, le=12),
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    if period != "month":
+        raise HTTPException(status_code=400, detail="Only period=month is supported")
+    _validate_month_anchor(year, month)
+    _ensure_repo(session, repo_id)
+    return get_repo_totals(session, repo_id=repo_id, months=months, year=year, month=month)
+
+
+@router.get("/repos/{repo_id}/users/{user_id}/commits")
+def api_repo_user_commits(
+    repo_id: int = Path(..., ge=1),
+    user_id: int = Path(..., ge=1),
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    _validate_month_anchor(year, month)
+    if year is None or month is None:
+        raise HTTPException(status_code=400, detail="year and month are required")
+    _ensure_repo(session, repo_id)
+    _ensure_repo_user(session, repo_id, user_id)
+    return get_repo_user_commits(
+        session,
+        repo_id=repo_id,
+        user_id=user_id,
+        year=year,
+        month=month,
+        page=page,
+        page_size=page_size,
+    )
