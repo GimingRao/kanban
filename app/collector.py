@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+import zlib
+from tqdm import tqdm
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .filters import filter_lines, is_file_excluded
+from .gitlab_client import GitLabClient
+from .models import CommitStat, User
+
+
+def _get_or_create_user(
+    session: Session,
+    repo_id: int,
+    author_email: str | None,
+    author_name: str | None,
+) -> User:
+    email = (author_email or "").strip().lower()
+    name = (author_name or "").strip() or email
+    user_key_source = email or name or "unknown"
+    gitlab_user_id = zlib.adler32(user_key_source.encode("utf-8"))
+
+    stmt = select(User).where(
+        User.repo_id == repo_id,
+        User.gitlab_user_id == gitlab_user_id,
+    )
+    user = session.execute(stmt).scalars().first()
+    if user:
+        return user
+
+    username = email.split("@", 1)[0] if email else name
+    user = User(
+        repo_id=repo_id,
+        gitlab_user_id=gitlab_user_id,
+        username=username or "unknown",
+        name=name or None,
+        email=email or None,
+    )
+    session.add(user)
+    session.flush()
+    return user
+
+
+def _commit_exists(session: Session, commit_sha: str) -> bool:
+    stmt = select(CommitStat.id).where(CommitStat.commit_sha == commit_sha)
+    return session.execute(stmt).first() is not None
+
+
+def _count_diff_lines(ext: str | None, diff_text: str) -> tuple[int, int]:
+    added_lines: list[str] = []
+    deleted_lines: list[str] = []
+
+    for raw_line in diff_text.splitlines():
+        if raw_line.startswith("+++ ") or raw_line.startswith("--- "):
+            continue
+        if raw_line.startswith("+"):
+            added_lines.append(raw_line[1:])
+        elif raw_line.startswith("-"):
+            deleted_lines.append(raw_line[1:])
+
+    filtered_added = filter_lines(ext, added_lines)
+    filtered_deleted = filter_lines(ext, deleted_lines)
+    return len(filtered_added), len(filtered_deleted)
+
+
+def collect_commits(
+    project_id: int,
+    repo_id: int,
+    since: str | None,
+    branch: str,
+    client: GitLabClient,
+    session: Session,
+) -> list[dict[str, Any]]:
+    stats: list[dict[str, Any]] = []
+    commits = client.list_commits(project_id, since, ref_name=branch)
+
+    for commit in tqdm(commits, desc=f"Project {project_id}", unit="commit"):
+        commit_sha = commit.id or commit.short_id
+        if not commit_sha:
+            continue
+        if _commit_exists(session, commit_sha):
+            continue
+
+        parents = commit.parent_ids or []
+        if len(parents) > 1:
+            continue
+
+        diff_items = client.get_commit_diff(project_id, commit_sha)
+        additions = 0
+        deletions = 0
+        files_changed = 0
+
+        for diff in diff_items:
+            if diff.get("renamed_file") and not diff.get("diff"):
+                continue
+
+            new_path = diff.get("new_path") or diff.get("old_path") or ""
+            ext = f".{new_path.rsplit('.', 1)[-1]}" if "." in new_path else None
+            if is_file_excluded(ext):
+                continue
+
+            diff_text = diff.get("diff") or ""
+            added, deleted = _count_diff_lines(ext, diff_text)
+            if added == 0 and deleted == 0 and diff.get("renamed_file"):
+                continue
+
+            if added or deleted:
+                files_changed += 1
+                additions += added
+                deletions += deleted
+
+        committed_at_raw = commit.committed_date or commit.created_at
+        committed_at = (
+            datetime.fromisoformat(committed_at_raw.replace("Z", "+00:00"))
+            if committed_at_raw
+            else datetime.utcnow()
+        )
+
+        user = _get_or_create_user(
+            session,
+            repo_id,
+            commit.author_email,
+            commit.author_name,
+        )
+
+        stats.append(
+            {
+                "repo_id": repo_id,
+                "user_id": user.id,
+                "commit_sha": commit_sha,
+                "committed_at": committed_at,
+                "additions": additions,
+                "deletions": deletions,
+                "files_changed": files_changed,
+                "message": commit.message,
+            }
+        )
+
+    return stats

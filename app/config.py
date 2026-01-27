@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, Field
+
+
+def load_yaml_config(config_path: str | Path = "config/settings.yaml") -> dict[str, Any]:
+    """
+    从YAML文件加载配置
+    """
+    config_file = Path(config_path)
+
+    # 如果指定的配置文件不存在，尝试从项目根目录查找
+    if not config_file.is_absolute():
+        project_root = Path(__file__).parent.parent
+        config_file = project_root / config_path
+
+    if not config_file.exists():
+        raise FileNotFoundError(f"配置文件不存在: {config_file}")
+
+    with open(config_file, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+class GitLabSettings(BaseModel):
+    """GitLab 配置"""
+    token: str = Field(..., description="GitLab 访问令牌")
+    base_url: str = Field("https://gitlab.com", description="GitLab 基础 URL")
+
+
+class DatabaseSettings(BaseModel):
+    """数据库配置"""
+    host: str = Field("localhost", description="数据库主机")
+    port: int = Field(5432, description="数据库端口")
+    username: str = Field(..., description="数据库用户名")
+    password: str = Field(..., description="数据库密码")
+    database: str = Field(..., description="数据库名称")
+
+    @property
+    def dsn(self) -> str:
+        """生成 PostgreSQL DSN 连接字符串"""
+        return (
+            f"postgresql://{self.username}:{self.password}"
+            f"@{self.host}:{self.port}/{self.database}"
+        )
+
+
+class AppSettings(BaseModel):
+    """应用配置"""
+    timezone: str = Field("Asia/Shanghai", description="时区")
+    schedule_time: str = Field("01:00", description="定时任务执行时间")
+
+
+class LoggingSettings(BaseModel):
+    """日志配置"""
+    level: str = Field("INFO", description="日志级别")
+    format: str = Field(
+        "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        description="日志格式"
+    )
+
+
+class RepoConfig(BaseModel):
+    """单个仓库配置"""
+    name: str
+    web_url: str
+    branch: str
+
+
+class Settings(BaseModel):
+    """应用总配置"""
+    gitlab: GitLabSettings
+    database: DatabaseSettings
+    app: AppSettings
+    logging: LoggingSettings
+    repos: list[RepoConfig]
+
+
+@lru_cache
+def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
+    """
+    获取配置实例（带缓存）
+
+    Args:
+        config_path: 配置文件路径，默认为 config/settings.yaml
+
+    Returns:
+        Settings: 配置实例
+    """
+    config_data = load_yaml_config(config_path)
+
+    return Settings(
+        gitlab=GitLabSettings(**config_data.get("gitlab", {})),
+        database=DatabaseSettings(**config_data.get("database", {})),
+        app=AppSettings(**config_data.get("app", {})),
+        logging=LoggingSettings(**config_data.get("logging", {})),
+        repos=[RepoConfig(**repo) for repo in config_data.get("repos", [])]
+    )

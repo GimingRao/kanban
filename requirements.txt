@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+python-gitlab
+sqlalchemy
+psycopg
+alembic
+apscheduler
+pydantic
+chinese-calendar
+httpx
+pytest
+pytest-asyncio
+pyyaml
+tqdm

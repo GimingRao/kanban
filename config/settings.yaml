@@ -1,0 +1,40 @@
+# GitLab 配置
+gitlab:
+  # GitLab 访问令牌
+  token: x8yac1_HNsuPy476xisv
+  # GitLab 基础 URL
+  base_url: http://172.16.0.9:30000
+
+# PostgreSQL 数据库配置
+database:
+  # 数据库连接参数
+  host: 192.168.2.121
+  port: 5432
+  username: postgres
+  password: Postgres_Rozh123srv
+  database: kanban
+
+# GitLab 仓库列表
+repos:
+  - name: ronds.supercare.backend
+    web_url: http://172.16.0.9:30000/ronds.supercare/ronds.supercare.backend
+    branch: feature/3.11.12
+  - name: ronds.taurus
+    web_url: http://172.16.0.9:30000/taurus/ronds.taurus
+    branch: taurus/release
+  # 添加更多仓库...
+  # - id: 456
+  #   name: another-repo
+  #   web_url: https://gitlab.com/your-group/another-repo
+
+# 应用配置
+app:
+  # 时区设置
+  timezone: Asia/Shanghai
+  # 定时任务执行时间 (24小时制)
+  schedule_time: "01:00"
+
+# 日志配置
+logging:
+  level: INFO
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
