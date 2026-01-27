@@ -10,6 +10,10 @@ from app.core.models import CommitStat, DailyStat, Repo, User
 from app.utils.workdays import count_workdays
 
 
+def _is_global_repo(repo_id: int) -> bool:
+    return repo_id == -1
+
+
 def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
     # Cache daily aggregates to avoid re-querying the same (repo, user, day).
     daily_cache: dict[tuple[int, int, date], DailyStat] = {}
@@ -150,16 +154,31 @@ def get_repo_totals(
 ) -> dict[str, Any]:
     start, end = _month_window(months, anchor_year=year, anchor_month=month)
 
-    stmt = select(
+    base_metrics = [
         func.coalesce(func.sum(DailyStat.added), 0).label("total_added"),
         func.coalesce(func.sum(DailyStat.deleted), 0).label("total_deleted"),
         func.coalesce(func.sum(DailyStat.commits_count), 0).label("commits"),
-        func.count(func.distinct(DailyStat.user_id)).label("active_users"),
-    ).where(
-        DailyStat.repo_id == repo_id,
-        DailyStat.day >= start,
-        DailyStat.day < end,
-    )
+    ]
+
+    where_clauses = [DailyStat.day >= start, DailyStat.day < end]
+    if not _is_global_repo(repo_id):
+        where_clauses.append(DailyStat.repo_id == repo_id)
+
+    if _is_global_repo(repo_id):
+        # In global mode, deduplicate users across repos by gitlab_user_id.
+        active_users_expr = func.count(func.distinct(User.gitlab_user_id)).label(
+            "active_users"
+        )
+        stmt = (
+            select(*base_metrics, active_users_expr)
+            .join(User, User.id == DailyStat.user_id)
+            .where(*where_clauses)
+        )
+    else:
+        active_users_expr = func.count(func.distinct(DailyStat.user_id)).label(
+            "active_users"
+        )
+        stmt = select(*base_metrics, active_users_expr).where(*where_clauses)
 
     row = session.execute(stmt).one()
     total_added = int(row.total_added or 0)
@@ -204,32 +223,54 @@ def get_repo_leaderboard(
         "per_workday": per_workday_expr,
     }.get(sort, net_expr)
 
-    stmt = (
-        select(
-            User.id.label("user_id"),
-            User.name.label("name"),
-            User.username.label("username"),
-            added_sum.label("lines_added"),
-            deleted_sum.label("lines_removed"),
-            commits_sum.label("commits"),
-            net_expr.label("net_lines"),
+    where_clauses = [DailyStat.day >= start, DailyStat.day < end]
+    if not _is_global_repo(repo_id):
+        where_clauses.append(DailyStat.repo_id == repo_id)
+
+    if _is_global_repo(repo_id):
+        # Global mode groups by gitlab_user_id to merge identities across repos.
+        user_key = User.gitlab_user_id.label("user_key")
+        name_expr = func.max(User.name).label("name")
+        username_expr = func.max(User.username).label("username")
+        stmt = (
+            select(
+                user_key,
+                name_expr,
+                username_expr,
+                added_sum.label("lines_added"),
+                deleted_sum.label("lines_removed"),
+                commits_sum.label("commits"),
+                net_expr.label("net_lines"),
+            )
+            .join(DailyStat, DailyStat.user_id == User.id)
+            .where(*where_clauses)
+            .group_by(User.gitlab_user_id)
+            .order_by(desc(order_expr), desc(added_sum))
+            .limit(limit)
         )
-        .join(DailyStat, DailyStat.user_id == User.id)
-        .where(
-            DailyStat.repo_id == repo_id,
-            DailyStat.day >= start,
-            DailyStat.day < end,
+    else:
+        stmt = (
+            select(
+                User.id.label("user_key"),
+                User.name.label("name"),
+                User.username.label("username"),
+                added_sum.label("lines_added"),
+                deleted_sum.label("lines_removed"),
+                commits_sum.label("commits"),
+                net_expr.label("net_lines"),
+            )
+            .join(DailyStat, DailyStat.user_id == User.id)
+            .where(*where_clauses)
+            .group_by(User.id, User.name, User.username)
+            .order_by(desc(order_expr), desc(added_sum))
+            .limit(limit)
         )
-        .group_by(User.id, User.name, User.username)
-        .order_by(desc(order_expr), desc(added_sum))
-        .limit(limit)
-    )
 
     rows = session.execute(stmt).all()
     items: list[dict[str, Any]] = []
 
     for idx, row in enumerate(rows, start=1):
-        name = row.name or row.username or f"user-{row.user_id}"
+        name = row.name or row.username or f"user-{row.user_key}"
         net_lines = int(row.net_lines or 0)
         lines_added = int(row.lines_added or 0)
         lines_removed = int(row.lines_removed or 0)
@@ -240,7 +281,8 @@ def get_repo_leaderboard(
         items.append(
             {
                 "rank": idx,
-                "user_id": int(row.user_id),
+                # In global mode this is gitlab_user_id; otherwise it is repo-scoped user.id.
+                "user_id": int(row.user_key),
                 "name": name,
                 "username": row.username,
                 "commits": int(row.commits or 0),
@@ -278,25 +320,41 @@ def get_repo_monthly_metrics(
     added_sum = func.coalesce(func.sum(DailyStat.added), 0)
     deleted_sum = func.coalesce(func.sum(DailyStat.deleted), 0)
     commits_sum = func.coalesce(func.sum(DailyStat.commits_count), 0)
-    active_users = func.count(func.distinct(DailyStat.user_id))
+    where_clauses = [DailyStat.day >= start, DailyStat.day < end]
+    if not _is_global_repo(repo_id):
+        where_clauses.append(DailyStat.repo_id == repo_id)
 
-    stmt = (
-        select(
-            year_expr.label("year"),
-            month_expr.label("month"),
-            added_sum.label("total_added"),
-            deleted_sum.label("total_deleted"),
-            commits_sum.label("commits"),
-            active_users.label("active_users"),
+    if _is_global_repo(repo_id):
+        active_users = func.count(func.distinct(User.gitlab_user_id))
+        stmt = (
+            select(
+                year_expr.label("year"),
+                month_expr.label("month"),
+                added_sum.label("total_added"),
+                deleted_sum.label("total_deleted"),
+                commits_sum.label("commits"),
+                active_users.label("active_users"),
+            )
+            .join(User, User.id == DailyStat.user_id)
+            .where(*where_clauses)
+            .group_by(year_expr, month_expr)
+            .order_by(year_expr.asc(), month_expr.asc())
         )
-        .where(
-            DailyStat.repo_id == repo_id,
-            DailyStat.day >= start,
-            DailyStat.day < end,
+    else:
+        active_users = func.count(func.distinct(DailyStat.user_id))
+        stmt = (
+            select(
+                year_expr.label("year"),
+                month_expr.label("month"),
+                added_sum.label("total_added"),
+                deleted_sum.label("total_deleted"),
+                commits_sum.label("commits"),
+                active_users.label("active_users"),
+            )
+            .where(*where_clauses)
+            .group_by(year_expr, month_expr)
+            .order_by(year_expr.asc(), month_expr.asc())
         )
-        .group_by(year_expr, month_expr)
-        .order_by(year_expr.asc(), month_expr.asc())
-    )
 
     rows = session.execute(stmt).all()
 
@@ -369,47 +427,90 @@ def get_repo_user_commits(
     safe_page_size = min(max(page_size, 1), 100)
     offset = (safe_page - 1) * safe_page_size
 
-    base_where = (
-        CommitStat.repo_id == repo_id,
-        CommitStat.user_id == user_id,
-        CommitStat.committed_at >= start,
-        CommitStat.committed_at < end,
-    )
-
-    total_stmt = select(func.count(CommitStat.id)).where(*base_where)
-    total = int(session.execute(total_stmt).scalar_one() or 0)
-
-    stmt = (
-        select(
-            CommitStat.id,
-            CommitStat.commit_sha,
-            CommitStat.committed_at,
-            CommitStat.additions,
-            CommitStat.deletions,
-            CommitStat.files_changed,
-            CommitStat.message,
+    if _is_global_repo(repo_id):
+        # Global mode: user_id is gitlab_user_id; merge across repos.
+        base_where = (
+            User.gitlab_user_id == user_id,
+            CommitStat.committed_at >= start,
+            CommitStat.committed_at < end,
         )
-        .where(*base_where)
-        .order_by(CommitStat.committed_at.desc(), CommitStat.id.desc())
-        .offset(offset)
-        .limit(safe_page_size)
-    )
+
+        total_stmt = (
+            select(func.count(CommitStat.id))
+            .join(User, User.id == CommitStat.user_id)
+            .where(*base_where)
+        )
+        total = int(session.execute(total_stmt).scalar_one() or 0)
+
+        stmt = (
+            select(
+                CommitStat.id,
+                CommitStat.commit_sha,
+                CommitStat.committed_at,
+                CommitStat.additions,
+                CommitStat.deletions,
+                CommitStat.files_changed,
+                CommitStat.message,
+                Repo.id.label("repo_id"),
+                Repo.name.label("repo_name"),
+                Repo.web_url.label("repo_web_url"),
+            )
+            .join(User, User.id == CommitStat.user_id)
+            .join(Repo, Repo.id == CommitStat.repo_id)
+            .where(*base_where)
+            .order_by(CommitStat.committed_at.desc(), CommitStat.id.desc())
+            .offset(offset)
+            .limit(safe_page_size)
+        )
+    else:
+        base_where = (
+            CommitStat.repo_id == repo_id,
+            CommitStat.user_id == user_id,
+            CommitStat.committed_at >= start,
+            CommitStat.committed_at < end,
+        )
+
+        total_stmt = select(func.count(CommitStat.id)).where(*base_where)
+        total = int(session.execute(total_stmt).scalar_one() or 0)
+
+        stmt = (
+            select(
+                CommitStat.id,
+                CommitStat.commit_sha,
+                CommitStat.committed_at,
+                CommitStat.additions,
+                CommitStat.deletions,
+                CommitStat.files_changed,
+                CommitStat.message,
+            )
+            .where(*base_where)
+            .order_by(CommitStat.committed_at.desc(), CommitStat.id.desc())
+            .offset(offset)
+            .limit(safe_page_size)
+        )
 
     rows = session.execute(stmt).all()
     items: list[dict[str, Any]] = []
     for row in rows:
         committed_at = row.committed_at.isoformat() if row.committed_at else None
-        items.append(
-            {
-                "id": int(row.id),
-                "commit_sha": row.commit_sha,
-                "committed_at": committed_at,
-                "additions": int(row.additions or 0),
-                "deletions": int(row.deletions or 0),
-                "files_changed": int(row.files_changed or 0),
-                "message": row.message,
-            }
-        )
+        item = {
+            "id": int(row.id),
+            "commit_sha": row.commit_sha,
+            "committed_at": committed_at,
+            "additions": int(row.additions or 0),
+            "deletions": int(row.deletions or 0),
+            "files_changed": int(row.files_changed or 0),
+            "message": row.message,
+        }
+        if _is_global_repo(repo_id):
+            item.update(
+                {
+                    "repo_id": int(row.repo_id),
+                    "repo_name": row.repo_name,
+                    "repo_web_url": row.repo_web_url,
+                }
+            )
+        items.append(item)
 
     total_pages = (total + safe_page_size - 1) // safe_page_size if total else 0
 

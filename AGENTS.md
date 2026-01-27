@@ -11,7 +11,7 @@
 ## 构建、测试与本地运行命令
 - `pip install -r requirements.txt` 安装运行与测试依赖。
 - `alembic upgrade head` 迁移数据库到最新版本。
-- `uvicorn app.main:app --host 0.0.0.0 --port 8000` 本地启动 API。
+- `uvicorn app.main:app --host localhost --port 8000` 本地启动 API。
 - `python -m scripts.init` 使用已配置的仓库执行一次性回填。
 
 ## 编码风格与命名规范

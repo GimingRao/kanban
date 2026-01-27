@@ -1,6 +1,9 @@
 ﻿from __future__ import annotations
 
+import os
+from collections import Counter
 from datetime import datetime
+import re
 import zlib
 from typing import Any
 
@@ -64,7 +67,50 @@ def _count_diff_lines(ext: str | None, diff_text: str) -> tuple[int, int]:
 
     filtered_added = filter_lines(ext, added_lines)
     filtered_deleted = filter_lines(ext, deleted_lines)
-    return len(filtered_added), len(filtered_deleted)
+
+    def _normalize_whitespace(line: str) -> str:
+        # Collapse all whitespace differences so that whitespace-only
+        # changes (e.g., indentation/spacing) are not counted as edits.
+        return re.sub(r"\s+", "", line)
+
+    added_counter = Counter(
+        normalized
+        for line in filtered_added
+        if (normalized := _normalize_whitespace(line))
+    )
+    deleted_counter = Counter(
+        normalized
+        for line in filtered_deleted
+        if (normalized := _normalize_whitespace(line))
+    )
+
+    common = added_counter & deleted_counter
+    remaining_added = added_counter - common
+    remaining_deleted = deleted_counter - common
+    return sum(remaining_added.values()), sum(remaining_deleted.values())
+
+
+def _is_revert_commit(commit) -> bool:
+    title = (commit.title or "").strip()
+    return title.lower().startswith("revert \"")
+
+
+def _extract_reverted_sha_from_message(message: str | None) -> str | None:
+    if not message:
+        return None
+
+    patterns = [
+        r"This reverts commit ([0-9a-fA-F]{7,40})\b",
+        r"This reverts ([0-9a-fA-F]{7,40})\b",
+        r"Revert ([0-9a-fA-F]{7,40})\b",
+    ]
+
+    for pattern in patterns:
+        match = re.search(pattern, message, re.IGNORECASE)
+        if match:
+            return match.group(1).lower()
+
+    return None
 
 
 def collect_commits(
@@ -78,6 +124,8 @@ def collect_commits(
     stats: list[dict[str, Any]] = []
     commits = client.list_commits(project_id, since, ref_name=branch)
 
+    reverted_shas: set[str] = set()
+
     for commit in tqdm(commits, desc=f"Project {project_id}", unit="commit"):
         commit_sha = commit.id or commit.short_id
         if not commit_sha:
@@ -89,12 +137,61 @@ def collect_commits(
         if len(parents) > 1:
             continue
 
+        if _is_revert_commit(commit):
+            reverted_sha = _extract_reverted_sha_from_message(commit.message)
+            if reverted_sha:
+                reverted_shas.add(reverted_sha)
+
+    for commit in tqdm(commits, desc=f"Project {project_id}", unit="commit"):
+        commit_sha = commit.id or commit.short_id
+        if not commit_sha:
+            continue
+        if _commit_exists(session, commit_sha):
+            continue
+
+        parents = commit.parent_ids or []
+        if len(parents) > 1:
+            continue
+
+        if commit_sha in reverted_shas:
+            continue
+
         diff_items = client.get_commit_diff(project_id, commit_sha)
+
+        # 检查同 commit 中是否有同名文件的新增和删除（文件移动）
+        deleted_filenames = {
+            os.path.basename(diff.get("old_path") or ""): diff.get("old_path")
+            for diff in diff_items
+            if diff.get("deleted_file") and not diff.get("renamed_file")
+        }
+        # 找出新增文件中，文件名与删除文件相同的
+        moved_new_paths = {
+            diff.get("new_path") for diff in diff_items
+            if diff.get("new_file") and os.path.basename(
+                diff.get("new_path") or ""
+            ) in deleted_filenames
+        }
+        # 找出对应的删除文件路径
+        moved_old_paths = set(deleted_filenames.values()) & {
+            diff.get("old_path") for diff in diff_items
+            if diff.get("new_file") and os.path.basename(
+                diff.get("new_path") or ""
+            ) in deleted_filenames
+        }
+
         additions = 0
         deletions = 0
         files_changed = 0
 
         for diff in diff_items:
+            # 跳过已识别为文件移动的新增文件
+            new_path = diff.get("new_path") or ""
+            if new_path in moved_new_paths:
+                continue
+            # 跳过已识别为文件移动的删除文件
+            old_path = diff.get("old_path") or ""
+            if old_path in moved_old_paths:
+                continue
             if diff.get("renamed_file") and not diff.get("diff"):
                 continue
 
@@ -113,7 +210,6 @@ def collect_commits(
                 additions += added
                 deletions += deleted
 
-        # 使用 authored_date 而不是 committed_date，以获取原始提交时间而不是合并时间
         authored_date_raw = commit.authored_date or commit.committed_date or commit.created_at
         committed_at = (
             datetime.fromisoformat(authored_date_raw.replace("Z", "+00:00"))
