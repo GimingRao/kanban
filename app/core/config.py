@@ -16,7 +16,8 @@ def load_yaml_config(config_path: str | Path = "config/settings.yaml") -> dict[s
 
     # 如果指定的配置文件不存在，尝试从项目根目录查找
     if not config_file.is_absolute():
-        project_root = Path(__file__).parent.parent
+        # config.py 位于 app/core/ 下，需要向上三级到项目根目录
+        project_root = Path(__file__).parent.parent.parent
         config_file = project_root / config_path
 
     if not config_file.exists():

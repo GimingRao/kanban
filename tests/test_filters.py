@@ -1,4 +1,4 @@
-from app.filters import filter_lines
+﻿from app.domain.processor.filters import filter_lines
 
 
 def test_filter_lines_removes_empty_and_comment_lines():

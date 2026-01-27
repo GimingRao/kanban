@@ -1,11 +1,11 @@
-from datetime import datetime
+﻿from datetime import datetime
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.db import Base
-from app.models import CommitStat, Repo, User
-from app.collector import _commit_exists
+from app.core.db import Base
+from app.core.models import CommitStat, Repo, User
+from app.domain.collector.service import _commit_exists
 
 
 def test_commit_dedup_in_memory():

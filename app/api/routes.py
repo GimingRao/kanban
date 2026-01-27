@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from datetime import date
 from typing import Any
@@ -6,9 +6,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from .db import get_session
-from .models import DailyStat
-from .processor import get_monthly_avg
+from app.api.dependencies import get_db_session
+from app.core.models import DailyStat
+from app.domain.processor.service import get_monthly_avg
 
 router = APIRouter()
 
@@ -16,7 +16,7 @@ router = APIRouter()
 @router.get("/metrics/monthly")
 def get_monthly_metrics(
     months: int = Query(12, ge=1, le=36),
-    session: Session = Depends(get_session),
+    session: Session = Depends(get_db_session),
 ) -> list[dict[str, Any]]:
     today = date.today()
     results: list[dict[str, Any]] = []

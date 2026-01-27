@@ -1,9 +1,9 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import logging
 
-from app.config import RepoConfig, get_settings
-from app.scheduler import _run_for_repo
+from app.core.config import RepoConfig, get_settings
+from app.domain.scheduler.service import _run_for_repo
 
 
 def _configure_logging(settings) -> None:

@@ -1,17 +1,17 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import CommitStat, DailyStat
-from .workdays import count_workdays
+from app.core.models import CommitStat, DailyStat
+from app.utils.workdays import count_workdays
 
 
 def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
-    # 内存缓存，避免同一个 (repo_id, user_id, day) 重复创建
+    # Cache daily aggregates to avoid re-querying the same (repo, user, day).
     daily_cache: dict[tuple[int, int, date], DailyStat] = {}
 
     for item in stats:
@@ -30,10 +30,8 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
         day_value = item["committed_at"].date()
         cache_key = (item["repo_id"], item["user_id"], day_value)
 
-        # 先从缓存查找
         daily = daily_cache.get(cache_key)
         if not daily:
-            # 缓存没有，从数据库查找
             stmt = select(DailyStat).where(
                 DailyStat.repo_id == item["repo_id"],
                 DailyStat.user_id == item["user_id"],
@@ -50,7 +48,6 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
                     commits_count=0,
                 )
                 session.add(daily)
-            # 加入缓存
             daily_cache[cache_key] = daily
 
         daily.added += item["additions"]

@@ -1,41 +1,66 @@
-# Kanban Metrics
+﻿# Kanban Metrics
 
-GitLab 看板指标采集与查询服务：增量拉取提交，过滤无效行与文件，日统计落库，API 聚合月度日均（工作日口径）。
+用于采集 GitLab 提交数据、过滤无效变更，并按工作日口径提供月度日均指标的 FastAPI 服务。
+
+## App 目录结构（分层 + 模块化）
+
+当前 `app/` 采用分层结构：
+
+- `app/core/`: 配置、数据库会话、SQLAlchemy 模型
+- `app/domain/collector/`: GitLab 客户端与提交采集逻辑
+- `app/domain/processor/`: 过滤规则与统计聚合逻辑
+- `app/domain/scheduler/`: 定时任务编排
+- `app/api/`: FastAPI 路由与依赖注入
+- `app/utils/`: 通用工具（如工作日计算）
+
+分层依赖方向：`api -> domain -> core`，`utils` 可被多层复用。
 
 ## 配置
 
-`.env` 示例：
+默认从 `config/settings.yaml` 加载配置（见 `app/core/config.py` 中的 `get_settings`）。
 
-```
-GITLAB_TOKEN=your_token
-GITLAB_BASE_URL=https://gitlab.com
-TIMEZONE=Asia/Shanghai
-DATABASE_DSN=postgresql+psycopg://user:pass@localhost:5432/kanban
-REPOS_PATH=config/repos.yaml
-SCHEDULE_TIME=01:00
-```
+建议：
 
-## 仓库列表
+1. 在本地维护 `config/settings.yaml`，不要提交真实 token/密码。
+2. 配置项至少包含：`gitlab`、`database`、`repos`、`app`、`logging`。
 
-见 `config/repos.yaml`。
+## 安装依赖
 
-## 运行
-
-```
+```bash
 pip install -r requirements.txt
+```
+
+## 数据库迁移
+
+```bash
 alembic upgrade head
+```
+
+## 本地运行 API
+
+```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
+启动后访问 `/docs` 查看接口文档。
+
 ## 定时任务
 
-```
-from app.scheduler import build_scheduler
+```python
+from app.domain.scheduler.service import build_scheduler
 
 scheduler = build_scheduler()
 scheduler.start()
 ```
 
-## 回填
+## 一次性回填
 
-可以修改 `job_state` 中的游标或手工调用 `collect_commits` 进行回填。
+```bash
+python -m scripts.init
+```
+
+## 测试
+
+```bash
+pytest -q
+```

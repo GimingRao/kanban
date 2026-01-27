@@ -1,6 +1,6 @@
-from datetime import date
+﻿from datetime import date
 
-from app.workdays import count_workdays, is_work_day
+from app.utils.workdays import count_workdays, is_work_day
 
 
 def test_is_work_day_returns_bool():

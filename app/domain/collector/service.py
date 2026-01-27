@@ -1,16 +1,16 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 import zlib
-from tqdm import tqdm
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tqdm import tqdm
 
-from .filters import filter_lines, is_file_excluded
-from .gitlab_client import GitLabClient
-from .models import CommitStat, User
+from app.core.models import CommitStat, User
+from app.domain.collector.gitlab import GitLabClient
+from app.domain.processor.filters import filter_lines, is_file_excluded
 
 
 def _get_or_create_user(

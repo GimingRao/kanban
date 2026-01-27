@@ -1,19 +1,18 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import sys
-from pathlib import Path
-
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-# 添加项目根目录到 Python 路径
+# Ensure the project root is importable when Alembic runs from this folder.
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.config import get_settings
-from app.db import Base
-from app import models  # noqa: F401
+from app.core.config import get_settings
+from app.core.db import Base
+import app.core.models as _models  # noqa: F401
 
 config = context.config
 
