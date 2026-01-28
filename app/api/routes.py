@@ -3,11 +3,13 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from sqlalchemy import select
+from pydantic import BaseModel, ConfigDict, field_validator
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
-from app.core.models import Repo, User
+from app.core.models import Department, Repo, User
+from app.domain.departments import service as departments_service
 from app.domain.processor.service import (
     get_repo_leaderboard,
     get_repo_monthly_metrics,
@@ -48,6 +50,38 @@ def _ensure_global_user(session: Session, gitlab_user_id: int) -> None:
     exists = session.execute(stmt).first()
     if not exists:
         raise HTTPException(status_code=404, detail="User not found")
+
+
+class UserUpdate(BaseModel):
+    name: str | None = None
+    email: str | None = None
+    department_id: int | None = None
+
+
+class DepartmentCreate(BaseModel):
+    name: str
+    parent_id: int | None = None
+
+
+class UsersDepartmentUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=False)
+
+    user_ids: list[int]
+    department_id: int | None = None
+
+    @field_validator("user_ids", mode="before")
+    @classmethod
+    def parse_user_ids(cls, v):
+        if isinstance(v, list):
+            return [int(item) if isinstance(item, str) else item for item in v]
+        return v
+
+    @field_validator("department_id", mode="before")
+    @classmethod
+    def parse_department_id(cls, v):
+        if v is not None and isinstance(v, str):
+            return int(v)
+        return v
 
 
 @router.get("/repos")
@@ -147,3 +181,117 @@ def api_repo_user_commits(
         page=page,
         page_size=page_size,
     )
+
+
+@router.get("/departments/tree")
+def api_departments_tree(
+    session: Session = Depends(get_db_session),
+) -> list[dict[str, Any]]:
+    return departments_service.list_departments(session)
+
+
+@router.get("/departments/{department_id}/users")
+def api_department_users(
+    department_id: int = Path(..., ge=-1),
+    session: Session = Depends(get_db_session),
+) -> list[dict[str, Any]]:
+    if department_id == -1:
+        return departments_service.get_department_users(session, department_id)
+    department = session.get(Department, department_id)
+    if department is None:
+        raise HTTPException(status_code=404, detail="Department not found")
+    return departments_service.get_department_users(session, department_id)
+
+
+@router.patch("/users/department")
+def api_update_users_department(
+    payload: UsersDepartmentUpdate,
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    if not payload.user_ids:
+        raise HTTPException(status_code=400, detail="user_ids is required")
+
+    if payload.department_id is not None:
+        department = session.get(Department, payload.department_id)
+        if department is None:
+            raise HTTPException(status_code=404, detail="Department not found")
+
+    stmt = (
+        update(User)
+        .where(User.id.in_(payload.user_ids))
+        .values(department_id=payload.department_id)
+    )
+    result = session.execute(stmt)
+    session.commit()
+
+    return {"updated": int(result.rowcount or 0)}
+
+
+@router.patch("/users/{user_id}")
+def api_update_user(
+    payload: UserUpdate,
+    user_id: int = Path(..., ge=1),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    user = session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if hasattr(payload, "model_dump"):
+        updates = payload.model_dump(exclude_unset=True)
+    else:
+        updates = payload.dict(exclude_unset=True)
+
+    if "department_id" in updates and updates["department_id"] is not None:
+        department = session.get(Department, updates["department_id"])
+        if department is None:
+            raise HTTPException(status_code=404, detail="Department not found")
+
+    for key, value in updates.items():
+        setattr(user, key, value)
+
+    session.commit()
+
+    return {
+        "id": int(user.id),
+        "repo_id": int(user.repo_id),
+        "gitlab_user_id": int(user.gitlab_user_id),
+        "username": user.username,
+        "name": user.name,
+        "email": user.email,
+        "department_id": user.department_id,
+    }
+
+
+@router.post("/departments")
+def api_create_department(
+    payload: DepartmentCreate,
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    try:
+        return departments_service.create_department(
+            session, name=payload.name, parent_id=payload.parent_id
+        )
+    except ValueError as exc:
+        if str(exc) == "parent_not_found":
+            raise HTTPException(status_code=404, detail="Parent department not found")
+        raise
+
+
+@router.delete("/departments/{department_id}")
+def api_delete_department(
+    department_id: int = Path(..., ge=1),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    try:
+        departments_service.delete_department(session, department_id)
+    except ValueError as exc:
+        message = str(exc)
+        if message == "department_not_found":
+            raise HTTPException(status_code=404, detail="Department not found")
+        if message == "department_has_children":
+            raise HTTPException(status_code=400, detail="Department has child nodes")
+        if message == "department_has_users":
+            raise HTTPException(status_code=400, detail="Department has users")
+        raise
+    return {"deleted": True, "id": department_id}

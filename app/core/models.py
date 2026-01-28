@@ -34,6 +34,24 @@ class Repo(Base):
     job_state = relationship("JobState", back_populates="repo", uselist=False)
 
 
+class Department(Base):
+    __tablename__ = "departments"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(255), nullable=False)
+    parent_id = Column(Integer, ForeignKey("departments.id"))
+    path = Column(String(512), nullable=False)
+
+    parent = relationship("Department", remote_side=[id], back_populates="children")
+    children = relationship("Department", back_populates="parent")
+    users = relationship("User", back_populates="department")
+
+    __table_args__ = (
+        Index("ix_departments_path", "path"),
+        Index("ix_departments_parent_id", "parent_id"),
+    )
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -43,12 +61,17 @@ class User(Base):
     username = Column(String(255), nullable=False)
     name = Column(String(255))
     email = Column(String(255))
+    department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
 
     repo = relationship("Repo", back_populates="users")
     commit_stats = relationship("CommitStat", back_populates="user")
     daily_stats = relationship("DailyStat", back_populates="user")
+    department = relationship("Department", back_populates="users")
 
-    __table_args__ = (Index("ix_users_repo_gitlab", "repo_id", "gitlab_user_id"),)
+    __table_args__ = (
+        Index("ix_users_repo_gitlab", "repo_id", "gitlab_user_id"),
+        Index("ix_users_department_id", "department_id"),
+    )
 
 
 class CommitStat(Base):
