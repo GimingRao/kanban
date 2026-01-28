@@ -1,6 +1,5 @@
 ﻿from __future__ import annotations
 
-import os
 from collections import Counter
 from datetime import datetime
 import re
@@ -11,9 +10,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tqdm import tqdm
 
-from app.core.models import CommitStat, User
+from app.core.models import User
 from app.domain.collector.gitlab import GitLabClient
-from app.domain.processor.filters import filter_lines, is_file_excluded
+from app.domain.collector.filters import CommitContext, DiffContext, FilterProcessor
+from app.domain.collector.utils import build_moved_files_index, commit_exists
+from app.domain.processor.filters import filter_lines
 
 
 def _get_or_create_user(
@@ -46,11 +47,6 @@ def _get_or_create_user(
     session.add(user)
     session.flush()
     return user
-
-
-def _commit_exists(session: Session, commit_sha: str) -> bool:
-    stmt = select(CommitStat.id).where(CommitStat.commit_sha == commit_sha)
-    return session.execute(stmt).first() is not None
 
 
 def _count_diff_lines(ext: str | None, diff_text: str) -> tuple[int, int]:
@@ -113,96 +109,57 @@ def _extract_reverted_sha_from_message(message: str | None) -> str | None:
     return None
 
 
-def collect_commits(
-    project_id: int,
-    repo_id: int,
-    since: str | None,
-    branch: str,
-    client: GitLabClient,
-    session: Session,
-) -> list[dict[str, Any]]:
-    stats: list[dict[str, Any]] = []
-    commits = client.list_commits(project_id, since, ref_name=branch)
+class PreprocessingPass:
+    """预处理阶段：识别被 revert 的 commits。"""
 
-    reverted_shas: set[str] = set()
+    @staticmethod
+    def build(commits: list, session: Session) -> set[str]:
+        reverted_shas: set[str] = set()
 
-    for commit in tqdm(commits, desc=f"Project {project_id}", unit="commit"):
-        commit_sha = commit.id or commit.short_id
-        if not commit_sha:
-            continue
-        if _commit_exists(session, commit_sha):
-            continue
+        for commit in commits:
+            commit_sha = commit.id or commit.short_id
+            if not commit_sha:
+                continue
+            if commit_exists(session, commit_sha):
+                continue
 
-        parents = commit.parent_ids or []
-        if len(parents) > 1:
-            continue
+            parents = commit.parent_ids or []
+            if len(parents) > 1:
+                continue
 
-        if _is_revert_commit(commit):
-            reverted_sha = _extract_reverted_sha_from_message(commit.message)
-            if reverted_sha:
-                reverted_shas.add(reverted_sha)
+            if _is_revert_commit(commit):
+                reverted_sha = _extract_reverted_sha_from_message(commit.message)
+                if reverted_sha:
+                    reverted_shas.add(reverted_sha)
 
-    for commit in tqdm(commits, desc=f"Project {project_id}", unit="commit"):
-        commit_sha = commit.id or commit.short_id
-        if not commit_sha:
-            continue
-        if _commit_exists(session, commit_sha):
-            continue
+        return reverted_shas
 
-        parents = commit.parent_ids or []
-        if len(parents) > 1:
-            continue
 
-        if commit_sha in reverted_shas:
-            continue
+class CommitStatsBuilder:
+    """Commit 统计构建器。"""
 
-        diff_items = client.get_commit_diff(project_id, commit_sha)
+    def __init__(self, repo_id: int, session: Session, processor: FilterProcessor) -> None:
+        self._repo_id = repo_id
+        self._session = session
+        self._processor = processor
 
-        # 检查同 commit 中是否有同名文件的新增和删除（文件移动）
-        deleted_filenames = {
-            os.path.basename(diff.get("old_path") or ""): diff.get("old_path")
-            for diff in diff_items
-            if diff.get("deleted_file") and not diff.get("renamed_file")
-        }
-        # 找出新增文件中，文件名与删除文件相同的
-        moved_new_paths = {
-            diff.get("new_path") for diff in diff_items
-            if diff.get("new_file") and os.path.basename(
-                diff.get("new_path") or ""
-            ) in deleted_filenames
-        }
-        # 找出对应的删除文件路径
-        moved_old_paths = set(deleted_filenames.values()) & {
-            diff.get("old_path") for diff in diff_items
-            if diff.get("new_file") and os.path.basename(
-                diff.get("new_path") or ""
-            ) in deleted_filenames
-        }
+    def build(self, commit, diff_items: list[dict]) -> dict[str, Any]:
+        moved_new_paths, moved_old_paths = build_moved_files_index(diff_items)
+        diff_ctx = DiffContext(moved_new_paths, moved_old_paths)
 
         additions = 0
         deletions = 0
         files_changed = 0
 
         for diff in diff_items:
-            # 跳过已识别为文件移动的新增文件
-            new_path = diff.get("new_path") or ""
-            if new_path in moved_new_paths:
-                continue
-            # 跳过已识别为文件移动的删除文件
-            old_path = diff.get("old_path") or ""
-            if old_path in moved_old_paths:
-                continue
-            if diff.get("renamed_file") and not diff.get("diff"):
-                continue
-
             new_path = diff.get("new_path") or diff.get("old_path") or ""
             ext = f".{new_path.rsplit('.', 1)[-1]}" if "." in new_path else None
-            if is_file_excluded(ext):
-                continue
 
             diff_text = diff.get("diff") or ""
             added, deleted = _count_diff_lines(ext, diff_text)
-            if added == 0 and deleted == 0 and diff.get("renamed_file"):
+            diff_ctx.set_stats(added, deleted)
+
+            if self._processor.should_skip_diff(diff, diff_ctx):
                 continue
 
             if added or deleted:
@@ -218,23 +175,47 @@ def collect_commits(
         )
 
         user = _get_or_create_user(
-            session,
-            repo_id,
+            self._session,
+            self._repo_id,
             commit.author_email,
             commit.author_name,
         )
 
-        stats.append(
-            {
-                "repo_id": repo_id,
-                "user_id": user.id,
-                "commit_sha": commit_sha,
-                "committed_at": committed_at,
-                "additions": additions,
-                "deletions": deletions,
-                "files_changed": files_changed,
-                "message": commit.message,
-            }
-        )
+        commit_sha = commit.id or commit.short_id
+        return {
+            "repo_id": self._repo_id,
+            "user_id": user.id,
+            "commit_sha": commit_sha,
+            "committed_at": committed_at,
+            "additions": additions,
+            "deletions": deletions,
+            "files_changed": files_changed,
+            "message": commit.message,
+        }
+
+
+def collect_commits(
+    project_id: int,
+    repo_id: int,
+    since: str | None,
+    branch: str,
+    client: GitLabClient,
+    session: Session,
+) -> list[dict[str, Any]]:
+    stats: list[dict[str, Any]] = []
+    commits = list(client.list_commits(project_id, since, ref_name=branch))
+
+    reverted_shas = PreprocessingPass.build(commits, session)
+    processor = FilterProcessor()
+    commit_ctx = CommitContext(repo_id, session, reverted_shas)
+    stats_builder = CommitStatsBuilder(repo_id, session, processor)
+
+    for commit in tqdm(commits, desc=f"Project {project_id}", unit="commit"):
+        if processor.should_skip_commit(commit, commit_ctx):
+            continue
+
+        commit_sha = commit.id or commit.short_id
+        diff_items = client.get_commit_diff(project_id, commit_sha)
+        stats.append(stats_builder.build(commit, diff_items))
 
     return stats
