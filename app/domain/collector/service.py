@@ -19,7 +19,6 @@ from app.domain.processor.filters import filter_lines
 
 def _get_or_create_user(
     session: Session,
-    repo_id: int,
     author_email: str | None,
     author_name: str | None,
 ) -> User:
@@ -28,17 +27,13 @@ def _get_or_create_user(
     user_key_source = email or name or "unknown"
     gitlab_user_id = zlib.adler32(user_key_source.encode("utf-8"))
 
-    stmt = select(User).where(
-        User.repo_id == repo_id,
-        User.gitlab_user_id == gitlab_user_id,
-    )
+    stmt = select(User).where(User.gitlab_user_id == gitlab_user_id)
     user = session.execute(stmt).scalars().first()
     if user:
         return user
 
     username = email.split("@", 1)[0] if email else name
     user = User(
-        repo_id=repo_id,
         gitlab_user_id=gitlab_user_id,
         username=username or "unknown",
         name=name or None,
@@ -176,7 +171,6 @@ class CommitStatsBuilder:
 
         user = _get_or_create_user(
             self._session,
-            self._repo_id,
             commit.author_email,
             commit.author_name,
         )

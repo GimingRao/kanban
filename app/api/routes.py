@@ -38,14 +38,7 @@ def _validate_month_anchor(year: int | None, month: int | None) -> None:
         )
 
 
-def _ensure_repo_user(session: Session, repo_id: int, user_id: int) -> User:
-    user = session.get(User, user_id)
-    if user is None or user.repo_id != repo_id:
-        raise HTTPException(status_code=404, detail="User not found in repo")
-    return user
-
-
-def _ensure_global_user(session: Session, gitlab_user_id: int) -> None:
+def _ensure_user(session: Session, gitlab_user_id: int) -> None:
     stmt = select(User.id).where(User.gitlab_user_id == gitlab_user_id).limit(1)
     exists = session.execute(stmt).first()
     if not exists:
@@ -167,11 +160,8 @@ def api_repo_user_commits(
     _validate_month_anchor(year, month)
     if year is None or month is None:
         raise HTTPException(status_code=400, detail="year and month are required")
-    if repo_id == -1:
-        _ensure_global_user(session, user_id)
-    else:
-        _ensure_repo(session, repo_id)
-        _ensure_repo_user(session, repo_id, user_id)
+    _ensure_repo(session, repo_id)
+    _ensure_user(session, user_id)
     return get_repo_user_commits(
         session,
         repo_id=repo_id,
@@ -254,7 +244,6 @@ def api_update_user(
 
     return {
         "id": int(user.id),
-        "repo_id": int(user.repo_id),
         "gitlab_user_id": int(user.gitlab_user_id),
         "username": user.username,
         "name": user.name,

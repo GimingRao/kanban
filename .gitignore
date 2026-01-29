@@ -144,3 +144,6 @@ Thumbs.db
 
 # Plans documentation
 docs/plans/
+
+# Windows reserved device name
+nul

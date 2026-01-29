@@ -24,17 +24,15 @@ def test_global_user_commits_merge_across_repos_by_gitlab_user_id():
         session.add_all([repo_a, repo_b])
         session.flush()
 
-        # Same logical user in two repos (same gitlab_user_id).
-        user_a = User(repo_id=repo_a.id, gitlab_user_id=1001, username="alice")
-        user_b = User(repo_id=repo_b.id, gitlab_user_id=1001, username="alice")
-        session.add_all([user_a, user_b])
+        user = User(gitlab_user_id=1001, username="alice")
+        session.add(user)
         session.flush()
 
         session.add_all(
             [
                 CommitStat(
                     repo_id=repo_a.id,
-                    user_id=user_a.id,
+                    user_id=user.id,
                     commit_sha="sha-a",
                     committed_at=datetime(2025, 1, 5, 10, 0, 0),
                     additions=5,
@@ -44,7 +42,7 @@ def test_global_user_commits_merge_across_repos_by_gitlab_user_id():
                 ),
                 CommitStat(
                     repo_id=repo_b.id,
-                    user_id=user_b.id,
+                    user_id=user.id,
                     commit_sha="sha-b",
                     committed_at=datetime(2025, 1, 6, 11, 0, 0),
                     additions=7,
@@ -72,4 +70,3 @@ def test_global_user_commits_merge_across_repos_by_gitlab_user_id():
         assert len(res["items"]) == 2
         # Global mode should include repo metadata per commit.
         assert {item["repo_name"] for item in res["items"]} == {"Repo A", "Repo B"}
-

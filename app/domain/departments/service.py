@@ -29,7 +29,6 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
         rows = session.execute(
             select(
                 User.id,
-                User.repo_id,
                 User.gitlab_user_id,
                 User.username,
                 User.name,
@@ -46,7 +45,6 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
         rows = session.execute(
             select(
                 User.id,
-                User.repo_id,
                 User.gitlab_user_id,
                 User.username,
                 User.name,
@@ -58,7 +56,6 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
     return [
         {
             "id": int(row.id),
-            "repo_id": int(row.repo_id),
             "gitlab_user_id": int(row.gitlab_user_id),
             "username": row.username,
             "name": row.name,

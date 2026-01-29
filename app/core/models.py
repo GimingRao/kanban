@@ -28,7 +28,6 @@ class Repo(Base):
     web_url = Column(String(512))
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    users = relationship("User", back_populates="repo")
     commit_stats = relationship("CommitStat", back_populates="repo")
     daily_stats = relationship("DailyStat", back_populates="repo")
     job_state = relationship("JobState", back_populates="repo", uselist=False)
@@ -56,20 +55,18 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True)
-    repo_id = Column(Integer, ForeignKey("repos.id"), nullable=False)
-    gitlab_user_id = Column(BigInteger, nullable=False)
+    gitlab_user_id = Column(BigInteger, nullable=False, unique=True)
     username = Column(String(255), nullable=False)
     name = Column(String(255))
     email = Column(String(255))
     department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
 
-    repo = relationship("Repo", back_populates="users")
     commit_stats = relationship("CommitStat", back_populates="user")
     daily_stats = relationship("DailyStat", back_populates="user")
     department = relationship("Department", back_populates="users")
 
     __table_args__ = (
-        Index("ix_users_repo_gitlab", "repo_id", "gitlab_user_id"),
+        Index("ix_users_gitlab_id", "gitlab_user_id"),
         Index("ix_users_department_id", "department_id"),
     )
 

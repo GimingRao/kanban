@@ -18,7 +18,6 @@ def test_commit_dedup_in_memory():
         session.add(repo)
         session.flush()
         user = User(
-            repo_id=repo.id,
             gitlab_user_id=1,
             username="user1",
         )

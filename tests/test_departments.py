@@ -2,7 +2,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.core.db import Base
-from app.core.models import Department, Repo, User
+from app.core.models import Department, User
 from app.domain.departments import service
 
 
@@ -25,16 +25,11 @@ def _create_department(session, name, parent=None):
 
 def test_department_subtree_users():
     session = _make_session()
-    repo = Repo(repo_key="repo-1", name="Repo One")
-    session.add(repo)
-    session.flush()
-
     root = _create_department(session, "Root")
     child = _create_department(session, "Child", parent=root)
     other = _create_department(session, "Other")
 
     user_root = User(
-        repo_id=repo.id,
         gitlab_user_id=1001,
         username="root_user",
         name="Root User",
@@ -42,7 +37,6 @@ def test_department_subtree_users():
         department_id=root.id,
     )
     user_child = User(
-        repo_id=repo.id,
         gitlab_user_id=1002,
         username="child_user",
         name="Child User",
@@ -50,7 +44,6 @@ def test_department_subtree_users():
         department_id=child.id,
     )
     user_other = User(
-        repo_id=repo.id,
         gitlab_user_id=1003,
         username="other_user",
         name="Other User",
@@ -58,7 +51,6 @@ def test_department_subtree_users():
         department_id=other.id,
     )
     user_unassigned = User(
-        repo_id=repo.id,
         gitlab_user_id=1004,
         username="none_user",
         name="None User",

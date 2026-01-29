@@ -14,7 +14,7 @@ from app.domain.collector.gitlab import GitLabClient
 from app.domain.collector.service import collect_commits
 from app.domain.processor.service import process_commit_stats
 
-DEFAULT_SINCE = datetime(2025, 1, 1, tzinfo=timezone.utc)
+DEFAULT_SINCE = datetime(2025, 12, 1, tzinfo=timezone.utc)
 
 
 def _get_or_create_repo_and_state(

@@ -24,27 +24,19 @@ def test_repo_minus_one_merges_users_by_gitlab_user_id():
         session.add_all([repo_a, repo_b])
         session.flush()
 
-        # Same logical person appears in two repos with the same gitlab_user_id.
-        user_a = User(
-            repo_id=repo_a.id,
+        user = User(
             gitlab_user_id=42,
             username="alice",
             name="Alice",
         )
-        user_b = User(
-            repo_id=repo_b.id,
-            gitlab_user_id=42,
-            username="alice",
-            name="Alice",
-        )
-        session.add_all([user_a, user_b])
+        session.add(user)
         session.flush()
 
         session.add_all(
             [
                 DailyStat(
                     repo_id=repo_a.id,
-                    user_id=user_a.id,
+                    user_id=user.id,
                     day=date(2025, 1, 2),
                     added=10,
                     deleted=2,
@@ -52,7 +44,7 @@ def test_repo_minus_one_merges_users_by_gitlab_user_id():
                 ),
                 DailyStat(
                     repo_id=repo_b.id,
-                    user_id=user_b.id,
+                    user_id=user.id,
                     day=date(2025, 1, 3),
                     added=7,
                     deleted=1,
@@ -85,4 +77,3 @@ def test_repo_minus_one_merges_users_by_gitlab_user_id():
         assert first["lines_added"] == 17
         assert first["lines_removed"] == 3
         assert first["commits"] == 3
-

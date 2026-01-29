@@ -25,7 +25,7 @@ def test_cleanup_duplicate_commits_updates_daily_stats() -> None:
         session.add(repo)
         session.flush()
 
-        user = User(repo_id=repo.id, gitlab_user_id=1, username="dev")
+        user = User(gitlab_user_id=1, username="dev")
         session.add(user)
         session.flush()
 
@@ -89,4 +89,3 @@ def test_cleanup_duplicate_commits_updates_daily_stats() -> None:
         assert daily.added == 10
         assert daily.deleted == 3
         assert daily.commits_count == 1
-
