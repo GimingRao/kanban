@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, root_validator
 
 
 def load_yaml_config(config_path: str | Path = "config/settings.yaml") -> dict[str, Any]:
@@ -69,7 +69,38 @@ class RepoConfig(BaseModel):
     """单个仓库配置"""
     name: str
     web_url: str
-    branch: str
+    branches: list[str] = Field(default_factory=list)
+    branch: str | None = None
+
+    @root_validator(pre=True)
+    def normalize_branches(cls, values: dict[str, Any]) -> dict[str, Any]:
+        branches = values.get("branches")
+        if branches is None:
+            branch = values.get("branch")
+            if branch:
+                branches = [branch]
+        if isinstance(branches, str):
+            branches = [branches]
+
+        if branches is None:
+            raise ValueError("branches must not be empty")
+
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in branches:
+            branch = (raw or "").strip()
+            if not branch:
+                continue
+            if branch in seen:
+                continue
+            seen.add(branch)
+            cleaned.append(branch)
+
+        if not cleaned:
+            raise ValueError("branches must not be empty")
+
+        values["branches"] = cleaned
+        return values
 
 
 class Settings(BaseModel):

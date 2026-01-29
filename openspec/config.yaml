@@ -1,20 +1,68 @@
 schema: spec-driven
 
-# Project context (optional)
+# Project context
 # This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+context: |
+  Kanban Metrics - GitLab 提交数据采集与指标分析系统
+
+  Tech Stack:
+  - Python 3.10+
+  - FastAPI (Web framework)
+  - SQLAlchemy (ORM)
+  - Alembic (Database migrations)
+  - APScheduler (Scheduled tasks)
+  - Pydantic (Data validation)
+  - GitLab Python API client
+
+  Architecture:
+  - 分层架构: api -> domain -> core
+  - api/: FastAPI 路由和依赖注入
+  - domain/: 业务逻辑（collector, processor, scheduler, departments）
+  - core/: 数据模型、配置、数据库会话
+  - utils/: 通用工具（工作日计算等）
+
+  Design Patterns:
+  - 责任链模式 (Chain of Responsibility): 用于 commit 和 diff 过滤器
+  - 仓储模式 (Repository): 通过 SQLAlchemy ORM 封装数据访问
+  - 服务层模式 (Service Layer): domain 层各模块提供 service.py
+
+  Coding Conventions:
+  - 使用 type hints (from __future__ import annotations)
+  - 使用 Pydantic 模型定义 API 请求/响应
+  - SQLAlchemy 模型继承自 Base
+  - 数据库会话通过依赖注入获取
+  - 过滤器继承自 Filter 基类，实现 filter() 方法
+  - 错误使用 HTTPException 抛出（API 层）
+  - ValueError 用于业务逻辑错误（Domain 层）
+
+  Domain Knowledge:
+  - GitLab API: 项目 ID 解析、提交列表、commit diff
+  - 提交统计: commit_sha, additions, deletions, files_changed
+  - 日聚合统计: 按 repo_id, user_id, day 聚合
+  - 工作日口径: 排除周末和法定节假日的日均指标
+  - 部门树: 使用 path 字段实现 (如 "1/2/3/")
+  - 增量采集: 基于 JobState.last_commit_time
+
+  Special Values:
+  - repo_id = -1: 表示"所有仓库"（全局聚合）
+  - department_id = -1: 表示"未分配部门的用户"
+  - department_id = null: 用户未分配部门
+
+  Naming Conventions:
+  - 表名: snake_case, 复数形式 (users, repos, commit_stats, daily_stats)
+  - 模型类: PascalCase (User, Repo, CommitStat)
+  - API 路由: kebab-case (/repos/{repo_id}/metrics/monthly)
+  - 函数名: snake_case (get_repo_leaderboard, list_departments)
 
 # Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - 以简洁的问题陈述开头
+    - 包含 "Non-goals" 部分明确排除的内容
+    - 保持提案在 500 字以内
+
+  tasks:
+    - 任务按优先级排序
+    - 每个任务应该可在 2-4 小时内完成
+    - 使用动作动词开头 (实现、添加、修复等)
+    - 包含必要的验证和测试步骤

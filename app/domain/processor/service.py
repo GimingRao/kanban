@@ -17,8 +17,16 @@ def _is_global_repo(repo_id: int) -> bool:
 def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
     # Cache daily aggregates to avoid re-querying the same (repo, user, day).
     daily_cache: dict[tuple[int, int, date], DailyStat] = {}
+    seen_shas: set[str] = set()
 
     for item in stats:
+        commit_sha = item["commit_sha"]
+        if commit_sha in seen_shas:
+            continue
+        seen_shas.add(commit_sha)
+        exists_stmt = select(CommitStat.id).where(CommitStat.commit_sha == commit_sha)
+        if session.execute(exists_stmt).first():
+            continue
         commit = CommitStat(
             repo_id=item["repo_id"],
             user_id=item["user_id"],

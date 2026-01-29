@@ -11,15 +11,13 @@ from app.core.config import RepoConfig, get_settings
 from app.core.db import get_session_factory
 from app.core.models import CommitStat, DailyStat, JobState, Repo
 from app.domain.collector.gitlab import GitLabClient
-from app.domain.collector.service import collect_commits
+from app.domain.collector.service import collect_commits_for_branches, merge_branch_stats
 from app.domain.processor.service import process_commit_stats
 
 DEFAULT_SINCE = datetime(2025, 12, 1, tzinfo=timezone.utc)
 
 
-def _get_or_create_repo_and_state(
-    session: Session, repo_config: RepoConfig
-) -> tuple[Repo, JobState]:
+def _get_or_create_repo(session: Session, repo_config: RepoConfig) -> Repo:
     stmt = select(Repo).where(Repo.repo_key == repo_config.name)
     repo = session.execute(stmt).scalars().first()
 
@@ -32,15 +30,24 @@ def _get_or_create_repo_and_state(
         session.add(repo)
         session.flush()
 
-    stmt = select(JobState).where(JobState.repo_id == repo.id)
+    return repo
+
+
+def _get_or_create_state(
+    session: Session, repo_id: int, branch: str
+) -> JobState:
+    stmt = select(JobState).where(
+        JobState.repo_id == repo_id,
+        JobState.branch == branch,
+    )
     state = session.execute(stmt).scalars().first()
 
     if not state:
-        state = JobState(repo_id=repo.id)
+        state = JobState(repo_id=repo_id, branch=branch)
         session.add(state)
         session.flush()
 
-    return repo, state
+    return state
 
 
 def _cleanup_duplicate_commits(session: Session, repo_id: int) -> int:
@@ -115,27 +122,36 @@ def _run_for_repo(repo_config: RepoConfig) -> None:
 
     session_factory = get_session_factory()
     with session_factory() as session:
-        repo, state = _get_or_create_repo_and_state(session, repo_config)
+        repo = _get_or_create_repo(session, repo_config)
 
-        since = (
-            state.last_commit_time.isoformat()
-            if state.last_commit_time
-            else DEFAULT_SINCE.isoformat()
-        )
+        since_by_branch: dict[str, str | None] = {}
+        states: dict[str, JobState] = {}
+        for branch in repo_config.branches:
+            state = _get_or_create_state(session, repo.id, branch)
+            states[branch] = state
+            since_by_branch[branch] = (
+                state.last_commit_time.isoformat()
+                if state.last_commit_time
+                else DEFAULT_SINCE.isoformat()
+            )
 
-        stats = collect_commits(
+        stats_by_branch = collect_commits_for_branches(
             project_id,
             repo.id,
-            since,
-            repo_config.branch,
+            since_by_branch,
+            repo_config.branches,
             client,
             session,
         )
-        process_commit_stats(session, stats)
+        merged_stats = merge_branch_stats(stats_by_branch)
+        process_commit_stats(session, merged_stats)
         _cleanup_duplicate_commits(session, repo.id)
 
-        if stats:
-            latest_item = max(stats, key=lambda item: item["committed_at"])
+        for branch, branch_stats in stats_by_branch.items():
+            if not branch_stats:
+                continue
+            latest_item = max(branch_stats, key=lambda item: item["committed_at"])
+            state = states[branch]
             state.last_commit_time = latest_item["committed_at"]
             state.last_commit_sha = latest_item["commit_sha"]
             state.updated_at = datetime.utcnow()

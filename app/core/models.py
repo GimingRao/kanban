@@ -30,7 +30,7 @@ class Repo(Base):
 
     commit_stats = relationship("CommitStat", back_populates="repo")
     daily_stats = relationship("DailyStat", back_populates="repo")
-    job_state = relationship("JobState", back_populates="repo", uselist=False)
+    job_states = relationship("JobState", back_populates="repo")
 
 
 class Department(Base):
@@ -116,9 +116,15 @@ class JobState(Base):
     __tablename__ = "job_state"
 
     id = Column(Integer, primary_key=True)
-    repo_id = Column(Integer, ForeignKey("repos.id"), nullable=False, unique=True)
+    repo_id = Column(Integer, ForeignKey("repos.id"), nullable=False)
+    branch = Column(String(255), nullable=False)
     last_commit_sha = Column(String(64))
     last_commit_time = Column(DateTime)
     updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    repo = relationship("Repo", back_populates="job_state")
+    repo = relationship("Repo", back_populates="job_states")
+
+    __table_args__ = (
+        UniqueConstraint("repo_id", "branch", name="uq_job_state_repo_branch"),
+        Index("ix_job_state_repo_branch", "repo_id", "branch"),
+    )

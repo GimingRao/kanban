@@ -213,3 +213,45 @@ def collect_commits(
         stats.append(stats_builder.build(commit, diff_items))
 
     return stats
+
+
+def collect_commits_for_branches(
+    project_id: int,
+    repo_id: int,
+    since_by_branch: dict[str, str | None],
+    branches: list[str],
+    client: GitLabClient,
+    session: Session,
+) -> dict[str, list[dict[str, Any]]]:
+    stats_by_branch: dict[str, list[dict[str, Any]]] = {}
+    for branch in branches:
+        stats_by_branch[branch] = collect_commits(
+            project_id,
+            repo_id,
+            since_by_branch.get(branch),
+            branch,
+            client,
+            session,
+        )
+    return stats_by_branch
+
+
+def merge_branch_stats(
+    stats_by_branch: dict[str, list[dict[str, Any]]]
+) -> list[dict[str, Any]]:
+    merged: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for branch_stats in stats_by_branch.values():
+        for item in branch_stats:
+            commit_sha = item.get("commit_sha")
+            if not commit_sha or commit_sha in seen:
+                continue
+            seen.add(commit_sha)
+            merged.append(item)
+
+    return merged
+
+
+def _commit_exists(session: Session, commit_sha: str) -> bool:
+    return commit_exists(session, commit_sha)

@@ -2,4 +2,5 @@ repos:
   - id: 123
     name: example-repo
     web_url: https://gitlab.com/your-group/example-repo
-    branch: main
+    branches:
+      - main
