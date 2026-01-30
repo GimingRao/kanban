@@ -110,6 +110,7 @@ def api_repo_leaderboard(
     sort: str = Query("net"),
     year: int | None = Query(None, ge=2000, le=2100),
     month: int | None = Query(None, ge=1, le=12),
+    department_id: int | None = Query(None),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
     if period != "month":
@@ -128,6 +129,7 @@ def api_repo_leaderboard(
         sort=sort,
         year=year,
         month=month,
+        department_id=department_id,
     )
 
 

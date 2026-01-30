@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import desc, func, literal, select
 from sqlalchemy.orm import Session
 
-from app.core.models import CommitStat, DailyStat, Repo, User
+from app.core.models import CommitStat, DailyStat, Department, Repo, User
 from app.utils.workdays import count_workdays
 
 
@@ -205,6 +205,7 @@ def get_repo_leaderboard(
     sort: str = "net",
     year: int | None = None,
     month: int | None = None,
+    department_id: int | None = None,
 ) -> dict[str, Any]:
     start, end = _month_window(months, anchor_year=year, anchor_month=month)
     total_workdays = _sum_workdays_in_window(start, end)
@@ -228,9 +229,18 @@ def get_repo_leaderboard(
     if not _is_global_repo(repo_id):
         where_clauses.append(DailyStat.repo_id == repo_id)
 
+    # 部门过滤逻辑
+    if department_id is not None:
+        if department_id == -1:
+            where_clauses.append(User.department_id.is_(None))
+        else:
+            where_clauses.append(User.department_id == department_id)
+
     user_key = User.gitlab_user_id.label("user_key")
     name_expr = func.max(User.name).label("name")
     username_expr = func.max(User.username).label("username")
+    department_id_expr = func.max(User.department_id).label("department_id")
+    department_name_expr = func.max(Department.name).label("department_name")
     stmt = (
         select(
             user_key,
@@ -240,8 +250,11 @@ def get_repo_leaderboard(
             deleted_sum.label("lines_removed"),
             commits_sum.label("commits"),
             net_expr.label("net_lines"),
+            department_id_expr,
+            department_name_expr,
         )
         .join(DailyStat, DailyStat.user_id == User.id)
+        .outerjoin(Department, Department.id == User.department_id)
         .where(*where_clauses)
         .group_by(User.gitlab_user_id)
         .order_by(desc(order_expr), desc(added_sum))
@@ -273,6 +286,8 @@ def get_repo_leaderboard(
                 "workdays": total_workdays,
                 "added_per_workday": round(added_per_workday, 2),
                 "removed_per_workday": round(removed_per_workday, 2),
+                "department_id": int(row.department_id) if row.department_id else None,
+                "department_name": row.department_name,
             }
         )
 

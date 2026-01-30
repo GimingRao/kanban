@@ -38,10 +38,15 @@
 - `limit`: 返回条数（1-100，默认 20）
 - `sort`: 排序字段（`net`|`added`|`commits`|`per_workday`，默认 `net`）
 - `year`, `month`: 可选的锚点月份
+- `department_id`: 部门 ID（可选）
+  - `null` 或不传: 返回所有用户
+  - `-1`: 仅返回未分配部门的用户
+  - 正整数: 仅返回指定部门的用户
 
 **返回数据**:
 - 排名列表：`rank`, `user_id`, `name`, `username`, `commits`, `lines_added`, `lines_removed`, `net_lines`
 - 工作日指标：`workdays`, `added_per_workday`, `removed_per_workday`
+- 部门信息：`department_id`, `department_name`
 
 ### RM-004: 汇总统计查询
 系统必须提供时间窗口的汇总数据：
