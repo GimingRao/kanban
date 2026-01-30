@@ -7,6 +7,7 @@ from sqlalchemy import desc, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
+from app.domain.departments.service import get_subdepartment_ids
 from app.utils.workdays import count_workdays
 
 
@@ -229,12 +230,17 @@ def get_repo_leaderboard(
     if not _is_global_repo(repo_id):
         where_clauses.append(DailyStat.repo_id == repo_id)
 
-    # 部门过滤逻辑
+    # 部门过滤逻辑：包含指定部门及其所有子部门
     if department_id is not None:
         if department_id == -1:
             where_clauses.append(User.department_id.is_(None))
         else:
-            where_clauses.append(User.department_id == department_id)
+            subdept_ids = get_subdepartment_ids(session, department_id)
+            if subdept_ids:
+                where_clauses.append(User.department_id.in_(subdept_ids))
+            else:
+                # 部门不存在，返回空结果
+                where_clauses.append(User.id == -1)
 
     user_key = User.gitlab_user_id.label("user_key")
     name_expr = func.max(User.name).label("name")

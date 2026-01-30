@@ -15,7 +15,7 @@
 - `department_id`: 部门 ID（可选）
   - `null` 或不传: 返回所有用户（包含未分配部门的用户）
   - `-1`: 仅返回未分配部门的用户
-  - 正整数: 仅返回指定部门的用户
+  - 正整数: 返回指定部门**及其所有子部门**的用户
 
 **返回数据新增字段**:
 - `department_id`: 用户所属部门 ID（未分配时为 `null`）
@@ -25,10 +25,11 @@
 - **WHEN** 调用 `/repos/{repo_id}/leaderboard` 不传 `department_id` 参数
 - **THEN** 返回所有用户的排行榜数据（包含已分配和未分配部门的用户）
 
-#### Scenario: 查询指定部门的排行榜
+#### Scenario: 查询指定部门及其子部门的排行榜
 - **WHEN** 调用 `/repos/{repo_id}/leaderboard` 传递 `department_id=2`
-- **THEN** 仅返回属于部门 ID 为 2 的用户排行榜数据
-- **AND** 每个用户的 `department_id` 为 2，`department_name` 为对应部门名称
+- **THEN** 返回属于部门 ID 为 2 **及其所有子部门**的用户排行榜数据
+- **AND** 返回的用户的 `department_id` 为部门 2 或其任何子部门的 ID
+- **AND** 每个用户的 `department_name` 为其所属部门的名称
 
 #### Scenario: 查询未分配部门用户的排行榜
 - **WHEN** 调用 `/repos/{repo_id}/leaderboard` 传递 `department_id=-1`
@@ -64,8 +65,8 @@
 - `department_id = null` 或不传: 表示不过滤，返回所有用户
 
 ### C-002: 级联部门
-- `department_id` 过滤仅匹配直接属于该部门的用户
-- 不包含子部门用户（如果需要包含子部门，需在后续版本支持）
+- `department_id` 过滤匹配指定部门及其所有子部门的用户
+- 子部门通过 `Department.path` 字段的前缀匹配确定（如 "1/2/%" 匹配部门 1/2/ 的所有子部门）
 
 ## Dependencies
 
@@ -75,5 +76,4 @@
 
 ## Non-goals
 
-- 本版本不支持级联查询子部门用户
 - 不影响其他 metrics 接口（如 `/repos/{repoId}/totals`、`/repos/{repoId}/metrics/monthly`）

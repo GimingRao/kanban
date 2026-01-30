@@ -24,6 +24,30 @@ def list_departments(session: Session) -> list[dict[str, Any]]:
     ]
 
 
+def get_subdepartment_ids(session: Session, department_id: int) -> list[int]:
+    """获取指定部门及其所有子部门的 ID 列表。
+
+    Args:
+        session: 数据库会话
+        department_id: 部门 ID，-1 表示未分配部门（无子部门）
+
+    Returns:
+        包含指定部门 ID 和所有子部门 ID 的列表
+    """
+    if department_id == -1:
+        return []
+
+    dept = session.get(Department, department_id)
+    if dept is None:
+        return []
+
+    path_prefix = f"{dept.path}%"
+    result = session.execute(
+        select(Department.id).where(Department.path.like(path_prefix))
+    ).all()
+    return [int(row.id) for row in result]
+
+
 def get_department_users(session: Session, department_id: int) -> list[dict[str, Any]]:
     if department_id == -1:
         rows = session.execute(

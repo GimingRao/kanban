@@ -147,3 +147,6 @@ docs/plans/
 
 # Windows reserved device name
 nul
+
+# OpenSpec Change
+openspec/changes

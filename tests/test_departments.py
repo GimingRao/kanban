@@ -72,3 +72,44 @@ def test_department_subtree_users():
     unassigned_ids = {item["id"] for item in unassigned}
     assert user_unassigned.id in unassigned_ids
     assert user_root.id not in unassigned_ids
+
+
+def test_get_subdepartment_ids():
+    """测试 get_subdepartment_ids 函数的子部门查询逻辑"""
+    session = _make_session()
+    root = _create_department(session, "Root")
+    child = _create_department(session, "Child", parent=root)
+    grandchild = _create_department(session, "Grandchild", parent=child)
+    other = _create_department(session, "Other")
+
+    session.commit()
+
+    # 测试查询根部门及其所有子部门
+    result = service.get_subdepartment_ids(session, root.id)
+    result_set = set(result)
+    assert root.id in result_set
+    assert child.id in result_set
+    assert grandchild.id in result_set
+    assert other.id not in result_set
+
+    # 测试查询子部门及其子部门
+    result = service.get_subdepartment_ids(session, child.id)
+    result_set = set(result)
+    assert root.id not in result_set
+    assert child.id in result_set
+    assert grandchild.id in result_set
+    assert other.id not in result_set
+
+    # 测试查询叶子部门（无子部门）
+    result = service.get_subdepartment_ids(session, grandchild.id)
+    result_set = set(result)
+    assert grandchild.id in result_set
+    assert len(result_set) == 1
+
+    # 测试特殊值 -1（未分配部门）
+    result = service.get_subdepartment_ids(session, -1)
+    assert result == []
+
+    # 测试不存在的部门
+    result = service.get_subdepartment_ids(session, 999)
+    assert result == []
