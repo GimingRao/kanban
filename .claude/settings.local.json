@@ -3,7 +3,10 @@
     "allow": [
       "mcp__context7__resolve-library-id",
       "Bash(openspec:*)",
-      "Bash(alembic current:*)"
+      "Bash(alembic current:*)",
+      "Bash(python:*)",
+      "Bash(curl:*)",
+      "Bash(git add:*)"
     ]
   }
 }
