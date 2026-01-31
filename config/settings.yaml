@@ -40,3 +40,17 @@ app:
 logging:
   level: INFO
   format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# AI 代码清理任务配置
+# TODO: 根据实际需求调整以下配置值
+ai_code_cleanup:
+  # 保留天数：删除早于该天数的 AI 记录
+  cleanup_retention_days: 60  # TODO: 根据业务需求调整（建议不少于 30 天）
+  # 执行间隔（小时），仅作参考，实际由 cron 控制
+  cleanup_interval_hours: 24
+  # Cron 表达式：分 时 日 月 周（默认凌晨 3 点执行）
+  cleanup_cron: "0 3 * * *"  # TODO: 根据业务低峰期调整执行时间
+  # 每批删除的记录数（影响性能）
+  cleanup_batch_size: 1000  # TODO: 根据数据库性能调整
+  # 是否为模拟运行（true 时只统计不删除）
+  cleanup_dry_run: false  # TODO: 首次运行建议设为 true 进行测试

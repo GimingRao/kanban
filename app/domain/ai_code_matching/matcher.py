@@ -143,7 +143,7 @@ def _batch_query_ai_lines(
             AICodeRecord.repo_id == repo_id,
             AICodeRecord.file_path.in_(file_paths),
             AICodeRecord.timestamp >= cutoff_time,
-            AICodeRecord.status == STATUS_PENDING,
+            AICodeRecord.status.in_([STATUS_PENDING, STATUS_PARTIALLY_MATCHED]),
         )
     )
 
@@ -273,7 +273,7 @@ def _update_record_status(
             continue
 
         remaining_stmt = select(AICodeLine).where(AICodeLine.record_id == record_id)
-        remaining_count = session.execute(remaining_stmt).scalars().count()
+        remaining_count = len(session.execute(remaining_stmt).scalars().all())
         total_lines = record.lines_added_total
 
         if total_lines == 0:
@@ -327,9 +327,17 @@ def batch_match_and_mark_ai_lines(
 
     Raises:
         Exception: Propagates database errors (caller handles rollback)
+        ValueError: If batch size exceeds 100 commits
     """
     if not commits_with_diffs:
         return {}
+
+    if len(commits_with_diffs) > 100:
+        raise ValueError(
+            f"Batch size exceeds 100 commits limit: "
+            f"{len(commits_with_diffs)} commits provided. "
+            f"Please process in smaller batches."
+        )
 
     commits = [commit for commit, _ in commits_with_diffs]
 

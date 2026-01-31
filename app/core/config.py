@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from pydantic import BaseModel, Field, root_validator
+
+if TYPE_CHECKING:
+    from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
 
 
 def load_yaml_config(config_path: str | Path = "config/settings.yaml") -> dict[str, Any]:
@@ -124,6 +127,7 @@ class Settings(BaseModel):
     logging: LoggingSettings
     repos: list[RepoConfig]
     ai_code_consumer: AICodeConsumerSettings | None = None
+    ai_code_cleanup: AICodeCleanupConfig | None = None
 
 
 @lru_cache
@@ -146,6 +150,7 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
         logging=LoggingSettings(**config_data.get("logging", {})),
         repos=[RepoConfig(**repo) for repo in config_data.get("repos", [])],
         ai_code_consumer=_load_ai_code_consumer_config(config_data),
+        ai_code_cleanup=_load_ai_code_cleanup_config(config_data),
     )
 
 
@@ -163,3 +168,24 @@ def _load_ai_code_consumer_config(config_data: dict[str, Any]) -> AICodeConsumer
         return None
 
     return AICodeConsumerSettings(**consumer_config)
+
+
+def _load_ai_code_cleanup_config(
+    config_data: dict[str, Any]
+) -> AICodeCleanupConfig | None:
+    """Load AI code cleanup configuration if present.
+
+    Args:
+        config_data: Raw configuration data from YAML
+
+    Returns:
+        AICodeCleanupConfig | None: Configuration instance or None
+    """
+    cleanup_config = config_data.get("ai_code_cleanup")
+    if not cleanup_config:
+        return None
+
+    # Import at runtime to avoid circular import
+    from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
+
+    return AICodeCleanupConfig(**cleanup_config)
