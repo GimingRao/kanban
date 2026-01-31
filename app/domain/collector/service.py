@@ -146,6 +146,9 @@ class CommitStatsBuilder:
         deletions = 0
         files_changed = 0
 
+        # 收集完整的 diff 内容用于 AI 匹配
+        diff_parts: list[str] = []
+
         for diff in diff_items:
             new_path = diff.get("new_path") or diff.get("old_path") or ""
             ext = f".{new_path.rsplit('.', 1)[-1]}" if "." in new_path else None
@@ -161,6 +164,10 @@ class CommitStatsBuilder:
                 files_changed += 1
                 additions += added
                 deletions += deleted
+
+            # 收集 diff 内容（包括被跳过的文件）
+            if diff_text:
+                diff_parts.append(diff_text)
 
         authored_date_raw = commit.authored_date or commit.committed_date or commit.created_at
         committed_at = (
@@ -185,6 +192,7 @@ class CommitStatsBuilder:
             "deletions": deletions,
             "files_changed": files_changed,
             "message": commit.message,
+            "diff": "\n".join(diff_parts),  # 添加 diff 内容用于 AI 匹配
         }
 
 

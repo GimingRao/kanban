@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Any
 
@@ -7,8 +8,11 @@ from sqlalchemy import desc, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
+from app.domain.ai_code_matching import batch_match_and_mark_ai_lines
 from app.domain.departments.service import get_subdepartment_ids
 from app.utils.workdays import count_workdays
+
+logger = logging.getLogger(__name__)
 
 
 def _is_global_repo(repo_id: int) -> bool:
@@ -16,9 +20,20 @@ def _is_global_repo(repo_id: int) -> bool:
 
 
 def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
+    """处理 commit 统计数据并更新 AI 匹配结果。
+
+    该函数执行以下操作：
+    1. 创建新的 CommitStat 记录（跳过已存在的）
+    2. 更新 DailyStat 聚合数据
+    3. 对新创建的 commits 执行 AI 代码行匹配
+    4. 更新 CommitStat.ai_generated_lines 字段
+    """
     # Cache daily aggregates to avoid re-querying the same (repo, user, day).
     daily_cache: dict[tuple[int, int, date], DailyStat] = {}
     seen_shas: set[str] = set()
+
+    # 收集新创建的 commit 和它们的 diff，用于 AI 匹配
+    new_commits_with_diffs: list[tuple[CommitStat, str]] = []
 
     for item in stats:
         commit_sha = item["commit_sha"]
@@ -39,6 +54,12 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
             message=item.get("message"),
         )
         session.add(commit)
+        session.flush()  # 确保 commit.id 已生成
+
+        # 收集 diff 内容用于 AI 匹配
+        diff_content = item.get("diff", "")
+        if diff_content:
+            new_commits_with_diffs.append((commit, diff_content))
 
         day_value = item["committed_at"].date()
         cache_key = (item["repo_id"], item["user_id"], day_value)
@@ -66,6 +87,30 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
         daily.added += item["additions"]
         daily.deleted += item["deletions"]
         daily.commits_count += 1
+
+    # 对新创建的 commits 执行 AI 代码行匹配
+    if new_commits_with_diffs:
+        try:
+            match_results = batch_match_and_mark_ai_lines(
+                session, new_commits_with_diffs, days_window=30
+            )
+
+            # 更新每个 commit 的 ai_generated_lines 字段
+            # match_results 返回 dict[commit_id, matched_count]
+            for commit, _ in new_commits_with_diffs:
+                if commit.id in match_results:
+                    commit.ai_generated_lines = match_results[commit.id]
+
+            total_matched = sum(match_results.values())
+            total_commits = len(new_commits_with_diffs)
+            logger.info(
+                f"AI 匹配完成: {total_commits} 个新 commits 中 "
+                f"匹配到 {total_matched} 行 AI 生成代码"
+            )
+        except Exception as e:
+            logger.error(f"AI 代码行匹配失败: {e}", exc_info=True)
+            # 匹配失败不影响 commit 记录的创建
+            # ai_generated_lines 保持默认值 0
 
 
 def get_monthly_avg(
