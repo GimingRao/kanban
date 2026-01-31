@@ -103,6 +103,19 @@ class RepoConfig(BaseModel):
         return values
 
 
+class AICodeConsumerSettings(BaseModel):
+    """AI Code Kafka Consumer 配置"""
+    kafka_brokers: str = Field(..., description="Kafka broker addresses")
+    kafka_topic: str = Field("code-changes", description="Kafka topic to consume from")
+    consumer_group: str = Field("ai-code-consumer-group", description="Consumer group ID")
+    failed_messages_path: str = Field(
+        "/var/log/ai_code_consumer/failed_messages",
+        description="Directory path for storing failed messages"
+    )
+    poll_timeout_ms: int = Field(1000, description="Timeout in milliseconds for polling")
+    max_poll_records: int = Field(100, description="Maximum records to fetch per poll")
+
+
 class Settings(BaseModel):
     """应用总配置"""
     gitlab: GitLabSettings
@@ -110,6 +123,7 @@ class Settings(BaseModel):
     app: AppSettings
     logging: LoggingSettings
     repos: list[RepoConfig]
+    ai_code_consumer: AICodeConsumerSettings | None = None
 
 
 @lru_cache
@@ -130,5 +144,22 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
         database=DatabaseSettings(**config_data.get("database", {})),
         app=AppSettings(**config_data.get("app", {})),
         logging=LoggingSettings(**config_data.get("logging", {})),
-        repos=[RepoConfig(**repo) for repo in config_data.get("repos", [])]
+        repos=[RepoConfig(**repo) for repo in config_data.get("repos", [])],
+        ai_code_consumer=_load_ai_code_consumer_config(config_data),
     )
+
+
+def _load_ai_code_consumer_config(config_data: dict[str, Any]) -> AICodeConsumerSettings | None:
+    """Load AI code consumer configuration if present.
+
+    Args:
+        config_data: Raw configuration data from YAML
+
+    Returns:
+        AICodeConsumerSettings | None: Configuration instance or None
+    """
+    consumer_config = config_data.get("ai_code_consumer")
+    if not consumer_config:
+        return None
+
+    return AICodeConsumerSettings(**consumer_config)
