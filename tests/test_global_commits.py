@@ -39,6 +39,7 @@ def test_global_user_commits_merge_across_repos_by_gitlab_user_id():
                     deletions=1,
                     files_changed=1,
                     message="A",
+                    ai_generated_lines=3,
                 ),
                 CommitStat(
                     repo_id=repo_b.id,
@@ -49,6 +50,7 @@ def test_global_user_commits_merge_across_repos_by_gitlab_user_id():
                     deletions=2,
                     files_changed=2,
                     message="B",
+                    ai_generated_lines=0,
                 ),
             ]
         )
@@ -70,3 +72,59 @@ def test_global_user_commits_merge_across_repos_by_gitlab_user_id():
         assert len(res["items"]) == 2
         # Global mode should include repo metadata per commit.
         assert {item["repo_name"] for item in res["items"]} == {"Repo A", "Repo B"}
+
+        # Verify AI statistics fields
+        items_by_sha = {item["commit_sha"]: item for item in res["items"]}
+        assert items_by_sha["sha-a"]["ai_generated_lines"] == 3
+        assert items_by_sha["sha-a"]["human_generated_lines"] == 2
+        assert items_by_sha["sha-a"]["ai_ratio"] == 0.6
+        assert items_by_sha["sha-b"]["ai_generated_lines"] == 0
+        assert items_by_sha["sha-b"]["human_generated_lines"] == 7
+        assert items_by_sha["sha-b"]["ai_ratio"] == 0.0
+
+
+def test_commit_ai_statistics_with_zero_additions():
+    """Test AI statistics when additions is zero (edge case)."""
+    SessionLocal = _setup_session()
+
+    with SessionLocal() as session:
+        repo = Repo(repo_key="repo-c", name="Repo C", web_url="http://repo-c")
+        session.add(repo)
+        session.flush()
+
+        user = User(gitlab_user_id=1002, username="bob")
+        session.add(user)
+        session.flush()
+
+        # Commit with zero additions but some deletions
+        session.add(
+            CommitStat(
+                repo_id=repo.id,
+                user_id=user.id,
+                commit_sha="sha-c",
+                committed_at=datetime(2025, 1, 10, 10, 0, 0),
+                additions=0,
+                deletions=5,
+                files_changed=1,
+                message="Delete code only",
+                ai_generated_lines=0,
+            )
+        )
+        session.commit()
+
+        res = get_repo_user_commits(
+            session,
+            repo_id=repo.id,
+            user_id=1002,
+            year=2025,
+            month=1,
+            page=1,
+            page_size=20,
+        )
+
+        assert res["total"] == 1
+        item = res["items"][0]
+        assert item["additions"] == 0
+        assert item["ai_generated_lines"] == 0
+        assert item["human_generated_lines"] == 0
+        assert item["ai_ratio"] == 0.0  # Should be 0.0 when additions is 0

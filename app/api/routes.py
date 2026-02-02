@@ -11,6 +11,7 @@ from app.api.dependencies import get_db_session
 from app.core.models import Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import (
+    get_repo_daily_metrics,
     get_repo_leaderboard,
     get_repo_monthly_metrics,
     get_repo_totals,
@@ -90,9 +91,42 @@ def api_repo_monthly_metrics(
     month: int | None = Query(None, ge=1, le=12),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
+    """获取仓库月度指标。
+
+    返回按月份聚合的代码统计数据，包含AI生成代码统计：
+    - ai_generated_lines: 当月AI生成的代码行数
+    - ai_generated_ratio: 当月AI生成行数占比
+    - human_generated_lines: 当月人工生成的代码行数
+    """
     _validate_month_anchor(year, month)
     _ensure_repo(session, repo_id)
     return get_repo_monthly_metrics(
+        session,
+        repo_id=repo_id,
+        months=months,
+        year=year,
+        month=month,
+    )
+
+
+@router.get("/repos/{repo_id}/metrics/daily")
+def api_repo_daily_metrics(
+    repo_id: int = Path(..., ge=-1),
+    months: int = Query(1, ge=1, le=12),
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """获取仓库日度指标。
+
+    返回按日期聚合的代码统计数据，包含AI生成代码统计：
+    - ai_generated_lines: 当日AI生成的代码行数
+    - ai_generated_ratio: 当日AI生成行数占比
+    - human_generated_lines: 当日人工生成的代码行数
+    """
+    _validate_month_anchor(year, month)
+    _ensure_repo(session, repo_id)
+    return get_repo_daily_metrics(
         session,
         repo_id=repo_id,
         months=months,
@@ -113,11 +147,29 @@ def api_repo_leaderboard(
     department_id: int | None = Query(None),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
+    """获取仓库排行榜。
+
+    支持的排序字段:
+    - net: 按净增行数排序（默认）
+    - additions: 按新增代码行数排序
+    - commits_count: 按提交次数排序
+    - ai_generated_lines: 按AI生成代码行数排序
+    - ai_generated_ratio: 按AI生成代码占比排序
+    """
     if period != "month":
         raise HTTPException(status_code=400, detail="Only period=month is supported")
-    if sort not in {"net", "added", "commits", "per_workday"}:
+    valid_sort_values = {
+        "net",
+        "additions",
+        "commits_count",
+        "per_workday",
+        "ai_generated_lines",
+        "ai_generated_ratio",
+    }
+    if sort not in valid_sort_values:
         raise HTTPException(
-            status_code=400, detail="sort must be net|added|commits|per_workday"
+            status_code=400,
+            detail=f"sort must be one of: {', '.join(sorted(valid_sort_values))}",
         )
     _validate_month_anchor(year, month)
     _ensure_repo(session, repo_id)

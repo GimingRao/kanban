@@ -15,7 +15,9 @@
       "Bash(file:*)",
       "Bash(ls:*)",
       "Bash(git commit:*)",
-      "Bash(ruff check:*)"
+      "Bash(ruff check:*)",
+      "Bash(ruff format:*)",
+      "Bash(mypy:*)"
     ]
   }
 }

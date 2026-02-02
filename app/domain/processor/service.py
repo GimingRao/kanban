@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import logging
 from datetime import date
@@ -7,10 +7,16 @@ from typing import Any
 from sqlalchemy import desc, func, literal, select
 from sqlalchemy.orm import Session
 
-from app.core.models import CommitStat, DailyStat, Department, Repo, User
+from app.core.models import (
+    CommitStat,
+    DailyStat,
+    Department,
+    Repo,
+    User,
+)
 from app.domain.ai_code_matching import batch_match_and_mark_ai_lines
 from app.domain.departments.service import get_subdepartment_ids
-from app.utils.workdays import count_workdays
+from app.utils.workdays import count_workdays, is_workday
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +190,119 @@ def _sum_workdays_in_window(start: date, end: date) -> int:
     return total
 
 
+def get_repo_daily_metrics(
+    session: Session,
+    repo_id: int,
+    months: int = 1,
+    year: int | None = None,
+    month: int | None = None,
+) -> dict[str, Any]:
+    """获取仓库日聚合指标，包含AI统计信息。
+
+    Args:
+        session: 数据库会话
+        repo_id: 仓库ID，-1 表示全局
+        months: 统计月数
+        year: 指定年份（与month一起使用）
+        month: 指定月份（与year一起使用）
+
+    Returns:
+        包含日聚合数据的字典，每条记录包含:
+            - day: 日期字符串
+            - added: 当日新增代码行数
+            - deleted: 当日删除代码行数
+            - net_lines: 当日净增行数
+            - commits_count: 当日提交次数
+            - ai_generated_lines: 当日AI生成的代码行数
+            - ai_generated_ratio: 当日AI生成行数占比
+            - human_generated_lines: 当日人工生成的代码行数
+    """
+    start, end = _month_window(months, anchor_year=year, anchor_month=month)
+
+    # 按日期聚合查询 DailyStat
+    day_expr = DailyStat.day.label("day")
+    added_sum = func.coalesce(func.sum(DailyStat.added), 0)
+    deleted_sum = func.coalesce(func.sum(DailyStat.deleted), 0)
+    commits_sum = func.coalesce(func.sum(DailyStat.commits_count), 0)
+
+    where_clauses = [DailyStat.day >= start, DailyStat.day < end]
+    if not _is_global_repo(repo_id):
+        where_clauses.append(DailyStat.repo_id == repo_id)
+
+    stmt = (
+        select(
+            day_expr,
+            added_sum.label("total_added"),
+            deleted_sum.label("total_deleted"),
+            commits_sum.label("commits"),
+        )
+        .where(*where_clauses)
+        .group_by(DailyStat.day)
+        .order_by(DailyStat.day.asc())
+    )
+
+    rows = session.execute(stmt).all()
+
+    # 获取所有日期的AI生成行数
+    # 需要从 CommitStat 表聚合计算
+    ai_lines_map: dict[date, int] = {}
+    if rows:
+        ai_where_clauses = [
+            CommitStat.committed_at >= start,
+            CommitStat.committed_at < end,
+        ]
+        if not _is_global_repo(repo_id):
+            ai_where_clauses.append(CommitStat.repo_id == repo_id)
+
+        # 按日期分组聚合AI生成行数
+        ai_stmt = (
+            select(
+                func.date(CommitStat.committed_at).label("commit_date"),
+                func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
+            )
+            .where(*ai_where_clauses)
+            .group_by(func.date(CommitStat.committed_at))
+        )
+        ai_rows = session.execute(ai_stmt).all()
+        ai_lines_map = {row.commit_date: int(row.ai_lines) for row in ai_rows}
+
+    # 构建响应数据
+    series: list[dict[str, Any]] = []
+    for row in rows:
+        day = row.day
+        total_added = int(row.total_added or 0)
+        total_deleted = int(row.total_deleted or 0)
+        net_lines = total_added - total_deleted
+        commits = int(row.commits or 0)
+
+        # AI统计字段
+        ai_generated_lines = ai_lines_map.get(day, 0)
+        ai_generated_ratio = (
+            round(ai_generated_lines / total_added, 2) if total_added > 0 else 0.0
+        )
+        human_generated_lines = total_added - ai_generated_lines
+
+        series.append(
+            {
+                "day": day.isoformat(),
+                "added": total_added,
+                "deleted": total_deleted,
+                "net_lines": net_lines,
+                "commits_count": commits,
+                "ai_generated_lines": ai_generated_lines,
+                "ai_generated_ratio": ai_generated_ratio,
+                "human_generated_lines": human_generated_lines,
+            }
+        )
+
+    return {
+        "repo_id": repo_id,
+        "period": "daily",
+        "months": months,
+        "series": series,
+    }
+
+
 def list_repos(session: Session) -> list[dict[str, Any]]:
     rows = session.execute(
         select(Repo.id, Repo.name, Repo.repo_key, Repo.web_url).order_by(Repo.name.asc())
@@ -253,6 +372,25 @@ def get_repo_leaderboard(
     month: int | None = None,
     department_id: int | None = None,
 ) -> dict[str, Any]:
+    """获取仓库排行榜数据，支持多种排序方式。
+
+    Args:
+        session: 数据库会话
+        repo_id: 仓库ID，-1 表示全局
+        months: 统计月数
+        limit: 返回条数限制
+        sort: 排序字段，可选值:
+            - additions: 按新增代码行数排序
+            - commits_count: 按提交次数排序
+            - ai_generated_lines: 按AI生成代码行数排序
+            - ai_generated_ratio: 按AI生成代码占比排序
+        year: 指定年份（与month一起使用）
+        month: 指定月份（与year一起使用）
+        department_id: 部门ID，用于过滤部门及其子部门用户
+
+    Returns:
+        包含排行榜数据的字典
+    """
     start, end = _month_window(months, anchor_year=year, anchor_month=month)
     total_workdays = _sum_workdays_in_window(start, end)
 
@@ -264,12 +402,18 @@ def get_repo_leaderboard(
         added_sum / literal(float(total_workdays)) if total_workdays else added_sum
     )
 
+    # 支持新的排序字段
+    # ai_generated_lines 和 ai_generated_ratio 需要在主查询后计算
+    # 对于这些字段，我们先获取数据再进行内存排序
+    sort_by = sort
+    requires_post_sort = sort_by in ("ai_generated_lines", "ai_generated_ratio")
+
     order_expr = {
-        "added": added_sum,
-        "commits": commits_sum,
+        "additions": added_sum,
+        "commits_count": commits_sum,
         "net": net_expr,
         "per_workday": per_workday_expr,
-    }.get(sort, net_expr)
+    }.get(sort_by, net_expr)
 
     where_clauses = [DailyStat.day >= start, DailyStat.day < end]
     if not _is_global_repo(repo_id):
@@ -292,6 +436,11 @@ def get_repo_leaderboard(
     username_expr = func.max(User.username).label("username")
     department_id_expr = func.max(User.department_id).label("department_id")
     department_name_expr = func.max(Department.name).label("department_name")
+
+    # 当需要按 AI 字段排序时，不在此处 limit，避免遗漏真正 AI 最高的用户
+    # 改为在获取完整数据并计算 AI 字段后，在内存中排序并截断
+    query_limit = None if requires_post_sort else limit
+
     stmt = (
         select(
             user_key,
@@ -309,10 +458,39 @@ def get_repo_leaderboard(
         .where(*where_clauses)
         .group_by(User.gitlab_user_id)
         .order_by(desc(order_expr), desc(added_sum))
-        .limit(limit)
+        .limit(query_limit)
     )
 
     rows = session.execute(stmt).all()
+
+    # 获取用户ID列表，用于查询AI生成行数
+    user_ids = [int(row.user_key) for row in rows]
+
+    # 查询每个用户的AI生成行数
+    ai_lines_map: dict[int, int] = {}
+    if user_ids:
+        ai_where_clauses = [
+            CommitStat.committed_at >= start,
+            CommitStat.committed_at < end,
+            User.gitlab_user_id.in_(user_ids),
+        ]
+        if not _is_global_repo(repo_id):
+            ai_where_clauses.append(CommitStat.repo_id == repo_id)
+
+        ai_stmt = (
+            select(
+                User.gitlab_user_id,
+                func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label(
+                    "ai_lines"
+                ),
+            )
+            .join(User, User.id == CommitStat.user_id)
+            .where(*ai_where_clauses)
+            .group_by(User.gitlab_user_id)
+        )
+        ai_rows = session.execute(ai_stmt).all()
+        ai_lines_map = {int(row.gitlab_user_id): int(row.ai_lines) for row in ai_rows}
+
     items: list[dict[str, Any]] = []
 
     for idx, row in enumerate(rows, start=1):
@@ -324,10 +502,18 @@ def get_repo_leaderboard(
         removed_per_workday = (
             lines_removed / total_workdays if total_workdays else 0.0
         )
+
+        # AI 统计字段
+        ai_generated_lines = ai_lines_map.get(int(row.user_key), 0)
+        ai_generated_ratio = (
+            round(ai_generated_lines / lines_added, 2) if lines_added > 0 else 0.0
+        )
+        human_generated_lines = lines_added - ai_generated_lines
+
         items.append(
             {
                 "rank": idx,
-        "user_id": int(row.user_key),
+                "user_id": int(row.user_key),
                 "name": name,
                 "username": row.username,
                 "commits": int(row.commits or 0),
@@ -339,8 +525,24 @@ def get_repo_leaderboard(
                 "removed_per_workday": round(removed_per_workday, 2),
                 "department_id": int(row.department_id) if row.department_id else None,
                 "department_name": row.department_name,
+                # AI 统计字段
+                "ai_generated_lines": ai_generated_lines,
+                "ai_generated_ratio": ai_generated_ratio,
+                "human_generated_lines": human_generated_lines,
             }
         )
+
+    # 如果需要按 AI 字段排序，在内存中进行排序
+    if requires_post_sort:
+        if sort_by == "ai_generated_lines":
+            items.sort(key=lambda x: x["ai_generated_lines"], reverse=True)
+        elif sort_by == "ai_generated_ratio":
+            items.sort(key=lambda x: x["ai_generated_ratio"], reverse=True)
+
+        # 重新分配排名
+        items = items[:limit]
+        for idx, item in enumerate(items, start=1):
+            item["rank"] = idx
 
     return {
         "repo_id": repo_id,
@@ -359,6 +561,30 @@ def get_repo_monthly_metrics(
     year: int | None = None,
     month: int | None = None,
 ) -> dict[str, Any]:
+    """获取仓库月聚合指标，包含AI统计信息。
+
+    Args:
+        session: 数据库会话
+        repo_id: 仓库ID，-1 表示全局
+        months: 统计月数
+        year: 指定年份（与month一起使用）
+        month: 指定月份（与year一起使用）
+
+    Returns:
+        包含月聚合数据的字典，每条记录包含:
+            - month: 月份字符串
+            - total_added: 当月新增代码行数
+            - total_deleted: 当月删除代码行数
+            - net_lines: 当月净增行数
+            - commits: 当月提交次数
+            - active_users: 当月活跃用户数
+            - workdays: 当月工作日数
+            - avg_per_person: 人均新增行数
+            - avg_per_day: 日均新增行数
+            - ai_generated_lines: 当月AI生成的代码行数
+            - ai_generated_ratio: 当月AI生成行数占比
+            - human_generated_lines: 当月人工生成的代码行数
+    """
     start, end = _month_window(months, anchor_year=year, anchor_month=month)
 
     year_expr = func.extract("year", DailyStat.day)
@@ -389,6 +615,36 @@ def get_repo_monthly_metrics(
 
     rows = session.execute(stmt).all()
 
+    # 获取每个月的AI生成行数
+    # 需要从 CommitStat 表按月聚合计算
+    ai_lines_map: dict[tuple[int, int], int] = {}
+    if rows:
+        ai_where_clauses = [
+            CommitStat.committed_at >= start,
+            CommitStat.committed_at < end,
+        ]
+        if not _is_global_repo(repo_id):
+            ai_where_clauses.append(CommitStat.repo_id == repo_id)
+
+        # 按月分组聚合AI生成行数
+        ai_year_expr = func.extract("year", CommitStat.committed_at)
+        ai_month_expr = func.extract("month", CommitStat.committed_at)
+        ai_stmt = (
+            select(
+                ai_year_expr.label("year"),
+                ai_month_expr.label("month"),
+                func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label(
+                    "ai_lines"
+                ),
+            )
+            .where(*ai_where_clauses)
+            .group_by(ai_year_expr, ai_month_expr)
+        )
+        ai_rows = session.execute(ai_stmt).all()
+        ai_lines_map = {
+            (int(row.year), int(row.month)): int(row.ai_lines) for row in ai_rows
+        }
+
     series: list[dict[str, Any]] = []
     avg_per_person_values: list[float] = []
     avg_per_day_values: list[float] = []
@@ -411,6 +667,13 @@ def get_repo_monthly_metrics(
         avg_per_person_values.append(avg_per_person)
         avg_per_day_values.append(avg_per_day)
 
+        # AI统计字段
+        ai_generated_lines = ai_lines_map.get((year, month), 0)
+        ai_generated_ratio = (
+            round(ai_generated_lines / total_added, 2) if total_added > 0 else 0.0
+        )
+        human_generated_lines = total_added - ai_generated_lines
+
         series.append(
             {
                 "month": month_str,
@@ -422,6 +685,9 @@ def get_repo_monthly_metrics(
                 "workdays": workdays,
                 "avg_per_person": round(avg_per_person, 2),
                 "avg_per_day": round(avg_per_day, 2),
+                "ai_generated_lines": ai_generated_lines,
+                "ai_generated_ratio": ai_generated_ratio,
+                "human_generated_lines": human_generated_lines,
             }
         )
 
@@ -482,6 +748,7 @@ def get_repo_user_commits(
             CommitStat.deletions,
             CommitStat.files_changed,
             CommitStat.message,
+            CommitStat.ai_generated_lines,
             Repo.id.label("repo_id"),
             Repo.name.label("repo_name"),
             Repo.web_url.label("repo_web_url"),
@@ -498,11 +765,16 @@ def get_repo_user_commits(
     items: list[dict[str, Any]] = []
     for row in rows:
         committed_at = row.committed_at.isoformat() if row.committed_at else None
+        additions = int(row.additions or 0)
+        ai_generated_lines = int(row.ai_generated_lines or 0)
+        human_generated_lines = additions - ai_generated_lines
+        ai_ratio = round(ai_generated_lines / additions, 2) if additions > 0 else 0.0
+
         item = {
             "id": int(row.id),
             "commit_sha": row.commit_sha,
             "committed_at": committed_at,
-            "additions": int(row.additions or 0),
+            "additions": additions,
             "deletions": int(row.deletions or 0),
             "files_changed": int(row.files_changed or 0),
             "message": row.message,
@@ -512,6 +784,9 @@ def get_repo_user_commits(
                 "repo_id": int(row.repo_id),
                 "repo_name": row.repo_name,
                 "repo_web_url": row.repo_web_url,
+                "ai_generated_lines": ai_generated_lines,
+                "human_generated_lines": human_generated_lines,
+                "ai_ratio": ai_ratio,
             }
         )
         items.append(item)
