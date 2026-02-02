@@ -172,6 +172,7 @@ sequenceDiagram
     participant GitLab as GitLab API
     participant Collector as Collector
     participant Processor as Processor
+    participant AIMatcher as AICodeMatcher
     participant DB as Database
 
     Scheduler->>GitLab: 获取 project_id
@@ -183,11 +184,22 @@ sequenceDiagram
         Collector->>GitLab: get_commit_diff(sha)
         GitLab-->>Collector: diff 数据
         Collector->>Collector: 过滤、计数、用户识别
+        Collector->>Collector: 收集 diff 内容用于 AI 匹配
     end
     Collector-->>Scheduler: stats: list[dict]
     Scheduler->>Processor: process_commit_stats(stats)
-    Processor->>DB: 创建 CommitStat 记录
-    Processor->>DB: 更新 DailyStat 聚合
+    loop 遍历每个提交统计
+        Processor->>DB: 创建 CommitStat 记录
+        Processor->>AIMatcher: match_ai_code_lines(commit, user)
+        AIMatcher->>DB: 查询待匹配 AI 记录
+        AIMatcher->>AIMatcher: 解析 diff、标准化行内容
+        AIMatcher->>AIMatcher: 行级别精确匹配
+        AIMatcher->>DB: 删除已匹配行
+        AIMatcher->>DB: 更新 AI 记录状态
+        AIMatcher-->>Processor: ai_generated_lines
+        Processor->>DB: 更新 CommitStat.ai_generated_lines
+        Processor->>DB: 更新 DailyStat 聚合
+    end
     Scheduler->>Scheduler: _cleanup_duplicate_commits()
     Scheduler->>DB: 更新 JobState
     Scheduler->>DB: commit
