@@ -50,6 +50,7 @@ class UserUpdate(BaseModel):
     name: str | None = None
     email: str | None = None
     department_id: int | None = None
+    worker_id: str | None = None
 
 
 class DepartmentCreate(BaseModel):
@@ -291,6 +292,23 @@ def api_update_user(
         if department is None:
             raise HTTPException(status_code=404, detail="Department not found")
 
+    # Validate worker_id uniqueness
+    if "worker_id" in updates:
+        worker_id_value = updates["worker_id"]
+        # Convert empty string to None
+        if worker_id_value == "":
+            updates["worker_id"] = None
+        elif worker_id_value is not None:
+            # Check if worker_id is already used by another user
+            stmt = select(User.id).where(
+                User.worker_id == worker_id_value, User.id != user_id
+            )
+            existing_user = session.execute(stmt).first()
+            if existing_user is not None:
+                raise HTTPException(
+                    status_code=400, detail="worker_id already exists"
+                )
+
     for key, value in updates.items():
         setattr(user, key, value)
 
@@ -303,6 +321,7 @@ def api_update_user(
         "name": user.name,
         "email": user.email,
         "department_id": user.department_id,
+        "worker_id": user.worker_id,
     }
 
 
