@@ -1,7 +1,7 @@
-"""AI Code Kafka Consumer Domain Module.
+"""AI 代码 Kafka 消费者领域模块。
 
-This module provides Kafka consumer functionality for tracking AI-generated code
-events from tools like Claude Code and Cursor.
+此模块提供 Kafka 消费者功能，用于跟踪来自 Claude Code 和 Cursor
+等工具的 AI 生成代码事件。
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Configuration for AI Code Kafka Consumer."""
+"""AI 代码 Kafka 消费者配置。"""
 
 from __future__ import annotations
 
@@ -7,15 +7,15 @@ from typing import Any
 
 
 class AICodeConsumerConfig:
-    """Configuration for AI Code Kafka Consumer.
+    """AI 代码 Kafka 消费者配置。
 
     Attributes:
-        kafka_brokers: Kafka broker addresses (comma-separated)
-        kafka_topic: Kafka topic to consume from
-        consumer_group: Consumer group ID
-        failed_messages_path: Directory path for storing failed messages
-        poll_timeout_ms: Timeout in milliseconds for polling messages
-        max_poll_records: Maximum number of records to fetch in a single poll
+        kafka_brokers: Kafka 代理地址（逗号分隔）
+        kafka_topic: 要消费的 Kafka 主题
+        consumer_group: 消费者组 ID
+        failed_messages_path: 存储失败消息的目录路径
+        poll_timeout_ms: 轮询消息的超时时间（毫秒）
+        max_poll_records: 单次轮询获取的最大记录数
     """
 
     def __init__(
@@ -27,24 +27,24 @@ class AICodeConsumerConfig:
         poll_timeout_ms: int = 1000,
         max_poll_records: int = 100,
     ) -> None:
-        """Initialize the consumer configuration.
+        """初始化消费者配置。
 
         Args:
-            kafka_brokers: Kafka broker addresses (comma-separated, e.g. "localhost:9092")
-            kafka_topic: Kafka topic to consume from
-            consumer_group: Consumer group ID for offset management
-            failed_messages_path: Directory path for storing failed messages
-            poll_timeout_ms: Timeout in milliseconds for polling messages
-            max_poll_records: Maximum number of records to fetch in a single poll
+            kafka_brokers: Kafka 代理地址（逗号分隔，例如 "localhost:9092"）
+            kafka_topic: 要消费的 Kafka 主题
+            consumer_group: 用于偏移量管理的消费者组 ID
+            failed_messages_path: 存储失败消息的目录路径
+            poll_timeout_ms: 轮询消息的超时时间（毫秒）
+            max_poll_records: 单次轮询获取的最大记录数
 
         Raises:
-            ValueError: If kafka_brokers or kafka_topic is empty
+            ValueError: 如果 kafka_brokers 或 kafka_topic 为空
         """
-        # Validate kafka_brokers
+        # 验证 kafka_brokers
         if not kafka_brokers or not kafka_brokers.strip():
             raise ValueError("kafka_brokers must not be empty")
 
-        # Validate kafka_topic
+        # 验证 kafka_topic
         if not kafka_topic or not kafka_topic.strip():
             raise ValueError("kafka_topic must not be empty")
 
@@ -56,10 +56,10 @@ class AICodeConsumerConfig:
         self.max_poll_records = max_poll_records
 
     def ensure_failed_messages_dir(self) -> Path:
-        """Ensure the failed messages directory exists.
+        """确保失败消息目录存在。
 
         Returns:
-            Path: The path to the failed messages directory
+            Path: 失败消息目录的路径
         """
         path = Path(self.failed_messages_path)
         path.mkdir(parents=True, exist_ok=True)
@@ -67,13 +67,13 @@ class AICodeConsumerConfig:
 
     @classmethod
     def from_dict(cls, config_dict: dict[str, Any]) -> "AICodeConsumerConfig":
-        """Create configuration from a dictionary.
+        """从字典创建配置。
 
         Args:
-            config_dict: Dictionary containing configuration values
+            config_dict: 包含配置值的字典
 
         Returns:
-            AICodeConsumerConfig: Configuration instance
+            AICodeConsumerConfig: 配置实例
         """
         return cls(
             kafka_brokers=config_dict.get("kafka_brokers", ""),
@@ -94,13 +94,13 @@ class AICodeConsumerConfig:
         cls,
         settings: "AICodeConsumerSettings",  # noqa: F821
     ) -> "AICodeConsumerConfig":
-        """Create configuration from pydantic settings.
+        """从 pydantic 设置创建配置。
 
         Args:
-            settings: AICodeConsumerSettings instance from app.core.config
+            settings: 来自 app.core.config 的 AICodeConsumerSettings 实例
 
         Returns:
-            AICodeConsumerConfig: Configuration instance
+            AICodeConsumerConfig: 配置实例
         """
         return cls(
             kafka_brokers=settings.kafka_brokers,

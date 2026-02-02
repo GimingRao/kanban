@@ -1,4 +1,4 @@
-"""Kafka Consumer for AI Code Events."""
+"""AI 代码事件的 Kafka 消费者。"""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ logger = logging.getLogger(__name__)
 
 
 class ConsumerStats:
-    """Statistics for the Kafka consumer."""
+    """Kafka 消费者的统计信息。"""
 
     def __init__(self) -> None:
-        """Initialize consumer statistics."""
+        """初始化消费者统计信息。"""
         self.messages_received = 0
         self.messages_processed = 0
         self.messages_failed = 0
@@ -35,7 +35,7 @@ class ConsumerStats:
         self._last_reset_time = datetime.utcnow()
 
     def reset(self) -> None:
-        """Reset statistics."""
+        """重置统计信息。"""
         self.messages_received = 0
         self.messages_processed = 0
         self.messages_failed = 0
@@ -44,10 +44,10 @@ class ConsumerStats:
         self._last_reset_time = datetime.utcnow()
 
     def summary(self) -> str:
-        """Get a summary of statistics.
+        """获取统计信息摘要。
 
         Returns:
-            str: Summary string
+            str: 摘要字符串
         """
         return (
             f"Messages: {self.messages_received} received, "
@@ -59,11 +59,11 @@ class ConsumerStats:
 
 
 class AICodeKafkaConsumer:
-    """Kafka consumer for AI-generated code events.
+    """AI 生成代码事件的 Kafka 消费者。
 
-    This consumer listens to a Kafka topic for AI code generation events
-    from tools like Claude Code and Cursor, processes them, and stores
-    them in the database for later matching with commits.
+    此消费者监听 Kafka 主题以获取来自 Claude Code 和 Cursor
+    等工具的 AI 代码生成事件，处理它们，并存储在数据库中
+    以便后续与提交进行匹配。
     """
 
     def __init__(
@@ -74,14 +74,14 @@ class AICodeKafkaConsumer:
         storage: Storage,
         session_factory: Any,
     ) -> None:
-        """Initialize the Kafka consumer.
+        """初始化 Kafka 消费者。
 
         Args:
-            config: Consumer configuration
-            parser: Message parser instance
-            matcher: Code matcher instance
-            storage: Storage handler instance
-            session_factory: SQLAlchemy session factory
+            config: 消费者配置
+            parser: 消息解析器实例
+            matcher: 代码匹配器实例
+            storage: 存储处理器实例
+            session_factory: SQLAlchemy 会话工厂
         """
         self.config = config
         self.parser = parser
@@ -94,9 +94,9 @@ class AICodeKafkaConsumer:
         self._stop_event = asyncio.Event()
 
     async def start(self) -> None:
-        """Start the Kafka consumer.
+        """启动 Kafka 消费者。
 
-        Initializes the AIOKafkaConsumer and connects to the Kafka cluster.
+        初始化 AIOKafkaConsumer 并连接到 Kafka 集群。
         """
         if self.consumer is not None:
             logger.warning("Consumer already started")
@@ -124,9 +124,9 @@ class AICodeKafkaConsumer:
             raise
 
     async def stop(self) -> None:
-        """Stop the Kafka consumer.
+        """停止 Kafka 消费者。
 
-        Gracefully stops the consumer and commits final offsets.
+        优雅地停止消费者并提交最终偏移量。
         """
         if not self.consumer:
             logger.warning("Consumer not running")
@@ -145,10 +145,10 @@ class AICodeKafkaConsumer:
             self.consumer = None
 
     async def consume(self) -> None:
-        """Main consumption loop.
+        """主消费循环。
 
-        Continuously polls for messages from Kafka and processes them.
-        Handles errors and implements a retry mechanism.
+        持续从 Kafka 轮询消息并处理它们。
+        处理错误并实现重试机制。
         """
         if not self.consumer:
             raise RuntimeError("Consumer not started. Call start() first.")
@@ -162,22 +162,22 @@ class AICodeKafkaConsumer:
 
         while self._running:
             try:
-                # Poll for messages with timeout
+                # 带超时轮询消息
                 msg_pack = await self.consumer.getmany(
                     timeout_ms=self.config.poll_timeout_ms,
                     max_records=self.config.max_poll_records,
                 )
 
                 if not msg_pack:
-                    # No messages received, continue polling
+                    # 未收到消息，继续轮询
                     continue
 
-                consecutive_errors = 0  # Reset error counter on success
+                consecutive_errors = 0  # 成功时重置错误计数器
 
                 for tp, messages in msg_pack.items():
                     await self._process_message_batch(tp, messages)
 
-                # Commit offsets after successful processing
+                # 成功处理后提交偏移量
                 await self.consumer.commit()
 
             except asyncio.CancelledError:
@@ -194,7 +194,7 @@ class AICodeKafkaConsumer:
                     logger.error("Too many consecutive errors, stopping consumer")
                     break
 
-                # Exponential backoff before retry
+                # 重试前的指数退避
                 await asyncio.sleep(min(2**consecutive_errors, 60))
 
         logger.info(f"Consumption loop ended. Stats: {self.stats.summary()}")
@@ -204,28 +204,28 @@ class AICodeKafkaConsumer:
         tp: TopicPartition,
         messages: list[ConsumerRecord],
     ) -> None:
-        """Process a batch of messages from a single topic-partition.
+        """处理来自单个主题分区的一批消息。
 
-        This method implements the offset commit strategy:
-        - Messages are processed one by one
-        - Offsets are only committed for successfully processed messages
-        - Failed messages are saved to disk but not committed
-        - The last successfully processed message's offset is tracked
+        此方法实现偏移量提交策略：
+        - 逐条处理消息
+        - 仅提交成功处理的消息的偏移量
+        - 失败的消息保存到磁盘但不提交
+        - 跟踪最后成功处理的消息的偏移量
 
         Args:
-            tp: TopicPartition for the messages
-            messages: List of ConsumerRecord objects
+            tp: 消息的 TopicPartition
+            messages: ConsumerRecord 对象列表
         """
         self.stats.messages_received += len(messages)
 
-        # Track the last successfully processed offset
+        # 跟踪最后成功处理的偏移量
         last_successful_offset: dict[TopicPartition, int] = {}
 
         for message in messages:
             try:
                 await self._process_single_message(message)
                 self.stats.messages_processed += 1
-                # Update last successful offset for this partition
+                # 更新此分区的最后成功偏移量
                 last_successful_offset[tp] = message.offset
             except Exception as e:
                 self.stats.messages_failed += 1
@@ -233,33 +233,33 @@ class AICodeKafkaConsumer:
                     f"Failed to process message at offset {message.offset}: {e}"
                 )
                 await self._handle_failed_message(message, e)
-                # Stop processing this batch on first failure
-                # Messages after this point will be re-consumed
+                # 首次失败时停止处理此批次
+                # 此点之后的消息将被重新消费
                 break
 
-        # Update consumer position to last successfully processed offset
-        # This ensures only successfully processed messages are committed
+        # 将消费者位置更新到最后成功处理的偏移量
+        # 这确保只提交成功处理的消息
         if tp in last_successful_offset:
-            # The commit will happen in the consume() method after all batches
-            # We just need to ensure the consumer's position is correct
-            # The AIOKafkaConsumer handles this automatically via getmany()
+            # 提交将在所有批次后在 consume() 方法中进行
+            # 我们只需确保消费者的位置正确
+            # AIOKafkaConsumer 通过 getmany() 自动处理此操作
             pass
 
     async def _process_single_message(self, message: ConsumerRecord) -> None:
-        """Process a single Kafka message.
+        """处理单条 Kafka 消息。
 
         Args:
-            message: ConsumerRecord to process
+            message: 要处理的 ConsumerRecord
         """
         try:
-            # Parse message
+            # 解析消息
             parsed = self.parser.parse(message)
 
             if not parsed.is_valid:
                 logger.warning(f"Invalid message: {parsed.validation_errors}")
                 return
 
-            # Store in database
+            # 存储到数据库
             with self.session_factory() as session:
                 record = self.storage.store_ai_code_event(session, parsed)
                 session.commit()
@@ -274,11 +274,11 @@ class AICodeKafkaConsumer:
             raise
 
     async def _handle_failed_message(self, message: ConsumerRecord, error: Exception) -> None:
-        """Handle a failed message by saving it to disk.
+        """通过保存到磁盘来处理失败的消息。
 
         Args:
-            message: The failed ConsumerRecord
-            error: The exception that occurred
+            message: 失败的 ConsumerRecord
+            error: 发生的异常
         """
         try:
             failed_dir = self.config.ensure_failed_messages_dir()
@@ -304,10 +304,10 @@ class AICodeKafkaConsumer:
             logger.error(f"Failed to save failed message: {e}")
 
     def get_stats(self) -> dict[str, Any]:
-        """Get current consumer statistics.
+        """获取当前消费者统计信息。
 
         Returns:
-            dict: Statistics dictionary
+            dict: 统计信息字典
         """
         return {
             "messages_received": self.stats.messages_received,

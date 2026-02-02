@@ -1,4 +1,4 @@
-"""Code Matcher for AI Code Events and Commits."""
+"""AI 代码事件和提交的代码匹配器。"""
 
 from __future__ import annotations
 
@@ -15,14 +15,13 @@ logger = logging.getLogger(__name__)
 
 
 class CodeMatcher:
-    """Matcher for AI-generated code events and actual commits.
+    """AI 生成代码事件与实际提交的匹配器。
 
-    This class handles the logic of matching AI code records with commits
-    based on file path, timing, and diff content similarity.
+    此类处理基于文件路径、时间和差异内容相似度将 AI 代码记录与提交匹配的逻辑。
     """
 
     def __init__(self) -> None:
-        """Initialize the code matcher."""
+        """初始化代码匹配器。"""
         self._matches_found = 0
         self._matches_attempted = 0
 
@@ -31,24 +30,24 @@ class CodeMatcher:
         session: Session,
         repo_name: str,
     ) -> Repo | None:
-        """Find a repository by its name.
+        """根据名称查找仓库。
 
-        The repo_name is expected to be in format "group/project".
-        This method tries to match against both the repo_key and name fields.
+        repo_name 应为 "group/project" 格式。
+        此方法尝试匹配 repo_key 和 name 字段。
 
         Args:
-            session: Database session
-            repo_name: Repository name in format "group/project"
+            session: 数据库会话
+            repo_name: 仓库名称，格式为 "group/project"
 
         Returns:
-            Repo | None: Matching repository or None if not found
+            Repo | None: 匹配的仓库，未找到则返回 None
         """
         if not repo_name:
             return None
 
         from sqlalchemy import select
 
-        # Try exact match with repo_key first
+        # 首先尝试与 repo_key 精确匹配
         stmt = select(Repo).where(Repo.repo_key == repo_name)
         repo = session.execute(stmt).scalars().first()
 
@@ -56,7 +55,7 @@ class CodeMatcher:
             logger.debug(f"Found repo by repo_key: {repo_name} -> {repo.id}")
             return repo
 
-        # Try exact match with name
+        # 尝试与 name 精确匹配
         stmt = select(Repo).where(Repo.name == repo_name)
         repo = session.execute(stmt).scalars().first()
 
@@ -64,7 +63,7 @@ class CodeMatcher:
             logger.debug(f"Found repo by name: {repo_name} -> {repo.id}")
             return repo
 
-        # Try case-insensitive match
+        # 尝试不区分大小写的匹配
         stmt = select(Repo).where(Repo.name.ilike(repo_name))
         repo = session.execute(stmt).scalars().first()
 
@@ -80,21 +79,21 @@ class CodeMatcher:
         session: Session,
         worker_id: str,
     ) -> User | None:
-        """Find a user by their worker_id.
+        """根据 worker_id 查找用户。
 
         Args:
-            session: Database session
-            worker_id: Worker/user identifier from AI tool
+            session: 数据库会话
+            worker_id: 来自 AI 工具的工作器/用户标识符
 
         Returns:
-            User | None: Matching user or None if not found
+            User | None: 匹配的用户，未找到则返回 None
         """
         if not worker_id or worker_id == "unknown":
             return None
 
         from sqlalchemy import select
 
-        # Try exact match
+        # 尝试精确匹配
         stmt = select(User).where(User.worker_id == worker_id)
         user = session.execute(stmt).scalars().first()
 
@@ -111,21 +110,21 @@ class CodeMatcher:
         record: AICodeRecord,
         time_window_minutes: int = 60,
     ) -> CommitStat | None:
-        """Find a matching commit for an AI code record.
+        """为 AI 代码记录查找匹配的提交。
 
         Args:
-            session: Database session
-            record: AI code record to match
-            time_window_minutes: Time window in minutes to search for commits
+            session: 数据库会话
+            record: 要匹配的 AI 代码记录
+            time_window_minutes: 搜索提交的时间窗口（分钟）
 
         Returns:
-            CommitStat | None: Matching commit or None if not found
+            CommitStat | None: 匹配的提交，未找到则返回 None
         """
         self._matches_attempted += 1
 
-        # Query commits within time window and for the same file/repo
-        # TODO: Implement actual matching logic
-        # This is a placeholder for the matching algorithm
+        # 在时间窗口内查询相同文件/仓库的提交
+        # TODO: 实现实际的匹配逻辑
+        # 此处为匹配算法的占位符
 
         logger.debug(
             f"Searching for commit match for record {record.event_id} "
@@ -139,44 +138,44 @@ class CodeMatcher:
         ai_diff: str,
         commit_diff: str,
     ) -> float:
-        """Calculate similarity between two diffs.
+        """计算两个差异之间的相似度。
 
         Args:
-            ai_diff: AI-generated diff
-            commit_diff: Commit diff
+            ai_diff: AI 生成的差异
+            commit_diff: 提交差异
 
         Returns:
-            float: Similarity score between 0 and 1
+            float: 0 到 1 之间的相似度分数
         """
-        # TODO: Implement diff similarity calculation
-        # This could use:
-        # - Line-by-line comparison
-        # - Levenshtein distance
-        # - Token-based comparison
+        # TODO: 实现差异相似度计算
+        # 可以使用：
+        # - 逐行比较
+        # - Levenshtein 距离
+        # - 基于标记的比较
         return 0.0
 
     def extract_added_lines(self, diff_content: str) -> list[str]:
-        """Extract added lines from a unified diff.
+        """从统一差异中提取添加的行。
 
-        Extracts all lines starting with '+' (indicating additions),
-        excluding:
-        - Diff header lines (+++, ---, @@)
-        - Empty lines (only whitespace)
+        提取所有以 '+' 开头的行（表示添加），
+        排除：
+        - 差异头部行（+++、---、@@）
+        - 空行（仅空白字符）
 
         Args:
-            diff_content: Unified diff content
+            diff_content: 统一差异内容
 
         Returns:
-            list[str]: List of added line contents (without the '+' prefix)
+            list[str]: 添加的行内容列表（不含 '+' 前缀）
         """
         added_lines: list[str] = []
 
         for line in diff_content.splitlines():
-            # Only process lines starting with '+'
+            # 仅处理以 '+' 开头的行
             if not line.startswith("+"):
                 continue
 
-            # Skip diff header lines
+            # 跳过差异头部行
             if line.startswith("+++"):
                 continue
             if line.startswith("---"):
@@ -184,10 +183,10 @@ class CodeMatcher:
             if line.startswith("@@"):
                 continue
 
-            # Extract content (remove '+' prefix)
+            # 提取内容（移除 '+' 前缀）
             content = line[1:]
 
-            # Skip empty lines
+            # 跳过空行
             if not content or content.isspace():
                 continue
 
@@ -196,32 +195,32 @@ class CodeMatcher:
         return added_lines
 
     def normalize_diff_line(self, line: str) -> str:
-        """Normalize a diff line for comparison.
+        """对差异行进行规范化以便比较。
 
-        Removes whitespace differences and normalizes common patterns.
+        移除空白差异并规范化常见模式。
 
         Args:
-            line: Diff line to normalize
+            line: 要规范化的差异行
 
         Returns:
-            str: Normalized line
+            str: 规范化后的行
         """
-        # Remove leading +/-
+        # 移除前导 +/-
         if line.startswith(("+", "-", " ")):
             content = line[1:]
         else:
             content = line
 
-        # Collapse all whitespace
+        # 折叠所有空白
         content = re.sub(r"\s+", "", content)
 
         return content.strip()
 
     def get_stats(self) -> dict[str, int]:
-        """Get matcher statistics.
+        """获取匹配器统计信息。
 
         Returns:
-            dict: Statistics dictionary
+            dict: 统计信息字典
         """
         return {
             "matches_attempted": self._matches_attempted,
@@ -229,6 +228,6 @@ class CodeMatcher:
         }
 
     def reset_stats(self) -> None:
-        """Reset matcher statistics."""
+        """重置匹配器统计信息。"""
         self._matches_attempted = 0
         self._matches_found = 0

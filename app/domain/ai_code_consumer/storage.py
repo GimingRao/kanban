@@ -1,4 +1,4 @@
-"""Storage Handler for AI Code Events."""
+"""AI 代码事件的存储处理器。"""
 
 from __future__ import annotations
 
@@ -17,14 +17,13 @@ logger = logging.getLogger(__name__)
 
 
 class Storage:
-    """Storage handler for AI code events.
+    """AI 代码事件的存储处理器。
 
-    This class handles database operations for storing AI-generated code
-    events and related data.
+    此类处理存储 AI 生成代码事件及相关数据的数据库操作。
     """
 
     def __init__(self) -> None:
-        """Initialize the storage handler."""
+        """初始化存储处理器。"""
         self._records_stored = 0
         self._lines_stored = 0
         self._errors = 0
@@ -36,30 +35,30 @@ class Storage:
         session: Session,
         parsed: ParsedMessage,
     ) -> AICodeRecord | None:
-        """Store an AI code event in the database.
+        """在数据库中存储 AI 代码事件。
 
-        This method:
-        1. Checks for duplicate event_id
-        2. Finds associated repo by repo_name
-        3. Finds associated user by worker_id
-        4. Extracts added lines from diff
-        5. Creates AICodeRecord and AICodeLine records
+        此方法：
+        1. 检查重复的 event_id
+        2. 通过 repo_name 查找关联仓库
+        3. 通过 worker_id 查找关联用户
+        4. 从差异中提取添加的行
+        5. 创建 AICodeRecord 和 AICodeLine 记录
 
         Args:
-            session: Database session
-            parsed: Parsed message to store
+            session: 数据库会话
+            parsed: 要存储的解析消息
 
         Returns:
-            AICodeRecord | None: Created record instance or None if duplicate/error
+            AICodeRecord | None: 创建的记录实例，重复或错误则返回 None
         """
         try:
-            # Check for duplicate event_id
+            # 检查重复的 event_id
             if self._event_exists(session, parsed.event_id):
                 self._duplicates_skipped += 1
                 logger.info(f"Duplicate event_id skipped: {parsed.event_id}")
                 return None
 
-            # Find repo by repo_name
+            # 通过 repo_name 查找仓库
             repo = self._matcher.find_repo_by_name(session, parsed.repo_name)
             if not repo:
                 logger.warning(
@@ -67,7 +66,7 @@ class Storage:
                     f"event_id: {parsed.event_id}"
                 )
 
-            # Find user by worker_id
+            # 通过 worker_id 查找用户
             user = self._matcher.find_user_by_worker_id(session, parsed.worker_id)
             if not user:
                 logger.warning(
@@ -75,7 +74,7 @@ class Storage:
                     f"event_id: {parsed.event_id}"
                 )
 
-            # Extract added lines from diff
+            # 从差异中提取添加的行
             added_lines = self._matcher.extract_added_lines(parsed.diff_content)
 
             if not added_lines:
@@ -83,10 +82,10 @@ class Storage:
                     f"No added lines found in diff for event_id: {parsed.event_id}, "
                     f"file_path: {parsed.file_path}"
                 )
-                # We still create the record even if no lines were extracted,
-                # as the diff_content is stored for reference
+                # 即使没有提取到行，我们仍然创建记录，
+                # 因为 diff_content 被存储以供参考
 
-            # Create the AI code record
+            # 创建 AI 代码记录
             record = AICodeRecord(
                 event_id=parsed.event_id,
                 worker_id=parsed.worker_id,
@@ -101,9 +100,9 @@ class Storage:
             )
 
             session.add(record)
-            session.flush()  # Flush to get the record ID
+            session.flush()  # 刷新以获取记录 ID
 
-            # Store individual lines
+            # 存储单独的行
             self._store_lines(session, record, added_lines)
 
             self._records_stored += 1
@@ -121,14 +120,14 @@ class Storage:
             raise
 
     def _event_exists(self, session: Session, event_id: str) -> bool:
-        """Check if an event with the given event_id already exists.
+        """检查具有给定 event_id 的事件是否已存在。
 
         Args:
-            session: Database session
-            event_id: Event ID to check
+            session: 数据库会话
+            event_id: 要检查的事件 ID
 
         Returns:
-            bool: True if event exists, False otherwise
+            bool: 事件存在则返回 True，否则返回 False
         """
         stmt = select(AICodeRecord).where(AICodeRecord.event_id == event_id)
         existing = session.execute(stmt).scalars().first()
@@ -140,12 +139,12 @@ class Storage:
         record: AICodeRecord,
         added_lines: list[str],
     ) -> None:
-        """Store individual lines for an AI code record.
+        """为 AI 代码记录存储单独的行。
 
         Args:
-            session: Database session
-            record: AI code record
-            added_lines: List of added line contents (without '+' prefix)
+            session: 数据库会话
+            record: AI 代码记录
+            added_lines: 添加的行内容列表（不含 '+' 前缀）
         """
         for line_number, line_content in enumerate(added_lines, start=1):
             normalized = self._normalize_line(line_content)
@@ -160,22 +159,22 @@ class Storage:
             self._lines_stored += 1
 
     def _normalize_line(self, line: str) -> str:
-        """Normalize a line for storage and matching.
+        """规范化行以便存储和匹配。
 
-        Normalization strategy:
-        1. Convert tabs to 4 spaces
-        2. Remove trailing whitespace
+        规范化策略：
+        1. 将制表符转换为 4 个空格
+        2. 移除尾随空白
 
         Args:
-            line: Line content to normalize
+            line: 要规范化的行内容
 
         Returns:
-            str: Normalized line
+            str: 规范化后的行
         """
-        # Convert tabs to 4 spaces
+        # 将制表符转换为 4 个空格
         line = line.expandtabs(4)
 
-        # Remove trailing whitespace
+        # 移除尾随空白
         line = line.rstrip()
 
         return line
@@ -186,15 +185,15 @@ class Storage:
         record: AICodeRecord,
         status: str,
     ) -> None:
-        """Update the status of an AI code record.
+        """更新 AI 代码记录的状态。
 
         Args:
-            session: Database session
-            record: AI code record to update
-            status: New status (pending, partially_matched, fully_matched)
+            session: 数据库会话
+            record: 要更新的 AI 代码记录
+            status: 新状态（pending、partially_matched、fully_matched）
 
         Raises:
-            ValueError: If status is not valid
+            ValueError: 如果状态无效
         """
         valid_statuses = ("pending", "partially_matched", "fully_matched")
         if status not in valid_statuses:
@@ -209,10 +208,10 @@ class Storage:
         logger.debug(f"Updated record {record.event_id} status to {status}")
 
     def get_stats(self) -> dict[str, int]:
-        """Get storage statistics.
+        """获取存储统计信息。
 
         Returns:
-            dict: Statistics dictionary
+            dict: 统计信息字典
         """
         return {
             "records_stored": self._records_stored,
@@ -222,7 +221,7 @@ class Storage:
         }
 
     def reset_stats(self) -> None:
-        """Reset storage statistics."""
+        """重置存储统计信息。"""
         self._records_stored = 0
         self._lines_stored = 0
         self._errors = 0
