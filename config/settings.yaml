@@ -4,6 +4,8 @@ gitlab:
   token: x8yac1_HNsuPy476xisv
   # GitLab 基础 URL
   base_url: http://172.16.0.9:30000
+  # GitLab Push Webhook 鉴权 Token（需与 GitLab Webhook 配置一致）
+  webhook_token: replace-with-your-webhook-token
 
 # PostgreSQL 数据库配置
 database:
@@ -23,6 +25,7 @@ repos:
   - name: ronds.taurus
     web_url: http://172.16.0.9:30000/taurus/ronds.taurus
     branches:
+      - master
       - taurus/feature/crm
   # 添加更多仓库...
   # - id: 456

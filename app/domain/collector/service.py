@@ -2,6 +2,7 @@
 
 from collections import Counter
 from datetime import datetime
+import logging
 import re
 import zlib
 from typing import Any
@@ -15,6 +16,8 @@ from app.domain.collector.gitlab import GitLabClient
 from app.domain.collector.filters import CommitContext, DiffContext, FilterProcessor
 from app.domain.collector.utils import build_moved_files_index, commit_exists
 from app.domain.processor.filters import filter_lines
+
+logger = logging.getLogger(__name__)
 
 
 def _get_or_create_user(
@@ -44,41 +47,39 @@ def _get_or_create_user(
     return user
 
 
-def _count_diff_lines(ext: str | None, diff_text: str) -> tuple[int, int]:
+def _extract_added_lines(ext: str | None, diff_text: str) -> list[str]:
     added_lines: list[str] = []
-    deleted_lines: list[str] = []
-
     for raw_line in diff_text.splitlines():
         if raw_line.startswith("+++ ") or raw_line.startswith("--- "):
             continue
         if raw_line.startswith("+"):
             added_lines.append(raw_line[1:])
-        elif raw_line.startswith("-"):
-            deleted_lines.append(raw_line[1:])
+    return filter_lines(ext, added_lines)
 
-    filtered_added = filter_lines(ext, added_lines)
-    filtered_deleted = filter_lines(ext, deleted_lines)
+
+def _build_added_content(diff: dict[str, Any], added_lines: list[str]) -> str:
+    if not added_lines:
+        return ""
+    old_path = diff.get("old_path") or diff.get("new_path") or ""
+    new_path = diff.get("new_path") or diff.get("old_path") or ""
+    lines = [f"--- a/{old_path}", f"+++ b/{new_path}"]
+    lines.extend(f"+{line}" for line in added_lines)
+    return "\n".join(lines)
+
+
+def _count_added_lines(ext: str | None, diff_text: str) -> int:
+    filtered_added = _extract_added_lines(ext, diff_text)
 
     def _normalize_whitespace(line: str) -> str:
-        # Collapse all whitespace differences so that whitespace-only
-        # changes (e.g., indentation/spacing) are not counted as edits.
         return re.sub(r"\s+", "", line)
 
-    added_counter = Counter(
-        normalized
-        for line in filtered_added
-        if (normalized := _normalize_whitespace(line))
+    return sum(
+        Counter(
+            normalized
+            for line in filtered_added
+            if (normalized := _normalize_whitespace(line))
+        ).values()
     )
-    deleted_counter = Counter(
-        normalized
-        for line in filtered_deleted
-        if (normalized := _normalize_whitespace(line))
-    )
-
-    common = added_counter & deleted_counter
-    remaining_added = added_counter - common
-    remaining_deleted = deleted_counter - common
-    return sum(remaining_added.values()), sum(remaining_deleted.values())
 
 
 def _is_revert_commit(commit) -> bool:
@@ -143,10 +144,9 @@ class CommitStatsBuilder:
         diff_ctx = DiffContext(moved_new_paths, moved_old_paths)
 
         additions = 0
-        deletions = 0
         files_changed = 0
 
-        # 收集完整的 diff 内容用于 AI 匹配
+        # 收集新增内容用于 AI 匹配
         diff_parts: list[str] = []
 
         for diff in diff_items:
@@ -154,20 +154,20 @@ class CommitStatsBuilder:
             ext = f".{new_path.rsplit('.', 1)[-1]}" if "." in new_path else None
 
             diff_text = diff.get("diff") or ""
-            added, deleted = _count_diff_lines(ext, diff_text)
-            diff_ctx.set_stats(added, deleted)
+            added = _count_added_lines(ext, diff_text)
+            diff_ctx.set_stats(added, 0)
 
             if self._processor.should_skip_diff(diff, diff_ctx):
                 continue
 
-            if added or deleted:
+            if added:
                 files_changed += 1
                 additions += added
-                deletions += deleted
 
-            # 收集 diff 内容（包括被跳过的文件）
-            if diff_text:
-                diff_parts.append(diff_text)
+            added_lines = _extract_added_lines(ext, diff_text)
+            added_content = _build_added_content(diff, added_lines)
+            if added_content:
+                diff_parts.append(added_content)
 
         authored_date_raw = commit.authored_date or commit.committed_date or commit.created_at
         committed_at = (
@@ -189,10 +189,9 @@ class CommitStatsBuilder:
             "commit_sha": commit_sha,
             "committed_at": committed_at,
             "additions": additions,
-            "deletions": deletions,
             "files_changed": files_changed,
             "message": commit.message,
-            "diff": "\n".join(diff_parts),  # 添加 diff 内容用于 AI 匹配
+            "diff": "\n".join(diff_parts),  # 保留新增内容用于 AI 匹配
         }
 
 
@@ -242,6 +241,55 @@ def collect_commits_for_branches(
             session,
         )
     return stats_by_branch
+
+
+def collect_commits_by_shas(
+    project_id: int,
+    repo_id: int,
+    branch: str,
+    commit_shas: list[str],
+    client: GitLabClient,
+    session: Session,
+) -> list[dict[str, Any]]:
+    stats: list[dict[str, Any]] = []
+    _ = branch
+    commits = []
+    input_count = len(commit_shas)
+    fetched_count = 0
+    skipped_by_filter = 0
+    processed_count = 0
+    for sha in commit_shas:
+        commit = client.get_commit(project_id, sha)
+        if commit:
+            commits.append(commit)
+            fetched_count += 1
+
+    reverted_shas = PreprocessingPass.build(commits, session)
+    processor = FilterProcessor()
+    commit_ctx = CommitContext(repo_id, session, reverted_shas)
+    stats_builder = CommitStatsBuilder(repo_id, session, processor)
+
+    for commit in commits:
+        if processor.should_skip_commit(commit, commit_ctx):
+            skipped_by_filter += 1
+            continue
+
+        commit_sha = commit.id or commit.short_id
+        diff_items = client.get_commit_diff(project_id, commit_sha)
+        stats.append(stats_builder.build(commit, diff_items))
+        processed_count += 1
+
+    logger.info(
+        "collect_commits_by_shas finished input=%s fetched=%s processed=%s skipped=%s repo_id=%s project_id=%s",
+        input_count,
+        fetched_count,
+        processed_count,
+        skipped_by_filter,
+        repo_id,
+        project_id,
+    )
+
+    return stats
 
 
 def merge_branch_stats(

@@ -1,6 +1,6 @@
 ﻿# Kanban Metrics
 
-用于采集 GitLab 提交数据、过滤无效变更，并按工作日口径提供月度日均指标的 FastAPI 服务。
+用于采集 GitLab Push Webhook 提交数据、过滤无效变更，并按工作日口径提供 add-only 指标的 FastAPI 服务。
 
 ## App 目录结构（分层 + 模块化）
 
@@ -9,7 +9,7 @@
 - `app/core/`: 配置、数据库会话、SQLAlchemy 模型
 - `app/domain/collector/`: GitLab 客户端与提交采集逻辑
 - `app/domain/processor/`: 过滤规则与统计聚合逻辑
-- `app/domain/scheduler/`: 定时任务编排
+- `app/domain/scheduler/`: 定时任务编排（当前仅保留 AI cleanup）
 - `app/api/`: FastAPI 路由与依赖注入
 - `app/utils/`: 通用工具（如工作日计算）
 
@@ -23,6 +23,7 @@
 
 1. 在本地维护 `config/settings.yaml`，不要提交真实 token/密码。
 2. 配置项至少包含：`gitlab`、`database`、`repos`、`app`、`logging`。
+3. `gitlab.webhook_token` 需与 GitLab 项目 Webhook 的 Secret Token 保持一致。
 3. `repos` 中使用 `branches` 数组指定需要采集的分支，例如：
 
 ```yaml
@@ -54,6 +55,14 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 启动后访问 `/docs` 查看接口文档。
 
+## Webhook 接入
+
+请在 GitLab 项目中配置 Push Webhook：
+
+- URL: `http://<host>:<port>/webhooks/gitlab/push`
+- Secret Token: 对应 `config/settings.yaml` 的 `gitlab.webhook_token`
+- Event: 勾选 `Push events`
+
 ## 定时任务
 
 ```python
@@ -62,6 +71,8 @@ from app.domain.scheduler.service import build_scheduler
 scheduler = build_scheduler()
 scheduler.start()
 ```
+
+说明：调度器不再注册 commit 扫描任务，仅用于 AI cleanup 任务。
 
 ## 一次性回填
 

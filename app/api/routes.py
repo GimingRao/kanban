@@ -142,7 +142,7 @@ def api_repo_leaderboard(
     period: str = Query("month"),
     months: int = Query(1, ge=1, le=12),
     limit: int = Query(20, ge=1, le=100),
-    sort: str = Query("net"),
+    sort: str = Query("additions"),
     year: int | None = Query(None, ge=2000, le=2100),
     month: int | None = Query(None, ge=1, le=12),
     department_id: int | None = Query(None),
@@ -151,7 +151,6 @@ def api_repo_leaderboard(
     """获取仓库排行榜。
 
     支持的排序字段:
-    - net: 按净增行数排序（默认）
     - additions: 按新增代码行数排序
     - commits_count: 按提交次数排序
     - ai_generated_lines: 按AI生成代码行数排序
@@ -159,14 +158,7 @@ def api_repo_leaderboard(
     """
     if period != "month":
         raise HTTPException(status_code=400, detail="Only period=month is supported")
-    valid_sort_values = {
-        "net",
-        "additions",
-        "commits_count",
-        "per_workday",
-        "ai_generated_lines",
-        "ai_generated_ratio",
-    }
+    valid_sort_values = {"additions", "commits_count", "per_workday", "ai_generated_lines", "ai_generated_ratio"}
     if sort not in valid_sort_values:
         raise HTTPException(
             status_code=400,

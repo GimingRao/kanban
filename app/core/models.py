@@ -83,7 +83,6 @@ class CommitStat(Base):
     commit_sha = Column(String(64), nullable=False, unique=True)
     committed_at = Column(DateTime, nullable=False)
     additions = Column(Integer, nullable=False, default=0)
-    deletions = Column(Integer, nullable=False, default=0)
     files_changed = Column(Integer, nullable=False, default=0)
     message = Column(Text)
     ai_generated_lines = Column(Integer, nullable=False, default=0)
@@ -104,7 +103,6 @@ class DailyStat(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     day = Column(Date, nullable=False)
     added = Column(Integer, nullable=False, default=0)
-    deleted = Column(Integer, nullable=False, default=0)
     commits_count = Column(Integer, nullable=False, default=0)
 
     repo = relationship("Repo", back_populates="daily_stats")

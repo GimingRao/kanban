@@ -20,22 +20,17 @@ class MonthlyMetricData(BaseModel):
     year: int
     month: int
     total_added: int
-    total_deleted: int
-    net_lines: int
     commits: int
     active_users: int
     workdays: int
     avg_per_person: float
-    avg_per_person_deleted: float
 
 
 class MonthlyMetricsSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     total_added: int
-    total_deleted: int
     avg_per_person: float
-    avg_per_person_deleted: float
 
 
 class PeriodInfo(BaseModel):
@@ -62,11 +57,9 @@ class WorkdayMetricsResponse(BaseModel):
     department_name: str
     period: PeriodInfo
     total_added: int
-    total_deleted: int
     total_users: int
     total_workdays: int
     added_per_user_per_workday: float
-    deleted_per_user_per_workday: float
 
 
 class DailyMetricsResponse(BaseModel):
@@ -77,10 +70,8 @@ class DailyMetricsResponse(BaseModel):
     year: int
     month: int
     total_added: int
-    total_deleted: int
     workdays: int
     added_per_day: float
-    deleted_per_day: float
 
 
 # Helper Functions

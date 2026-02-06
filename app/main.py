@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.department_metrics import router as department_metrics_router
 from app.api.routes import router as metrics_router
+from app.api.webhooks import router as webhook_router
 from app.lifecycle import lifespan
 
 app = FastAPI(
@@ -16,7 +17,7 @@ app = FastAPI(
 
     ## Features
 
-    - **Code Metrics**: Track additions, deletions, commits, and files changed
+    - **Code Metrics**: Track additions, commits, and files changed
     - **AI Code Tracking**: Automatically detect and track AI-generated code
     - **Leaderboard**: User rankings with AI code statistics
     - **Department Management**: Organize users by departments
@@ -49,3 +50,4 @@ app.add_middleware(
 )
 app.include_router(metrics_router)
 app.include_router(department_metrics_router)
+app.include_router(webhook_router)

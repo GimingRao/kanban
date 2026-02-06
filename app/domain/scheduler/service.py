@@ -64,7 +64,6 @@ def _cleanup_duplicate_commits(session: Session, repo_id: int) -> int:
             CommitStat.user_id,
             CommitStat.committed_at,
             CommitStat.additions,
-            CommitStat.deletions,
             CommitStat.files_changed,
             message_key.label("message_key"),
             func.min(CommitStat.id).label("keep_id"),
@@ -76,7 +75,6 @@ def _cleanup_duplicate_commits(session: Session, repo_id: int) -> int:
             CommitStat.user_id,
             CommitStat.committed_at,
             CommitStat.additions,
-            CommitStat.deletions,
             CommitStat.files_changed,
             message_key,
         )
@@ -93,7 +91,6 @@ def _cleanup_duplicate_commits(session: Session, repo_id: int) -> int:
             .where(CommitStat.user_id == group.user_id)
             .where(CommitStat.committed_at == group.committed_at)
             .where(CommitStat.additions == group.additions)
-            .where(CommitStat.deletions == group.deletions)
             .where(CommitStat.files_changed == group.files_changed)
             .where(func.coalesce(CommitStat.message, "") == group.message_key)
             .where(CommitStat.id != group.keep_id)
@@ -110,7 +107,6 @@ def _cleanup_duplicate_commits(session: Session, repo_id: int) -> int:
             daily = session.execute(daily_stmt).scalars().first()
             if daily:
                 daily.added = max(0, daily.added - int(row.additions or 0))
-                daily.deleted = max(0, daily.deleted - int(row.deletions or 0))
                 daily.commits_count = max(0, daily.commits_count - 1)
 
             session.delete(row)
@@ -225,19 +221,8 @@ def _run_ai_code_cleanup() -> None:
 
 def build_scheduler() -> BackgroundScheduler:
     settings = get_settings()
-    hour, minute = map(int, settings.app.schedule_time.split(":"))
 
     scheduler = BackgroundScheduler(timezone=settings.app.timezone)
-    trigger = CronTrigger(hour=hour, minute=minute)
-
-    for repo in settings.repos:
-        scheduler.add_job(
-            _run_for_repo,
-            trigger=trigger,
-            args=[repo],
-            id=f"collect_{repo.name}",
-            replace_existing=True,
-        )
 
     # Add AI code cleanup job if configured
     if settings.ai_code_cleanup is not None:

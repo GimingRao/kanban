@@ -35,3 +35,25 @@ class GitLabClient:
         project = self._client.projects.get(project_id)
         commit = project.commits.get(commit_sha)
         return commit.diff(all=True)
+
+    def get_commit(self, project_id: int, commit_sha: str) -> Any:
+        project = self._client.projects.get(project_id)
+        return project.commits.get(commit_sha)
+
+    def list_compare_commit_shas(
+        self,
+        project_id: int,
+        from_sha: str,
+        to_sha: str,
+    ) -> list[str]:
+        if not from_sha or not to_sha:
+            return []
+        project = self._client.projects.get(project_id)
+        result = project.repository_compare(from_=from_sha, to=to_sha)
+        commits = result.get("commits") if isinstance(result, dict) else []
+        shas: list[str] = []
+        for commit in commits or []:
+            sha = (commit.get("id") or "").strip()
+            if sha:
+                shas.append(sha)
+        return shas
