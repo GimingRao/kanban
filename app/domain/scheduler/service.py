@@ -18,7 +18,7 @@ from app.domain.processor.service import process_commit_stats
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SINCE = datetime(2024, 1, 1, tzinfo=timezone.utc)
+DEFAULT_SINCE = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
 def _get_or_create_repo(session: Session, repo_config: RepoConfig) -> Repo:

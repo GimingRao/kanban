@@ -141,6 +141,12 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
     Returns:
         Settings: 配置实例
     """
+    # Import at runtime to enable Pydantic model rebuild
+    from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
+
+    # Rebuild Settings model to include AICodeCleanupConfig type
+    Settings.model_rebuild()
+
     config_data = load_yaml_config(config_path)
 
     return Settings(

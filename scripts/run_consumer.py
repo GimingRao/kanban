@@ -114,7 +114,7 @@ async def main() -> int:
         logger.info(f"Failed messages directory: {consumer_config.failed_messages_path}")
 
         # Create session factory
-        session_factory = get_session_factory(settings.database.dsn)
+        session_factory = get_session_factory()
 
         # Initialize components
         parser = MessageParser()

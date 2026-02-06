@@ -3,8 +3,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import router as metrics_router
 from app.api.department_metrics import router as department_metrics_router
+from app.api.routes import router as metrics_router
+from app.lifecycle import lifespan
 
 app = FastAPI(
     title="Kanban Metrics API",
@@ -37,6 +38,7 @@ app = FastAPI(
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
