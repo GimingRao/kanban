@@ -56,3 +56,25 @@
 #### Scenario: 处理后记录审计信息
 - **WHEN** webhook 事件处理完成
 - **THEN** 系统记录事件标识、仓库、分支、处理结果与处理时间
+
+### Requirement: RGW-001 Push 提交类型兼容处理
+系统 MUST 在 push webhook 处理链路中兼容 merge、rebase、cherry-pick 三类提交形态，并按统一规则转交采集层。
+
+#### Scenario: Merge commit 进入采集后被跳过
+- **WHEN** push 事件包含 merge commit
+- **THEN** 系统允许该提交进入采集流程并由采集过滤器判定为跳过
+
+#### Scenario: Rebase commit 进入双层防重
+- **WHEN** push 事件包含 rebase 产生的新 SHA 提交
+- **THEN** 系统将其交由采集层执行 `commit_sha` 与 `patch_fingerprint` 双层防重
+
+#### Scenario: Cherry-pick commit 进入双层防重
+- **WHEN** push 事件包含 cherry-pick 提交
+- **THEN** 系统将其交由采集层执行 `commit_sha` 与 `patch_fingerprint` 双层防重
+
+### Requirement: RGW-002 Webhook 回放与回补一致性
+系统 MUST 保证 webhook 实时采集与历史回补在重复判定口径上的一致性。
+
+#### Scenario: webhook 重放与回补重跑
+- **WHEN** 同一批变更先由 webhook 采集后又被历史回补覆盖
+- **THEN** 系统通过双层防重保证最终仅保留一份有效提交记录
