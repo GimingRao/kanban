@@ -57,3 +57,4 @@
 
 - webhook 为 commit 采集主入口。
 - 事件幂等去重为进程内内存去重。
+- 入库防重为双层约束：`commit_sha` 唯一 + `(repo_id, patch_fingerprint)` 唯一。

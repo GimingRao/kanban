@@ -154,7 +154,7 @@ GitLab Push Hook
 
 ### 7.2 回补脚本
 
-`scripts/init.py` 复用 `_run_for_repo()` 做一次性补数，适合作为兜底修数工具。
+`scripts/init.py` 支持 `--since/--days` 时间窗口回补，默认“一年前至今”，且默认不更新 `JobState`。
 
 ---
 
@@ -172,4 +172,3 @@ GitLab Push Hook
   - `additions` / `total_added`
   - `commits_count` / `commits`
   - AI 相关比率与行数
-

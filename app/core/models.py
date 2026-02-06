@@ -81,6 +81,7 @@ class CommitStat(Base):
     repo_id = Column(Integer, ForeignKey("repos.id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     commit_sha = Column(String(64), nullable=False, unique=True)
+    patch_fingerprint = Column(String(64), nullable=False)
     committed_at = Column(DateTime, nullable=False)
     additions = Column(Integer, nullable=False, default=0)
     files_changed = Column(Integer, nullable=False, default=0)
@@ -91,6 +92,11 @@ class CommitStat(Base):
     user = relationship("User", back_populates="commit_stats")
 
     __table_args__ = (
+        UniqueConstraint(
+            "repo_id",
+            "patch_fingerprint",
+            name="uq_commit_stats_repo_patch_fingerprint",
+        ),
         Index("ix_commit_stats_repo_user_time", "repo_id", "user_id", "committed_at"),
     )
 

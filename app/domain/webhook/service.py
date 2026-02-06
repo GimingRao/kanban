@@ -190,6 +190,22 @@ def _enrich_commit_shas_when_truncated(
     current_shas: list[str],
     total_commits_count: int,
 ) -> list[str]:
+    """当 GitLab webhook 的 commits 数据被截断时，补充完整的 commit SHA 列表。
+
+    GitLab Push webhook 在提交数量较多时，payload 中的 commits 数组会被截断。
+    此方法通过调用 GitLab Compare API 获取两个 ref 间的完整 commit 列表。
+
+    Args:
+        client: GitLab API 客户端
+        project_id: GitLab 项目 ID
+        before_sha: 推送前的 commit SHA
+        after_sha: 推送后的 commit SHA
+        current_shas: webhook payload 中已包含的 commit SHA 列表
+        total_commits_count: webhook 报告的总提交数量
+
+    Returns:
+        完整的、去重后的 commit SHA 列表
+    """
     need_backfill = total_commits_count > len(current_shas) or not current_shas
     if not need_backfill:
         return current_shas

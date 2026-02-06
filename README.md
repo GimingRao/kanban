@@ -78,7 +78,17 @@ scheduler.start()
 
 ```bash
 python -m scripts.init
+# 或指定窗口
+python -m scripts.init --days 365
+python -m scripts.init --since 2025-01-01T00:00:00+08:00
+# 如需同步推进 JobState（默认不推进）
+python -m scripts.init --since 2025-01-01T00:00:00+08:00 --update-state
 ```
+
+说明：
+- 默认回补窗口为“一年前至今”。
+- 回补默认不更新 `JobState`，避免影响实时 webhook 游标。
+- 提交入库采用双层防重：`commit_sha` + `patch_fingerprint`（同仓库维度）。
 
 ## 测试
 

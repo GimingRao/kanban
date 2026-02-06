@@ -2,6 +2,7 @@
 
 from collections import Counter
 from datetime import datetime
+import hashlib
 import logging
 import re
 import zlib
@@ -67,19 +68,67 @@ def _build_added_content(diff: dict[str, Any], added_lines: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _count_added_lines(ext: str | None, diff_text: str) -> int:
-    filtered_added = _extract_added_lines(ext, diff_text)
+def _normalize_line_for_fingerprint(line: str) -> str:
+    """标准化代码行内容，用于构建稳定的 patch 指纹。"""
+    return re.sub(r"\s+", "", line)
 
-    def _normalize_whitespace(line: str) -> str:
-        return re.sub(r"\s+", "", line)
 
+def _count_normalized_added_lines(filtered_added: list[str]) -> int:
+    """统计过滤后新增行数（忽略空白差异）。"""
     return sum(
         Counter(
             normalized
             for line in filtered_added
-            if (normalized := _normalize_whitespace(line))
+            if (normalized := _normalize_line_for_fingerprint(line))
         ).values()
     )
+
+
+def _count_added_lines(ext: str | None, diff_text: str) -> int:
+    filtered_added = _extract_added_lines(ext, diff_text)
+    return _count_normalized_added_lines(filtered_added)
+
+
+def _build_diff_patch_signature(diff: dict[str, Any], added_lines: list[str]) -> str:
+    """基于单文件新增内容生成稳定签名。"""
+    normalized_path = (
+        (diff.get("new_path") or diff.get("old_path") or "")
+        .replace("\\", "/")
+        .lower()
+    )
+    normalized_counter = Counter(
+        normalized
+        for line in added_lines
+        if (normalized := _normalize_line_for_fingerprint(line))
+    )
+    if not normalized_counter:
+        return f"{normalized_path}|no-added"
+    serialized_lines = ";".join(
+        f"{line}:{count}" for line, count in sorted(normalized_counter.items())
+    )
+    return f"{normalized_path}|{serialized_lines}"
+
+
+def _build_patch_fingerprint(
+    *,
+    repo_id: int,
+    additions: int,
+    files_changed: int,
+    diff_signatures: list[str],
+    message: str | None,
+) -> str:
+    """生成 commit 级 patch 指纹，用于识别内容等价提交。"""
+    parts = [
+        f"repo={repo_id}",
+        f"additions={additions}",
+        f"files_changed={files_changed}",
+    ]
+    if diff_signatures:
+        parts.extend(sorted(diff_signatures))
+    else:
+        parts.append(f"message={(message or '').strip().lower()}")
+    material = "\n".join(parts)
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def _is_revert_commit(commit) -> bool:
@@ -145,6 +194,7 @@ class CommitStatsBuilder:
 
         additions = 0
         files_changed = 0
+        diff_signatures: list[str] = []
 
         # 收集新增内容用于 AI 匹配
         diff_parts: list[str] = []
@@ -154,17 +204,19 @@ class CommitStatsBuilder:
             ext = f".{new_path.rsplit('.', 1)[-1]}" if "." in new_path else None
 
             diff_text = diff.get("diff") or ""
-            added = _count_added_lines(ext, diff_text)
+            added_lines = _extract_added_lines(ext, diff_text)
+            added = _count_normalized_added_lines(added_lines)
             diff_ctx.set_stats(added, 0)
 
             if self._processor.should_skip_diff(diff, diff_ctx):
                 continue
 
+            diff_signatures.append(_build_diff_patch_signature(diff, added_lines))
+
             if added:
                 files_changed += 1
                 additions += added
 
-            added_lines = _extract_added_lines(ext, diff_text)
             added_content = _build_added_content(diff, added_lines)
             if added_content:
                 diff_parts.append(added_content)
@@ -183,10 +235,18 @@ class CommitStatsBuilder:
         )
 
         commit_sha = commit.id or commit.short_id
+        patch_fingerprint = _build_patch_fingerprint(
+            repo_id=self._repo_id,
+            additions=additions,
+            files_changed=files_changed,
+            diff_signatures=diff_signatures,
+            message=commit.message,
+        )
         return {
             "repo_id": self._repo_id,
             "user_id": user.id,
             "commit_sha": commit_sha,
+            "patch_fingerprint": patch_fingerprint,
             "committed_at": committed_at,
             "additions": additions,
             "files_changed": files_changed,
@@ -251,6 +311,29 @@ def collect_commits_by_shas(
     client: GitLabClient,
     session: Session,
 ) -> list[dict[str, Any]]:
+    """根据指定的 commit SHA 列表收集 commit 统计数据。
+
+    此方法用于 webhook 场景，通过 SHA 列表精确获取需要处理的 commits，
+    并对每个 commit 进行 diff 分析和统计。
+
+    处理流程：
+    1. 根据 SHA 列表从 GitLab 获取 commit 对象
+    2. 预处理：识别被 revert 的 commits
+    3. 应用过滤器跳过不需要处理的 commits（如已存在、merge commit 等）
+    4. 获取每个 commit 的 diff，计算统计信息（新增行数、文件变更数等）
+
+    Args:
+        project_id: GitLab 项目 ID
+        repo_id: 本地仓库 ID
+        branch: 分支名称（当前未使用，保留用于未来扩展）
+        commit_shas: 需要收集的 commit SHA 列表
+        client: GitLab API 客户端
+        session: 数据库会话
+
+    Returns:
+        commit 统计数据列表，每项包含 repo_id、user_id、commit_sha、
+        committed_at、additions、files_changed、message、diff 等字段
+    """
     stats: list[dict[str, Any]] = []
     _ = branch
     commits = []

@@ -115,7 +115,19 @@ def _cleanup_duplicate_commits(session: Session, repo_id: int) -> int:
     return removed
 
 
-def _run_for_repo(repo_config: RepoConfig) -> None:
+def _run_for_repo(
+    repo_config: RepoConfig,
+    *,
+    since_override: datetime | None = None,
+    update_state: bool = True,
+) -> None:
+    """执行单仓库采集流程。
+
+    Args:
+        repo_config: 仓库配置。
+        since_override: 可选回补起点，传入后所有分支统一从该时间起采集。
+        update_state: 是否回写 JobState 游标。历史回补场景应传 False。
+    """
     settings = get_settings()
     client = GitLabClient(settings.gitlab.token, settings.gitlab.base_url)
     project_id = client.get_project_id(repo_config.web_url)
@@ -129,11 +141,14 @@ def _run_for_repo(repo_config: RepoConfig) -> None:
         for branch in repo_config.branches:
             state = _get_or_create_state(session, repo.id, branch)
             states[branch] = state
-            since_by_branch[branch] = (
-                state.last_commit_time.isoformat()
-                if state.last_commit_time
-                else DEFAULT_SINCE.isoformat()
-            )
+            if since_override is not None:
+                since_by_branch[branch] = since_override.isoformat()
+            else:
+                since_by_branch[branch] = (
+                    state.last_commit_time.isoformat()
+                    if state.last_commit_time
+                    else DEFAULT_SINCE.isoformat()
+                )
 
         stats_by_branch = collect_commits_for_branches(
             project_id,
@@ -145,18 +160,23 @@ def _run_for_repo(repo_config: RepoConfig) -> None:
         )
         merged_stats = merge_branch_stats(stats_by_branch)
         process_commit_stats(session, merged_stats)
-        _cleanup_duplicate_commits(session, repo.id)
 
-        for branch, branch_stats in stats_by_branch.items():
-            if not branch_stats:
-                continue
-            latest_item = max(branch_stats, key=lambda item: item["committed_at"])
-            state = states[branch]
-            state.last_commit_time = latest_item["committed_at"]
-            state.last_commit_sha = latest_item["commit_sha"]
-            state.updated_at = datetime.utcnow()
+        if update_state:
+            for branch, branch_stats in stats_by_branch.items():
+                if not branch_stats:
+                    continue
+                latest_item = max(branch_stats, key=lambda item: item["committed_at"])
+                state = states[branch]
+                state.last_commit_time = latest_item["committed_at"]
+                state.last_commit_sha = latest_item["commit_sha"]
+                state.updated_at = datetime.utcnow()
 
         session.commit()
+
+
+def run_backfill_for_repo(repo_config: RepoConfig, *, since: datetime) -> None:
+    """执行历史回补（不推进 JobState 游标）。"""
+    _run_for_repo(repo_config, since_override=since, update_state=False)
 
 
 def _run_ai_code_cleanup() -> None:

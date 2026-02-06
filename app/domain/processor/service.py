@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import logging
 from datetime import date
+import hashlib
 from typing import Any
 
-from sqlalchemy import desc, func, literal, select
+from sqlalchemy import and_, desc, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
@@ -22,27 +23,54 @@ def _is_global_repo(repo_id: int) -> bool:
 def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
     daily_cache: dict[tuple[int, int, date], DailyStat] = {}
     seen_shas: set[str] = set()
+    seen_repo_fingerprints: set[tuple[int, str]] = set()
     new_commits_with_diffs: list[tuple[CommitStat, str]] = []
     skipped_duplicate_in_batch = 0
     skipped_existing_in_db = 0
+    skipped_fingerprint_in_batch = 0
+    skipped_fingerprint_in_db = 0
     inserted_commits = 0
 
     for item in stats:
         commit_sha = item["commit_sha"]
+        repo_id = item["repo_id"]
+        patch_fingerprint = (item.get("patch_fingerprint") or "").strip()
+        if not patch_fingerprint:
+            # 兼容旧调用方未提供 patch_fingerprint 的场景。
+            patch_fingerprint = hashlib.sha256(
+                f"legacy-sha|{repo_id}|{commit_sha}".encode("utf-8")
+            ).hexdigest()
+
         if commit_sha in seen_shas:
             skipped_duplicate_in_batch += 1
             continue
-        seen_shas.add(commit_sha)
+        batch_fingerprint_key = (repo_id, patch_fingerprint)
+        if batch_fingerprint_key in seen_repo_fingerprints:
+            skipped_fingerprint_in_batch += 1
+            continue
 
-        exists_stmt = select(CommitStat.id).where(CommitStat.commit_sha == commit_sha)
-        if session.execute(exists_stmt).first():
+        seen_shas.add(commit_sha)
+        seen_repo_fingerprints.add(batch_fingerprint_key)
+
+        sha_exists_stmt = select(CommitStat.id).where(CommitStat.commit_sha == commit_sha)
+        if session.execute(sha_exists_stmt).first():
             skipped_existing_in_db += 1
+            continue
+        fingerprint_exists_stmt = select(CommitStat.id).where(
+            and_(
+                CommitStat.repo_id == repo_id,
+                CommitStat.patch_fingerprint == patch_fingerprint,
+            )
+        )
+        if session.execute(fingerprint_exists_stmt).first():
+            skipped_fingerprint_in_db += 1
             continue
 
         commit = CommitStat(
             repo_id=item["repo_id"],
             user_id=item["user_id"],
             commit_sha=item["commit_sha"],
+            patch_fingerprint=patch_fingerprint,
             committed_at=item["committed_at"],
             additions=item["additions"],
             files_changed=item["files_changed"],
@@ -81,11 +109,13 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
         daily.commits_count += 1
 
     logger.info(
-        "process_commit_stats finished input=%s inserted=%s skipped_existing=%s skipped_batch_duplicate=%s",
+        "process_commit_stats finished input=%s inserted=%s skipped_existing_sha=%s skipped_batch_sha=%s skipped_existing_patch=%s skipped_batch_patch=%s",
         len(stats),
         inserted_commits,
         skipped_existing_in_db,
         skipped_duplicate_in_batch,
+        skipped_fingerprint_in_db,
+        skipped_fingerprint_in_batch,
     )
 
     if not new_commits_with_diffs:
