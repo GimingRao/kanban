@@ -255,6 +255,14 @@ class AICodeKafkaConsumer:
             # 解析消息
             parsed = self.parser.parse(message)
 
+            if parsed.is_discarded:
+                logger.warning(
+                    "Discarded message at offset %s: %s",
+                    message.offset,
+                    parsed.discard_reason,
+                )
+                return
+
             if not parsed.is_valid:
                 logger.warning(f"Invalid message: {parsed.validation_errors}")
                 return
@@ -263,6 +271,12 @@ class AICodeKafkaConsumer:
             with self.session_factory() as session:
                 record = self.storage.store_ai_code_event(session, parsed)
                 session.commit()
+                if record is None:
+                    logger.info(
+                        "Skipped storing event (duplicate or filtered): %s",
+                        parsed.event_id,
+                    )
+                    return
                 self.stats.messages_stored += 1
                 logger.debug(
                     f"Stored AI code event {record.event_id} "

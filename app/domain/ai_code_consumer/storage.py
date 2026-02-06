@@ -76,10 +76,18 @@ class Storage:
 
             # 从差异中提取添加的行
             added_lines = self._matcher.extract_added_lines(parsed.diff_content)
+            if parsed.lines_added is not None and parsed.lines_added != len(added_lines):
+                logger.warning(
+                    "Added line count mismatch for event_id=%s: "
+                    "changes.added=%s, extracted_lines=%s",
+                    parsed.event_id,
+                    parsed.lines_added,
+                    len(added_lines),
+                )
 
             if not added_lines:
                 logger.warning(
-                    f"No added lines found in diff for event_id: {parsed.event_id}, "
+                    f"No added lines found in added_content for event_id: {parsed.event_id}, "
                     f"file_path: {parsed.file_path}"
                 )
                 # 即使没有提取到行，我们仍然创建记录，

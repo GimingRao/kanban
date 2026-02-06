@@ -74,3 +74,33 @@ python -m scripts.init
 ```bash
 pytest -q
 ```
+
+## Kafka AI 代码消息结构
+
+AI 代码消费者当前使用如下消息结构（仅统计 add）：
+
+```json
+{
+  "event_id": "2b005b43-94c3-4320-9dad-0c1b2cf63149",
+  "timestamp": "2026-02-05T08:24:40.645Z",
+  "worker_id": "001508",
+  "git": {
+    "repo_name": "ronds.supercare.backend"
+  },
+  "file": {
+    "path": "01.src\\infrastructure\\Ronds.SuperCare.Basic\\Application\\AttachmentAppService.cs",
+    "operation": "edit"
+  },
+  "changes": {
+    "added_content": "aaab",
+    "added": 1,
+    "removed": 1
+  }
+}
+```
+
+说明：
+
+- `changes.added_content` 是新增代码内容来源。
+- `changes.added` 是上游新增行数参考值。
+- `git` 为 `null` 或 `git.repo_name` 为空时，消息会被直接丢弃。
