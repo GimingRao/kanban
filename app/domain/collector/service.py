@@ -49,6 +49,7 @@ def _get_or_create_user(
 
 
 def _extract_added_lines(ext: str | None, diff_text: str) -> list[str]:
+    """提取并过滤 diff 中的新增行（不含 '+' 前缀）。"""
     added_lines: list[str] = []
     for raw_line in diff_text.splitlines():
         if raw_line.startswith("+++ ") or raw_line.startswith("--- "):
@@ -56,6 +57,17 @@ def _extract_added_lines(ext: str | None, diff_text: str) -> list[str]:
         if raw_line.startswith("+"):
             added_lines.append(raw_line[1:])
     return filter_lines(ext, added_lines)
+
+
+def _extract_deleted_lines(ext: str | None, diff_text: str) -> list[str]:
+    """提取并过滤 diff 中的删除行（不含 '-' 前缀）。"""
+    deleted_lines: list[str] = []
+    for raw_line in diff_text.splitlines():
+        if raw_line.startswith("+++ ") or raw_line.startswith("--- "):
+            continue
+        if raw_line.startswith("-"):
+            deleted_lines.append(raw_line[1:])
+    return filter_lines(ext, deleted_lines)
 
 
 def _build_added_content(diff: dict[str, Any], added_lines: list[str]) -> str:
@@ -73,20 +85,40 @@ def _normalize_line_for_fingerprint(line: str) -> str:
     return re.sub(r"\s+", "", line)
 
 
+def _build_normalized_counter(lines: list[str]) -> Counter[str]:
+    """将代码行按“去空白后内容”构建计数器，用于多重集抵消。"""
+    return Counter(
+        normalized
+        for line in lines
+        if (normalized := _normalize_line_for_fingerprint(line))
+    )
+
+
 def _count_normalized_added_lines(filtered_added: list[str]) -> int:
-    """统计过滤后新增行数（忽略空白差异）。"""
+    """统计过滤后的规范化新增行总数。"""
+    return sum(_build_normalized_counter(filtered_added).values())
+
+
+def _count_effective_added_lines(
+    filtered_added: list[str],
+    filtered_deleted: list[str],
+) -> int:
+    """统计有效新增行数：同文件内先抵消空白等价的 +/- 行，再累计剩余新增。"""
+    added_counter = _build_normalized_counter(filtered_added)
+    if not added_counter:
+        return 0
+
+    deleted_counter = _build_normalized_counter(filtered_deleted)
     return sum(
-        Counter(
-            normalized
-            for line in filtered_added
-            if (normalized := _normalize_line_for_fingerprint(line))
-        ).values()
+        max(added_count - deleted_counter.get(normalized, 0), 0)
+        for normalized, added_count in added_counter.items()
     )
 
 
 def _count_added_lines(ext: str | None, diff_text: str) -> int:
     filtered_added = _extract_added_lines(ext, diff_text)
-    return _count_normalized_added_lines(filtered_added)
+    filtered_deleted = _extract_deleted_lines(ext, diff_text)
+    return _count_effective_added_lines(filtered_added, filtered_deleted)
 
 
 def _build_diff_patch_signature(diff: dict[str, Any], added_lines: list[str]) -> str:
@@ -205,8 +237,12 @@ class CommitStatsBuilder:
 
             diff_text = diff.get("diff") or ""
             added_lines = _extract_added_lines(ext, diff_text)
-            added = _count_normalized_added_lines(added_lines)
-            diff_ctx.set_stats(added, 0)
+            deleted_lines = _extract_deleted_lines(ext, diff_text)
+
+            # 先过滤行，再在单文件 diff 内做空白等价抵消，得到“有效新增”。
+            added = _count_effective_added_lines(added_lines, deleted_lines)
+            deleted = _count_normalized_added_lines(deleted_lines)
+            diff_ctx.set_stats(added, deleted)
 
             if self._processor.should_skip_diff(diff, diff_ctx):
                 continue
