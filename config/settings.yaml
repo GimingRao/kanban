@@ -20,13 +20,8 @@ database:
 repos:
   # - name: ronds.supercare.backend
   #   web_url: http://172.16.0.9:30000/ronds.supercare/ronds.supercare.backend
-  #   branches:
-  #     - feature/3.11.12
   - name: ronds.taurus
     web_url: http://172.16.0.9:30000/taurus/ronds.taurus
-    branches:
-      - master
-      - taurus/feature/crm
   # 添加更多仓库...
   # - id: 456
   #   name: another-repo

@@ -281,17 +281,18 @@ def process_gitlab_push_webhook(
         )
         return WebhookOutcome(202, "ignored", "repo is not configured")
 
-    if branch not in repo_config.branches:
+    blacklisted = repo_config.blacklisted_branches or []
+    if branch in blacklisted:
         logger.info(
-            "gitlab_push_webhook ignored non-target branch",
+            "gitlab_push_webhook ignored blacklisted branch",
             extra={
                 "repo_web_url": repo_web_url,
                 "branch": branch,
-                "allowed_branches": ",".join(repo_config.branches),
+                "blacklisted_branches": ",".join(blacklisted),
                 "idempotency_key": idem_key,
             },
         )
-        return WebhookOutcome(202, "ignored", "branch is not configured")
+        return WebhookOutcome(202, "ignored", "branch is blacklisted")
 
     logger.info(
         "gitlab_push_webhook accepted repo=%s branch=%s commits_in_payload=%s total_commits_count=%s",
