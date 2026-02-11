@@ -19,7 +19,10 @@
       "Bash(ruff format:*)",
       "Bash(mypy:*)",
       "Skill(task-executor)",
-      "Bash(alembic upgrade:*)"
+      "Bash(alembic upgrade:*)",
+      "Bash(tree:*)",
+      "Bash(git push:*)",
+      "mcp__ssh-server__list-servers"
     ]
   }
 }
