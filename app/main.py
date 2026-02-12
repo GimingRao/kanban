@@ -3,7 +3,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.commits import router as commits_router
 from app.api.department_metrics import router as department_metrics_router
+from app.api.leaderboards import router as leaderboards_router
 from app.api.routes import router as metrics_router
 from app.api.webhooks import router as webhook_router
 from app.lifecycle import lifespan
@@ -14,6 +16,23 @@ app = FastAPI(
     ## Overview
 
     用于采集 GitLab 提交数据、过滤无效变更，并按工作日口径提供月度日均指标的 FastAPI 服务。
+
+    ## API Modules
+
+    ### Leaderboards (排行榜)
+    部门和个人 AI 代码占比排行榜
+    - 部门排行榜：按部门聚合的 AI 代码占比排名
+    - 个人排行榜：按个人统计的 AI 代码占比排名
+
+    ### Metrics (指标)
+    部门和仓库代码占比趋势
+    - 部门指标：部门级别的代码统计和趋势分析
+    - 仓库指标：仓库级别的代码统计和趋势分析
+
+    ### Commits (提交)
+    提交明细查询
+    - 提交列表：支持多维度过滤的提交记录查询
+    - 提交详情：单个提交的完整信息和 AI 代码分析
 
     ## Features
 
@@ -51,3 +70,5 @@ app.add_middleware(
 app.include_router(metrics_router)
 app.include_router(department_metrics_router)
 app.include_router(webhook_router)
+app.include_router(leaderboards_router)
+app.include_router(commits_router)
