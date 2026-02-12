@@ -1,18 +1,14 @@
-# Repos API（Add-only）
+# Repos API
 
-本文档描述仓库相关指标接口的当前契约。当前版本已切换为 add-only 口径。
+仓库相关 API，提供仓库列表查询、日度指标和汇总统计功能。
 
-## 破坏性变更
+---
 
-- 已移除：`total_deleted`、`deleted`、`deletions`
-- 已移除：`net_lines`、`lines_removed`、`removed_per_workday`
-- `leaderboard` 默认排序改为 `additions`
+## GET /repos
 
-## 1. 获取仓库列表
+获取仓库列表。
 
-`GET /repos`
-
-响应示例：
+### Response 200
 
 ```json
 [
@@ -25,42 +21,33 @@
 ]
 ```
 
-## 2. 月度指标
+---
 
-`GET /repos/{repo_id}/metrics/monthly?months=12`
+## GET /repos/{repo_id}/metrics/daily
 
-响应示例：
+获取仓库日度指标（add-only 口径）。
 
-```json
-{
-  "repo_id": 1,
-  "months": 12,
-  "series": [
-    {
-      "month": "2026-02",
-      "total_added": 1200,
-      "commits": 26,
-      "active_users": 5,
-      "workdays": 20,
-      "avg_per_person": 240.0,
-      "avg_per_day": 60.0,
-      "ai_generated_lines": 300,
-      "ai_generated_ratio": 0.25,
-      "human_generated_lines": 900
-    }
-  ],
-  "summary": {
-    "avg_per_person": 240.0,
-    "avg_per_day": 60.0
-  }
-}
-```
+### Path Parameters
 
-## 3. 日度指标
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `repo_id` | integer | Yes | 仓库ID，`-1` 表示所有仓库 |
 
-`GET /repos/{repo_id}/metrics/daily?months=1`
+### Query Parameters
 
-响应示例：
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `months` | integer | No | 查询月数，默认 1，最大 12 |
+| `year` | integer | No | 指定年份（需与 month 配合使用） |
+| `month` | integer | No | 指定月份 1-12（需与 year 配合使用） |
+
+### Notes
+
+- `year` 和 `month` 必须同时提供或同时省略
+- 省略时查询最近的 N 个月数据
+- 指定时查询指定年月的日度数据
+
+### Response 200
 
 ```json
 {
@@ -80,52 +67,33 @@
 }
 ```
 
-## 4. 排行榜
+---
 
-`GET /repos/{repo_id}/leaderboard?period=month&months=1&sort=additions`
+## GET /repos/{repo_id}/totals
 
-`sort` 可选值：
+获取仓库汇总指标（add-only 口径）。
 
-- `additions`
-- `commits_count`
-- `per_workday`
-- `ai_generated_lines`
-- `ai_generated_ratio`
+### Path Parameters
 
-响应示例：
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `repo_id` | integer | Yes | 仓库ID，`-1` 表示所有仓库 |
 
-```json
-{
-  "repo_id": 1,
-  "period": "month",
-  "months": 1,
-  "sort": "additions",
-  "workdays": 20,
-  "items": [
-    {
-      "rank": 1,
-      "user_id": 1001,
-      "name": "Alice",
-      "username": "alice",
-      "commits": 12,
-      "lines_added": 900,
-      "workdays": 20,
-      "added_per_workday": 45.0,
-      "department_id": 2,
-      "department_name": "Platform",
-      "ai_generated_lines": 210,
-      "ai_generated_ratio": 0.23,
-      "human_generated_lines": 690
-    }
-  ]
-}
-```
+### Query Parameters
 
-## 5. 总览 totals
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `period` | string | No | 统计周期，仅支持 `month`，默认 `month` |
+| `months` | integer | No | 查询月数，默认 1，最大 12 |
+| `year` | integer | No | 指定年份（需与 month 配合使用） |
+| `month` | integer | No | 指定月份 1-12（需与 year 配合使用） |
 
-`GET /repos/{repo_id}/totals?period=month&months=1`
+### Notes
 
-响应示例：
+- `year` 和 `month` 必须同时提供或同时省略
+- `period` 当前仅支持 `month`
+
+### Response 200
 
 ```json
 {
@@ -138,37 +106,29 @@
 }
 ```
 
-## 6. 用户提交明细
-
-`GET /repos/{repo_id}/users/{user_id}/commits?year=2026&month=2&page=1&page_size=20`
-
-响应示例：
+### Response 400
 
 ```json
-{
-  "repo_id": 1,
-  "user_id": 1001,
-  "year": 2026,
-  "month": 2,
-  "page": 1,
-  "page_size": 20,
-  "total": 2,
-  "total_pages": 1,
-  "items": [
-    {
-      "id": 10,
-      "commit_sha": "8f2bd42ac3f2",
-      "committed_at": "2026-02-06T10:20:30+00:00",
-      "additions": 120,
-      "files_changed": 3,
-      "message": "feat: webhook pipeline",
-      "repo_id": 1,
-      "repo_name": "ronds.taurus",
-      "repo_web_url": "http://172.16.0.9:30000/taurus/ronds.taurus",
-      "ai_generated_lines": 20,
-      "human_generated_lines": 100,
-      "ai_ratio": 0.17
-    }
-  ]
-}
+{"detail": "Only period=month is supported"}
 ```
+
+或
+
+```json
+{"detail": "year and month must be provided together"}
+```
+
+---
+
+## Calculation Rules（Add-only）
+
+### 数据口径
+
+- 仅统计新增代码行数（additions）
+- 不统计删除代码行数
+
+### AI 代码追踪
+
+- `ai_generated_lines`: AI 生成的代码行数
+- `ai_generated_ratio`: AI 生成行数占比
+- `human_generated_lines`: 人工生成的代码行数（added - ai_generated_lines）

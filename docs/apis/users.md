@@ -1,6 +1,6 @@
 # Users API
 
-用户相关API，提供用户信息更新、批量部门分配等功能。
+用户相关 API，提供用户信息更新、批量部门分配等功能。
 
 ---
 
@@ -12,7 +12,7 @@
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `user_id` | integer | Yes | 用户ID |
+| `user_id` | integer | Yes | 用户 ID（必须 ≥ 1） |
 
 ### Request Body
 
@@ -33,8 +33,8 @@
 |-------|------|----------|-------------|
 | `name` | string\|null | No | 用户姓名 |
 | `email` | string\|null | No | 用户邮箱 |
-| `department_id` | integer\|null | No | 部门ID，`null`表示移除部门分配 |
-| `worker_id` | string\|null | No | 工号，空字符串`""`会被转换为`null` |
+| `department_id` | integer\|null | No | 部门 ID，`null` 表示移除部门分配 |
+| `worker_id` | string\|null | No | 工号，空字符串 `""` 会被转换为 `null` |
 
 ### Notes
 
@@ -97,8 +97,8 @@
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `user_ids` | array[int] | Yes | 要更新的用户ID列表 |
-| `department_id` | integer\|null | No | 目标部门ID，`null`表示移除部门分配 |
+| `user_ids` | array[int] | Yes | 要更新的用户 ID 列表 |
+| `department_id` | integer\|null | No | 目标部门 ID，`null` 表示移除部门分配 |
 
 ### Notes
 
@@ -225,10 +225,10 @@ Content-Type: application/json
 
 ### department_id
 
-- 必须是有效的部门ID
+- 必须是有效的部门 ID
 - `null` 表示无部门
 
-### user_ids (批量更新)
+### user_ids（批量更新）
 
 - 不能为空数组
-- 所有用户ID必须存在
+- 所有用户 ID 必须存在

@@ -53,7 +53,13 @@ app = FastAPI(
 
     ## Documentation
 
-    See [docs/apis/metrics.md](../../docs/apis/metrics.md) for detailed API documentation.
+    详细的 API 文档请参考 [docs/apis/](../../docs/apis/) 目录：
+    - [repos.md](../../docs/apis/repos.md) - 仓库相关 API
+    - [departments.md](../../docs/apis/departments.md) - 部门相关 API
+    - [users.md](../../docs/apis/users.md) - 用户相关 API
+    - [commits.md](../../docs/apis/commits.md) - 提交明细 API
+    - [leaderboards.md](../../docs/apis/leaderboards.md) - 排行榜 API
+    - [webhooks.md](../../docs/apis/webhooks.md) - Webhook API
     """,
     version="1.0.0",
     docs_url="/docs",
