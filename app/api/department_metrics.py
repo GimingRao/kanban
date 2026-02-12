@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+# TODO: 待评估 - 与 metrics.py 的月度趋势功能对比，确认前端是否仍需人均/工作日指标
+# 如果前端不再使用这些指标，整个模块可以删除
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query

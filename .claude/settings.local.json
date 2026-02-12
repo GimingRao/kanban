@@ -22,7 +22,10 @@
       "Bash(alembic upgrade:*)",
       "Bash(tree:*)",
       "Bash(git push:*)",
-      "mcp__ssh-server__list-servers"
+      "mcp__ssh-server__list-servers",
+      "mcp__ssh-server__execute-command",
+      "Bash(test:*)",
+      "Bash(git checkout:*)"
     ]
   }
 }

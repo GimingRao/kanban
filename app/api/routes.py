@@ -12,10 +12,7 @@ from app.core.models import Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import (
     get_repo_daily_metrics,
-    get_repo_leaderboard,
-    get_repo_monthly_metrics,
     get_repo_totals,
-    get_repo_user_commits,
     list_repos,
 )
 
@@ -84,32 +81,6 @@ def api_list_repos(session: Session = Depends(get_db_session)) -> list[dict[str,
     return list_repos(session)
 
 
-@router.get("/repos/{repo_id}/metrics/monthly")
-def api_repo_monthly_metrics(
-    repo_id: int = Path(..., ge=-1),
-    months: int = Query(12, ge=1, le=36),
-    year: int | None = Query(None, ge=2000, le=2100),
-    month: int | None = Query(None, ge=1, le=12),
-    session: Session = Depends(get_db_session),
-) -> dict[str, Any]:
-    """获取仓库月度指标。
-
-    返回按月份聚合的代码统计数据，包含AI生成代码统计：
-    - ai_generated_lines: 当月AI生成的代码行数
-    - ai_generated_ratio: 当月AI生成行数占比
-    - human_generated_lines: 当月人工生成的代码行数
-    """
-    _validate_month_anchor(year, month)
-    _ensure_repo(session, repo_id)
-    return get_repo_monthly_metrics(
-        session,
-        repo_id=repo_id,
-        months=months,
-        year=year,
-        month=month,
-    )
-
-
 @router.get("/repos/{repo_id}/metrics/daily")
 def api_repo_daily_metrics(
     repo_id: int = Path(..., ge=-1),
@@ -136,48 +107,6 @@ def api_repo_daily_metrics(
     )
 
 
-@router.get("/repos/{repo_id}/leaderboard")
-def api_repo_leaderboard(
-    repo_id: int = Path(..., ge=-1),
-    period: str = Query("month"),
-    months: int = Query(1, ge=1, le=12),
-    limit: int = Query(20, ge=1, le=100),
-    sort: str = Query("additions"),
-    year: int | None = Query(None, ge=2000, le=2100),
-    month: int | None = Query(None, ge=1, le=12),
-    department_id: int | None = Query(None),
-    session: Session = Depends(get_db_session),
-) -> dict[str, Any]:
-    """获取仓库排行榜。
-
-    支持的排序字段:
-    - additions: 按新增代码行数排序
-    - commits_count: 按提交次数排序
-    - ai_generated_lines: 按AI生成代码行数排序
-    - ai_generated_ratio: 按AI生成代码占比排序
-    """
-    if period != "month":
-        raise HTTPException(status_code=400, detail="Only period=month is supported")
-    valid_sort_values = {"additions", "commits_count", "per_workday", "ai_generated_lines", "ai_generated_ratio"}
-    if sort not in valid_sort_values:
-        raise HTTPException(
-            status_code=400,
-            detail=f"sort must be one of: {', '.join(sorted(valid_sort_values))}",
-        )
-    _validate_month_anchor(year, month)
-    _ensure_repo(session, repo_id)
-    return get_repo_leaderboard(
-        session,
-        repo_id=repo_id,
-        months=months,
-        limit=limit,
-        sort=sort,
-        year=year,
-        month=month,
-        department_id=department_id,
-    )
-
-
 @router.get("/repos/{repo_id}/totals")
 def api_repo_totals(
     repo_id: int = Path(..., ge=-1),
@@ -192,32 +121,6 @@ def api_repo_totals(
     _validate_month_anchor(year, month)
     _ensure_repo(session, repo_id)
     return get_repo_totals(session, repo_id=repo_id, months=months, year=year, month=month)
-
-
-@router.get("/repos/{repo_id}/users/{user_id}/commits")
-def api_repo_user_commits(
-    repo_id: int = Path(..., ge=-1),
-    user_id: int = Path(..., ge=1),
-    year: int | None = Query(None, ge=2000, le=2100),
-    month: int | None = Query(None, ge=1, le=12),
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
-    session: Session = Depends(get_db_session),
-) -> dict[str, Any]:
-    _validate_month_anchor(year, month)
-    if year is None or month is None:
-        raise HTTPException(status_code=400, detail="year and month are required")
-    _ensure_repo(session, repo_id)
-    _ensure_user(session, user_id)
-    return get_repo_user_commits(
-        session,
-        repo_id=repo_id,
-        user_id=user_id,
-        year=year,
-        month=month,
-        page=page,
-        page_size=page_size,
-    )
 
 
 @router.get("/departments/tree")
