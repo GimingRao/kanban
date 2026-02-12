@@ -1,0 +1,72 @@
+"""Leaderboard domain models."""
+
+from pydantic import BaseModel
+
+
+class DepartmentInfo(BaseModel):
+    """Department information."""
+
+    id: int
+    name: str
+    path: str
+    level: int
+
+
+class DepartmentRef(BaseModel):
+    """Department reference."""
+
+    id: int
+    name: str
+
+
+class UserInfo(BaseModel):
+    """User information."""
+
+    id: int
+    gitlab_user_id: int
+    name: str
+    username: str
+    department: DepartmentRef
+
+
+class MetricsInfo(BaseModel):
+    """Metrics information."""
+
+    total_lines: int
+    ai_lines: int
+    human_lines: int
+    ai_ratio: float
+
+
+class DepartmentLeaderboardItem(BaseModel):
+    """Department leaderboard item."""
+
+    rank: int
+    department: DepartmentInfo
+    metrics: MetricsInfo
+
+
+class UserLeaderboardItem(BaseModel):
+    """User leaderboard item."""
+
+    rank: int
+    user: UserInfo
+    metrics: MetricsInfo
+
+
+class DepartmentLeaderboardResponse(BaseModel):
+    """Department leaderboard response."""
+
+    view: str
+    period: str
+    sort: str
+    items: list[DepartmentLeaderboardItem]
+
+
+class UserLeaderboardResponse(BaseModel):
+    """User leaderboard response."""
+
+    view: str
+    period: str
+    sort: str
+    items: list[UserLeaderboardItem]
