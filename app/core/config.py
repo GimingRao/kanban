@@ -57,7 +57,6 @@ class DatabaseSettings(BaseModel):
 class AppSettings(BaseModel):
     """应用配置"""
     timezone: str = Field("Asia/Shanghai", description="时区")
-    schedule_time: str = Field("01:00", description="定时任务执行时间")
 
 
 class LoggingSettings(BaseModel):
