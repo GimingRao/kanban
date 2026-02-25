@@ -194,7 +194,7 @@ def get_user_leaderboard(
 
         # Create department reference
         dept_ref = DepartmentRef(
-            id=row["dept_id"],
+            id=row["dept_id"] if row["dept_id"] is not None else None,
             name=row["dept_name"] or "N/A",
         )
 

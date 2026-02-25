@@ -15,7 +15,7 @@ class DepartmentInfo(BaseModel):
 class DepartmentRef(BaseModel):
     """Department reference."""
 
-    id: int
+    id: int | None = None
     name: str
 
 
