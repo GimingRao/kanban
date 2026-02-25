@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
 from app.api.validators import validate_date_range
 from app.domain.metrics import service
+from app.domain.metrics.models import DepartmentTrendResponse, RepoTrendResponse
 
 router = APIRouter(prefix="/metrics", tags=["metrics"])
 
@@ -22,7 +21,7 @@ def get_department_trend_endpoint(
     end_year: int = Query(..., description="结束年份"),
     end_month: int = Query(..., ge=1, le=12, description="结束月份"),
     session: Session = Depends(get_db_session),
-) -> dict[str, Any]:
+) -> DepartmentTrendResponse:
     """获取部门趋势数据。
 
     返回指定时间范围内部门的AI代码指标趋势，包括：
@@ -58,7 +57,7 @@ def get_repo_trend_endpoint(
     end_year: int = Query(..., description="结束年份"),
     end_month: int = Query(..., ge=1, le=12, description="结束月份"),
     session: Session = Depends(get_db_session),
-) -> dict[str, Any]:
+) -> RepoTrendResponse:
     """获取仓库趋势数据。
 
     返回指定时间范围内仓库的AI代码指标趋势，包括：
