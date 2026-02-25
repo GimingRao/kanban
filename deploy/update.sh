@@ -12,9 +12,9 @@ echo "==================================="
 echo "[1/6] 拉取最新代码..."
 git pull
 
-# 2. 构建 Docker 镜像
+# 2. 构建 Docker 镜像 (使用 -q 静默模式，减少输出以兼容 MCP 工具)
 echo "[2/6] 构建 Docker 镜像..."
-docker build -t kanban-metrics:latest .
+docker build -q -t kanban-metrics:latest . && echo "镜像构建成功"
 
 # 3. 停止并删除旧容器
 echo "[3/6] 停止并删除旧容器..."
