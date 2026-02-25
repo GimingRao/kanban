@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import and_, case, desc, func, literal, select
+from sqlalchemy import and_, case, desc, func, literal, select, Float, cast
 from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
@@ -137,7 +137,7 @@ def get_department_leaderboard_data(
                     (func.coalesce(func.sum(total_lines_cte.c.total_lines), 0) > 0,
                      func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0).cast(float) /
                      func.nullif(func.coalesce(func.sum(total_lines_cte.c.total_lines), 0), 0).cast(float)),
-                    else_=literal(0.0),
+                    else_=cast(literal("0"), Float),
                 )
             )
         )
@@ -301,7 +301,7 @@ def get_user_leaderboard_data(
                     (func.coalesce(total_lines_cte.c.total_lines, 0) > 0,
                      func.coalesce(ai_lines_cte.c.ai_lines, 0).cast(float) /
                      func.nullif(func.coalesce(total_lines_cte.c.total_lines, 0), 0).cast(float)),
-                    else_=literal(0.0),
+                    else_=cast(literal("0"), Float),
                 )
             )
         )
