@@ -217,13 +217,11 @@ def get_user_leaderboard_data(
         )
         user_query = user_query.where(User.department_id.in_(descendant_dept_ids))
 
-    users = session.execute(user_query).scalars().all()
+    # users is already List[int] because we only selected User.id
+    user_ids = session.execute(user_query).scalars().all()
 
-    if not users:
+    if not user_ids:
         return []
-
-    # Get user IDs for filtering
-    user_ids = [user.id for user in users]
 
     # Subquery for total lines from DailyStat
     total_lines_subq = (
