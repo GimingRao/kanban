@@ -135,8 +135,8 @@ def get_department_leaderboard_data(
             desc(
                 case(
                     (func.coalesce(func.sum(total_lines_cte.c.total_lines), 0) > 0,
-                     func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0).cast(float) /
-                     func.nullif(func.coalesce(func.sum(total_lines_cte.c.total_lines), 0), 0).cast(float)),
+                     func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0).cast(Float) /
+                     func.nullif(func.coalesce(func.sum(total_lines_cte.c.total_lines), 0), 0).cast(Float)),
                     else_=cast(literal("0"), Float),
                 )
             )
@@ -299,8 +299,8 @@ def get_user_leaderboard_data(
             desc(
                 case(
                     (func.coalesce(total_lines_cte.c.total_lines, 0) > 0,
-                     func.coalesce(ai_lines_cte.c.ai_lines, 0).cast(float) /
-                     func.nullif(func.coalesce(total_lines_cte.c.total_lines, 0), 0).cast(float)),
+                     func.coalesce(ai_lines_cte.c.ai_lines, 0).cast(Float) /
+                     func.nullif(func.coalesce(total_lines_cte.c.total_lines, 0), 0).cast(Float)),
                     else_=cast(literal("0"), Float),
                 )
             )
