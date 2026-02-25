@@ -6,7 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.commits import router as commits_router
 from app.api.department_metrics import router as department_metrics_router
 from app.api.leaderboards import router as leaderboards_router
-from app.api.routes import router as metrics_router
+from app.api.metrics import router as metrics_router
+from app.api.routes import router as routes_router
 from app.api.webhooks import router as webhook_router
 from app.lifecycle import lifespan
 
@@ -73,6 +74,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(routes_router)
 app.include_router(metrics_router)
 app.include_router(department_metrics_router)
 app.include_router(webhook_router)
