@@ -13,3 +13,4 @@ pytest-asyncio
 pyyaml
 tqdm
 aiokafka>=0.9.0
+lark-oapi>=1.2.0

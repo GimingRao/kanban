@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Column,
     Date,
     DateTime,
@@ -17,6 +19,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from .db import Base
+
+if TYPE_CHECKING:
+    pass
 
 
 class Repo(Base):
@@ -204,4 +209,180 @@ class AICodeLine(Base):
     __table_args__ = (
         Index("ix_ai_code_lines_record_line", "record_id", "line_number"),
         Index("ix_ai_code_lines_normalized", "line_content_normalized"),
+    )
+
+
+class MCPService(Base):
+    """Model for MCP (Model Context Protocol) services.
+
+    This table stores configuration for MCP services that can be used
+    to extend AI assistant capabilities with external tools and resources.
+    """
+
+    __tablename__ = "mcp_services"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(255), unique=True, nullable=False)
+    description = Column(String(1000), nullable=True)
+    service_type = Column(String(50), nullable=False)  # 'stdio', 'sse', 'websocket'
+    command = Column(String(500), nullable=True)  # Command for stdio services
+    args = Column(Text, nullable=True)  # Arguments for the command (stored as JSON string)
+    url = Column(String(500), nullable=True)  # URL for SSE/WebSocket services
+    enabled = Column(Boolean, default=True, nullable=False)
+    timeout = Column(Integer, default=30, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    configs = relationship("MCPConfig", back_populates="service", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_mcp_services_name"),
+        Index("ix_mcp_services_name", "name"),
+        Index("ix_mcp_services_enabled", "enabled"),
+        Index("ix_mcp_services_type", "service_type"),
+    )
+
+
+class MCPConfig(Base):
+    """Model for MCP service configuration entries.
+
+    This table stores key-value configuration pairs for MCP services,
+    allowing flexible configuration of service parameters.
+    """
+
+    __tablename__ = "mcp_configs"
+
+    id = Column(Integer, primary_key=True)
+    service_id = Column(Integer, ForeignKey("mcp_services.id"), nullable=False)
+    key = Column(String(255), nullable=False)
+    value = Column(Text, nullable=False)
+    value_type = Column(String(20), default="string", nullable=False)  # 'string', 'int', 'bool', 'json'
+    description = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    service = relationship("MCPService", back_populates="configs")
+
+    __table_args__ = (
+        UniqueConstraint("service_id", "key", name="uq_mcp_configs_service_key"),
+        Index("ix_mcp_configs_service_id", "service_id"),
+        Index("ix_mcp_configs_key", "key"),
+    )
+
+
+class Skill(Base):
+    """Model for representing a skill or technology.
+
+    Skills represent technical capabilities, programming languages,
+    frameworks, tools, or other competencies that users may have.
+    """
+
+    __tablename__ = "skills"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(255), nullable=False)
+    slug = Column(String(100), nullable=False, unique=True)
+    description = Column(Text, nullable=True)
+    category = Column(String(100), nullable=True)
+    icon = Column(String(100), nullable=True)
+    color = Column(String(20), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    display_order = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    # Relationships
+    user_skills = relationship("UserSkill", back_populates="skill", cascade="all, delete-orphan")
+    mcp_skills = relationship("McpSkill", back_populates="skill", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("ix_skills_slug", "slug", unique=True),
+        Index("ix_skills_category", "category"),
+        Index("ix_skills_is_active", "is_active"),
+    )
+
+
+class Mcp(Base):
+    """Model for representing an MCP (Model Context Protocol) catalog entry.
+
+    Mcp represents a tool/server available in the MCP catalog that can be
+    used with AI assistants to provide additional capabilities.
+    """
+
+    __tablename__ = "mcps"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(255), nullable=False)
+    slug = Column(String(100), nullable=False, unique=True)
+    description = Column(Text, nullable=True)
+    version = Column(String(50), nullable=True)
+    author = Column(String(255), nullable=True)
+    repository_url = Column(String(512), nullable=True)
+    homepage_url = Column(String(512), nullable=True)
+    license = Column(String(100), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    display_order = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    # Relationships
+    mcp_skills = relationship("McpSkill", back_populates="mcp", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("ix_mcps_slug", "slug", unique=True),
+        Index("ix_mcps_is_active", "is_active"),
+    )
+
+
+class UserSkill(Base):
+    """Junction model for user-skill relationships.
+
+    Represents a user's proficiency with a particular skill,
+    including proficiency level, years of experience, and last used date.
+    """
+
+    __tablename__ = "user_skills"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
+    proficiency_level = Column(Integer, default=1, nullable=False)  # 1-5 scale
+    years_of_experience = Column(Integer, default=0, nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    # Relationships
+    user = relationship("User", backref="user_skills")
+    skill = relationship("Skill", back_populates="user_skills")
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "skill_id", name="uq_user_skills_user_skill"),
+        Index("ix_user_skills_user_id", "user_id"),
+        Index("ix_user_skills_skill_id", "skill_id"),
+    )
+
+
+class McpSkill(Base):
+    """Junction model for MCP-skill relationships.
+
+    Represents the skills that are associated with or required
+    for using a particular MCP tool/server from the catalog.
+    """
+
+    __tablename__ = "mcp_skills"
+
+    id = Column(Integer, primary_key=True)
+    mcp_id = Column(Integer, ForeignKey("mcps.id", ondelete="CASCADE"), nullable=False)
+    skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    mcp = relationship("Mcp", back_populates="mcp_skills")
+    skill = relationship("Skill", back_populates="mcp_skills")
+
+    __table_args__ = (
+        UniqueConstraint("mcp_id", "skill_id", name="uq_mcp_skills_mcp_skill"),
+        Index("ix_mcp_skills_mcp_id", "mcp_id"),
+        Index("ix_mcp_skills_skill_id", "skill_id"),
     )

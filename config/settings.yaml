@@ -61,3 +61,9 @@ ai_code_consumer:
   failed_messages_path: "./logs/ai_code_consumer/failed_messages"  # Windows 路径
   poll_timeout_ms: 1000
   max_poll_records: 100
+
+# 飞书通讯录导入配置
+feishu:
+  app_id: "cli_a885fb789730500c"
+  app_secret: "f4MFEQ225jkbPgUnJv79udMBwT6RV1ke"
+  root_department_id: "od-3f625417c9fc1b33a59dddb561959f86"  # 研发中心的部门 ID

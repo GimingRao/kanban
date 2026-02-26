@@ -88,6 +88,13 @@ class AICodeConsumerSettings(BaseModel):
     max_poll_records: int = Field(100, description="Maximum records to fetch per poll")
 
 
+class FeishuSettings(BaseModel):
+    """飞书配置"""
+    app_id: str = Field(..., description="飞书应用 ID")
+    app_secret: str = Field(..., description="飞书应用密钥")
+    root_department_id: str = Field(..., description="根部门 ID")
+
+
 class Settings(BaseModel):
     """应用总配置"""
     gitlab: GitLabSettings
@@ -97,6 +104,7 @@ class Settings(BaseModel):
     repos: list[RepoConfig]
     ai_code_consumer: AICodeConsumerSettings | None = None
     ai_code_cleanup: AICodeCleanupConfig | None = None
+    feishu: FeishuSettings | None = None
 
 
 @lru_cache
@@ -126,6 +134,7 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
         repos=[RepoConfig(**repo) for repo in config_data.get("repos", [])],
         ai_code_consumer=_load_ai_code_consumer_config(config_data),
         ai_code_cleanup=_load_ai_code_cleanup_config(config_data),
+        feishu=_load_feishu_config(config_data),
     )
 
 
@@ -164,3 +173,19 @@ def _load_ai_code_cleanup_config(
     from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
 
     return AICodeCleanupConfig(**cleanup_config)
+
+
+def _load_feishu_config(config_data: dict[str, Any]) -> FeishuSettings | None:
+    """Load Feishu configuration if present.
+
+    Args:
+        config_data: Raw configuration data from YAML
+
+    Returns:
+        FeishuSettings | None: Configuration instance or None
+    """
+    feishu_config = config_data.get("feishu")
+    if not feishu_config:
+        return None
+
+    return FeishuSettings(**feishu_config)
