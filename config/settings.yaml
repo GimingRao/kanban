@@ -18,8 +18,8 @@ database:
 
 # GitLab 仓库列表
 repos:
-  # - name: ronds.supercare.backend
-  #   web_url: http://172.16.0.9:30000/ronds.supercare/ronds.supercare.backend
+  - name: ronds.supercare.backend
+    web_url: http://172.16.0.9:30000/ronds.supercare/ronds.supercare.backend
   - name: ronds.taurus
     web_url: http://172.16.0.9:30000/taurus/ronds.taurus
   # 添加更多仓库...
