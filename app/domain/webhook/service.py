@@ -206,6 +206,10 @@ def _enrich_commit_shas_when_truncated(
     Returns:
         完整的、去重后的 commit SHA 列表
     """
+    # 删除分支事件或缺少有效 ref 时，不调用 compare API
+    if not before_sha or not after_sha or after_sha == "0" * len(after_sha):
+        return current_shas
+
     need_backfill = total_commits_count > len(current_shas) or not current_shas
     if not need_backfill:
         return current_shas
@@ -272,6 +276,15 @@ def process_gitlab_push_webhook(
     before_sha = str(payload["before"] or "")
     after_sha = str(payload["after"] or "")
     total_commits_count = int(payload.get("total_commits_count") or 0)
+
+    # 删除分支事件：after 全 0，无需采集
+    _zero_sha = "0" * len(after_sha) if after_sha else ""
+    if after_sha == _zero_sha:
+        logger.info(
+            "gitlab_push_webhook ignored branch deleted event",
+            extra={"repo_web_url": repo_web_url, "branch": branch, "idempotency_key": idem_key},
+        )
+        return WebhookOutcome(202, "ignored", "branch deleted, nothing to collect")
 
     repo_config = _find_repo_config_by_url(repo_web_url)
     if repo_config is None:
