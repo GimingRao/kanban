@@ -58,6 +58,7 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
                 User.name,
                 User.email,
                 User.department_id,
+                User.worker_id,
             ).where(User.department_id.is_(None))
         ).all()
     else:
@@ -74,6 +75,7 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
                 User.name,
                 User.email,
                 User.department_id,
+                User.worker_id,
             ).where(User.department_id.in_(dept_ids))
         ).all()
 
@@ -85,6 +87,7 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
             "name": row.name,
             "email": row.email,
             "department_id": row.department_id,
+            "worker_id": row.worker_id,
         }
         for row in rows
     ]
