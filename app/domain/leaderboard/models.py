@@ -54,6 +54,15 @@ class UserLeaderboardItem(BaseModel):
     metrics: MetricsInfo
 
 
+class PaginationInfo(BaseModel):
+    """Pagination information."""
+
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
 class DepartmentLeaderboardResponse(BaseModel):
     """Department leaderboard response."""
 
@@ -61,6 +70,7 @@ class DepartmentLeaderboardResponse(BaseModel):
     period: str
     sort: str
     items: list[DepartmentLeaderboardItem]
+    pagination: PaginationInfo
 
 
 class UserLeaderboardResponse(BaseModel):
@@ -70,3 +80,4 @@ class UserLeaderboardResponse(BaseModel):
     period: str
     sort: str
     items: list[UserLeaderboardItem]
+    pagination: PaginationInfo

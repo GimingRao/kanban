@@ -22,7 +22,8 @@ def get_department_leaderboard_endpoint(
     sort: str = Query("ai_ratio", description="排序字段"),
     year: int = Query(..., description="查询年份"),
     month: int = Query(..., ge=1, le=12, description="查询月份"),
-    limit: int = Query(20, ge=1, le=100, description="返回结果数量"),
+    page: int = Query(1, ge=1, description="页码"),
+    page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
     """获取部门排行榜数据。
@@ -48,7 +49,8 @@ def get_department_leaderboard_endpoint(
             sort=sort,
             year=year,
             month=month,
-            limit=limit,
+            page=page,
+            page_size=page_size,
         )
     except ValueError as exc:
         message = str(exc)
@@ -64,7 +66,9 @@ def get_user_leaderboard_endpoint(
     sort: str = Query("ai_ratio", description="排序字段"),
     year: int = Query(..., description="查询年份"),
     month: int = Query(..., ge=1, le=12, description="查询月份"),
-    limit: int = Query(20, ge=1, le=100, description="返回结果数量"),
+    search: str | None = Query(None, description="搜索关键词"),
+    page: int = Query(1, ge=1, description="页码"),
+    page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
     """获取个人排行榜数据。
@@ -89,7 +93,9 @@ def get_user_leaderboard_endpoint(
             sort=sort,
             year=year,
             month=month,
-            limit=limit,
+            search=search,
+            page=page,
+            page_size=page_size,
         )
     except ValueError as exc:
         message = str(exc)

@@ -3,10 +3,19 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import and_, case, desc, func, literal, select, Float, cast
+from sqlalchemy import Float, and_, cast, case, desc, func, literal, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.models import CommitStat, DailyStat, Department, Repo, User
+from app.core.models import CommitStat, DailyStat, Department, User
+
+
+def _month_range_filter(column: Any, start_date: date, end_date: date) -> Any:
+    """Build year/month range filter compatible with current logic."""
+    return and_(
+        func.extract("year", column) == start_date.year,
+        func.extract("month", column) >= start_date.month,
+        func.extract("month", column) <= end_date.month,
+    )
 
 
 def get_department_leaderboard_data(
@@ -17,48 +26,26 @@ def get_department_leaderboard_data(
     sort: str,
     start_date: date,
     end_date: date,
-    limit: int,
-) -> list[dict[str, Any]]:
-    """Query department leaderboard data with aggregated metrics.
+    page: int,
+    page_size: int,
+) -> dict[str, Any]:
+    """Query department leaderboard data with total count and paging."""
+    dept_query = select(Department.id)
 
-    Args:
-        session: Database session
-        repo_id: Filter by repository ID (None for all repos)
-        parent_id: Filter by parent department ID (None for root/all)
-        level: Filter by department level based on path depth (None for all levels)
-        sort: Sort field - 'ai_ratio', 'ai_lines', or 'total_lines'
-        start_date: Start date for filtering statistics
-        end_date: End date for filtering statistics
-        limit: Maximum number of results to return
-
-    Returns:
-        List of dictionaries containing department info and metrics
-    """
-    # Base query for departments with optional filters
-    dept_query = select(Department)
-
-    # Filter by parent_id if specified
     if parent_id is not None:
         dept_query = dept_query.where(Department.parent_id == parent_id)
 
-    # Filter by level if specified - calculate level from path
-    # Path format is like "/1/2/3" where each number is a department ID
-    # Level is the number of segments in the path
     if level is not None:
-        # Calculate level by counting '/' characters in path
         dept_query = dept_query.where(
-            func.length(Department.path) - func.length(func.replace(Department.path, literal("/"), literal(""))) == level
+            func.length(Department.path)
+            - func.length(func.replace(Department.path, literal("/"), literal("")))
+            == level
         )
 
-    departments = session.execute(dept_query).scalars().all()
+    dept_ids = session.execute(dept_query).scalars().all()
+    if not dept_ids:
+        return {"total": 0, "rows": []}
 
-    if not departments:
-        return []
-
-    # Get department IDs for filtering
-    dept_ids = [dept.id for dept in departments]
-
-    # Subquery for total lines from DailyStat
     total_lines_subq = (
         select(
             DailyStat.user_id,
@@ -66,21 +53,12 @@ def get_department_leaderboard_data(
         )
         .join(User, DailyStat.user_id == User.id)
         .where(User.department_id.in_(dept_ids))
-        .where(
-            and_(
-                func.extract("year", DailyStat.day) == start_date.year,
-                func.extract("month", DailyStat.day) >= start_date.month,
-                func.extract("month", DailyStat.day) <= end_date.month,
-            )
-        )
+        .where(_month_range_filter(DailyStat.day, start_date, end_date))
     )
-
     if repo_id is not None:
         total_lines_subq = total_lines_subq.where(DailyStat.repo_id == repo_id)
+    total_lines_cte = total_lines_subq.group_by(DailyStat.user_id).subquery()
 
-    total_lines_subq = total_lines_subq.group_by(DailyStat.user_id)
-
-    # Subquery for AI lines from CommitStat
     ai_lines_subq = (
         select(
             CommitStat.user_id,
@@ -88,37 +66,36 @@ def get_department_leaderboard_data(
         )
         .join(User, CommitStat.user_id == User.id)
         .where(User.department_id.in_(dept_ids))
-        .where(
-            and_(
-                func.extract("year", CommitStat.committed_at) == start_date.year,
-                func.extract("month", CommitStat.committed_at) >= start_date.month,
-                func.extract("month", CommitStat.committed_at) <= end_date.month,
-            )
-        )
+        .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
     )
-
     if repo_id is not None:
         ai_lines_subq = ai_lines_subq.where(CommitStat.repo_id == repo_id)
+    ai_lines_cte = ai_lines_subq.group_by(CommitStat.user_id).subquery()
 
-    ai_lines_subq = ai_lines_subq.group_by(CommitStat.user_id)
+    user_dept_cte = (
+        select(User.id, User.department_id)
+        .where(User.department_id.in_(dept_ids))
+        .subquery()
+    )
 
-    # Main query aggregating by department
-    total_lines_cte = total_lines_subq.subquery()
-    ai_lines_cte = ai_lines_subq.subquery()
+    total_sum_expr = func.coalesce(func.sum(total_lines_cte.c.total_lines), 0)
+    ai_sum_expr = func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0)
+    ai_ratio_expr = case(
+        (
+            total_sum_expr > 0,
+            ai_sum_expr.cast(Float) / func.nullif(total_sum_expr, 0).cast(Float),
+        ),
+        else_=cast(literal("0"), Float),
+    )
 
-    # Join User to get department_id for each user's stats
-    user_dept_stmt = select(User.id, User.department_id).where(User.department_id.in_(dept_ids))
-    user_dept_cte = user_dept_stmt.subquery()
-
-    # Aggregate by department
-    agg_query = (
+    base_query = (
         select(
             Department.id,
             Department.name,
             Department.path,
             Department.parent_id,
-            func.coalesce(func.sum(total_lines_cte.c.total_lines), 0).label("total_lines"),
-            func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0).label("ai_lines"),
+            total_sum_expr.label("total_lines"),
+            ai_sum_expr.label("ai_lines"),
         )
         .select_from(Department)
         .outerjoin(user_dept_cte, user_dept_cte.c.department_id == Department.id)
@@ -126,55 +103,36 @@ def get_department_leaderboard_data(
         .outerjoin(ai_lines_cte, ai_lines_cte.c.user_id == user_dept_cte.c.id)
         .where(Department.id.in_(dept_ids))
         .group_by(Department.id, Department.name, Department.path, Department.parent_id)
+        .having(total_sum_expr > 0)
     )
 
-    # Add sorting based on sort parameter
     if sort == "ai_ratio":
-        # Sort by AI ratio: ai_lines / NULLIF(total_lines, 0)
-        agg_query = agg_query.order_by(
-            desc(
-                case(
-                    (func.coalesce(func.sum(total_lines_cte.c.total_lines), 0) > 0,
-                     func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0).cast(Float) /
-                     func.nullif(func.coalesce(func.sum(total_lines_cte.c.total_lines), 0), 0).cast(Float)),
-                    else_=cast(literal("0"), Float),
-                )
-            )
-        )
+        sorted_query = base_query.order_by(desc(ai_ratio_expr), Department.id.asc())
     elif sort == "ai_lines":
-        agg_query = agg_query.order_by(desc(func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0)))
-    elif sort == "total_lines":
-        agg_query = agg_query.order_by(desc(func.coalesce(func.sum(total_lines_cte.c.total_lines), 0)))
+        sorted_query = base_query.order_by(desc(ai_sum_expr), Department.id.asc())
     else:
-        # Default sort by total_lines
-        agg_query = agg_query.order_by(desc(func.coalesce(func.sum(total_lines_cte.c.total_lines), 0)))
+        sorted_query = base_query.order_by(desc(total_sum_expr), Department.id.asc())
 
-    # Apply limit
-    agg_query = agg_query.limit(limit)
+    total_query = select(func.count()).select_from(base_query.subquery())
+    total = session.execute(total_query).scalar_one()
 
-    # Execute query
-    results = session.execute(agg_query).all()
+    offset = (page - 1) * page_size
+    rows = session.execute(sorted_query.offset(offset).limit(page_size)).all()
 
-    # Format results
-    formatted_results = []
-    for row in results:
-        total = row.total_lines or 0
-        ai = row.ai_lines or 0
-        ai_ratio = (ai / total * 100) if total > 0 else 0.0
+    formatted_rows = [
+        {
+            "department_id": row.id,
+            "department_name": row.name,
+            "path": row.path,
+            "parent_id": row.parent_id,
+            "total_lines": int(row.total_lines or 0),
+            "ai_lines": int(row.ai_lines or 0),
+            "ai_ratio": round((float(row.ai_lines or 0) / float(row.total_lines) * 100), 2),
+        }
+        for row in rows
+    ]
 
-        formatted_results.append(
-            {
-                "department_id": row.id,
-                "department_name": row.name,
-                "path": row.path,
-                "parent_id": row.parent_id,
-                "total_lines": total,
-                "ai_lines": ai,
-                "ai_ratio": round(ai_ratio, 2),
-            }
-        )
-
-    return formatted_results
+    return {"total": total, "rows": formatted_rows}
 
 
 def get_user_leaderboard_data(
@@ -184,46 +142,30 @@ def get_user_leaderboard_data(
     sort: str,
     start_date: date,
     end_date: date,
-    limit: int,
-) -> list[dict[str, Any]]:
-    """Query user leaderboard data with aggregated metrics.
-
-    Args:
-        session: Database session
-        repo_id: Filter by repository ID (None for all repos)
-        department_id: Filter by department ID (None for all departments)
-        sort: Sort field - 'ai_ratio', 'ai_lines', or 'total_lines'
-        start_date: Start date for filtering statistics
-        end_date: End date for filtering statistics
-        limit: Maximum number of results to return
-
-    Returns:
-        List of dictionaries containing user info and metrics
-    """
-    # Build base query for users with optional department filter
+    search: str | None,
+    page: int,
+    page_size: int,
+) -> dict[str, Any]:
+    """Query user leaderboard data with search, total count and paging."""
     user_query = select(User.id)
 
     if department_id is not None:
-        # Get the department to find its descendants
         dept = session.get(Department, department_id)
         if dept is None:
-            return []
-
-        # Find all descendant departments (children and their descendants)
-        # Filter by path starting with the department's path followed by '/'
-        descendant_dept_ids = (
-            select(Department.id)
-            .where(Department.path.like(f"{dept.path}%"))
-        )
+            return {"total": 0, "rows": []}
+        descendant_dept_ids = select(Department.id).where(Department.path.like(f"{dept.path}%"))
         user_query = user_query.where(User.department_id.in_(descendant_dept_ids))
 
-    # users is already List[int] because we only selected User.id
+    if search is not None:
+        like_pattern = f"%{search}%"
+        user_query = user_query.where(
+            or_(User.name.ilike(like_pattern), User.username.ilike(like_pattern))
+        )
+
     user_ids = session.execute(user_query).scalars().all()
-
     if not user_ids:
-        return []
+        return {"total": 0, "rows": []}
 
-    # Subquery for total lines from DailyStat
     total_lines_subq = (
         select(
             DailyStat.user_id,
@@ -231,47 +173,35 @@ def get_user_leaderboard_data(
             func.sum(DailyStat.commits_count).label("commits_count"),
         )
         .where(DailyStat.user_id.in_(user_ids))
-        .where(
-            and_(
-                func.extract("year", DailyStat.day) == start_date.year,
-                func.extract("month", DailyStat.day) >= start_date.month,
-                func.extract("month", DailyStat.day) <= end_date.month,
-            )
-        )
+        .where(_month_range_filter(DailyStat.day, start_date, end_date))
     )
-
     if repo_id is not None:
         total_lines_subq = total_lines_subq.where(DailyStat.repo_id == repo_id)
+    total_lines_cte = total_lines_subq.group_by(DailyStat.user_id).subquery()
 
-    total_lines_subq = total_lines_subq.group_by(DailyStat.user_id)
-
-    # Subquery for AI lines from CommitStat
     ai_lines_subq = (
         select(
             CommitStat.user_id,
             func.sum(CommitStat.ai_generated_lines).label("ai_lines"),
         )
         .where(CommitStat.user_id.in_(user_ids))
-        .where(
-            and_(
-                func.extract("year", CommitStat.committed_at) == start_date.year,
-                func.extract("month", CommitStat.committed_at) >= start_date.month,
-                func.extract("month", CommitStat.committed_at) <= end_date.month,
-            )
-        )
+        .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
     )
-
     if repo_id is not None:
         ai_lines_subq = ai_lines_subq.where(CommitStat.repo_id == repo_id)
+    ai_lines_cte = ai_lines_subq.group_by(CommitStat.user_id).subquery()
 
-    ai_lines_subq = ai_lines_subq.group_by(CommitStat.user_id)
+    total_expr = func.coalesce(total_lines_cte.c.total_lines, 0)
+    ai_expr = func.coalesce(ai_lines_cte.c.ai_lines, 0)
+    ai_ratio_expr = case(
+        (
+            total_expr > 0,
+            ai_expr.cast(Float) / func.nullif(total_expr, 0).cast(Float),
+        ),
+        else_=cast(literal("0"), Float),
+    )
 
-    # Create CTEs
-    total_lines_cte = total_lines_subq.subquery()
-    ai_lines_cte = ai_lines_subq.subquery()
-
-    # Main query joining User with stats and Department
-    main_query = (
+    base_query = (
         select(
             User.id,
             User.gitlab_user_id,
@@ -279,8 +209,8 @@ def get_user_leaderboard_data(
             User.username,
             Department.id.label("dept_id"),
             Department.name.label("dept_name"),
-            func.coalesce(total_lines_cte.c.total_lines, 0).label("total_lines"),
-            func.coalesce(ai_lines_cte.c.ai_lines, 0).label("ai_lines"),
+            total_expr.label("total_lines"),
+            ai_expr.label("ai_lines"),
             func.coalesce(total_lines_cte.c.commits_count, 0).label("commits_count"),
         )
         .select_from(User)
@@ -288,55 +218,36 @@ def get_user_leaderboard_data(
         .outerjoin(total_lines_cte, total_lines_cte.c.user_id == User.id)
         .outerjoin(ai_lines_cte, ai_lines_cte.c.user_id == User.id)
         .where(User.id.in_(user_ids))
+        .where(total_expr > 0)
     )
 
-    # Add sorting based on sort parameter
     if sort == "ai_ratio":
-        # Sort by AI ratio: ai_lines / NULLIF(total_lines, 0)
-        main_query = main_query.order_by(
-            desc(
-                case(
-                    (func.coalesce(total_lines_cte.c.total_lines, 0) > 0,
-                     func.coalesce(ai_lines_cte.c.ai_lines, 0).cast(Float) /
-                     func.nullif(func.coalesce(total_lines_cte.c.total_lines, 0), 0).cast(Float)),
-                    else_=cast(literal("0"), Float),
-                )
-            )
-        )
+        sorted_query = base_query.order_by(desc(ai_ratio_expr), User.id.asc())
     elif sort == "ai_lines":
-        main_query = main_query.order_by(desc(func.coalesce(ai_lines_cte.c.ai_lines, 0)))
-    elif sort == "total_lines":
-        main_query = main_query.order_by(desc(func.coalesce(total_lines_cte.c.total_lines, 0)))
+        sorted_query = base_query.order_by(desc(ai_expr), User.id.asc())
     else:
-        # Default sort by total_lines
-        main_query = main_query.order_by(desc(func.coalesce(total_lines_cte.c.total_lines, 0)))
+        sorted_query = base_query.order_by(desc(total_expr), User.id.asc())
 
-    # Apply limit
-    main_query = main_query.limit(limit)
+    total_query = select(func.count()).select_from(base_query.subquery())
+    total = session.execute(total_query).scalar_one()
 
-    # Execute query
-    results = session.execute(main_query).all()
+    offset = (page - 1) * page_size
+    rows = session.execute(sorted_query.offset(offset).limit(page_size)).all()
 
-    # Format results
-    formatted_results = []
-    for row in results:
-        total = row.total_lines or 0
-        ai = row.ai_lines or 0
-        ai_ratio = (ai / total * 100) if total > 0 else 0.0
+    formatted_rows = [
+        {
+            "user_id": row.id,
+            "gitlab_user_id": row.gitlab_user_id,
+            "name": row.name,
+            "username": row.username,
+            "dept_id": row.dept_id,
+            "dept_name": row.dept_name,
+            "total_lines": int(row.total_lines or 0),
+            "ai_lines": int(row.ai_lines or 0),
+            "ai_ratio": round((float(row.ai_lines or 0) / float(row.total_lines) * 100), 2),
+            "commits_count": int(row.commits_count or 0),
+        }
+        for row in rows
+    ]
 
-        formatted_results.append(
-            {
-                "user_id": row.id,
-                "gitlab_user_id": row.gitlab_user_id,
-                "name": row.name,
-                "username": row.username,
-                "dept_id": row.dept_id,
-                "dept_name": row.dept_name,
-                "total_lines": total,
-                "ai_lines": ai,
-                "ai_ratio": round(ai_ratio, 2),
-                "commits_count": row.commits_count or 0,
-            }
-        )
-
-    return formatted_results
+    return {"total": total, "rows": formatted_rows}
