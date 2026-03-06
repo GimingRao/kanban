@@ -9,7 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
-from app.core.models import CommitStat, Department, Repo, User
+from app.core.models import AICodeRecord, CommitStat, Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import (
     get_repo_daily_metrics,
@@ -18,6 +18,8 @@ from app.domain.processor.service import (
 )
 
 router = APIRouter()
+
+AI_DIFF_PREVIEW_MAX_CHARS = 500
 
 
 def _ensure_repo(session: Session, repo_id: int) -> None:
@@ -155,7 +157,9 @@ def api_user_profile(
     else:
         end_date = date(query_year, query_month + 1, 1)
 
-    repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
+    commit_repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
+    ai_repo_filter = True if repo_id == -1 else AICodeRecord.repo_id == repo_id
+    offset = (page - 1) * page_size
 
     total_stmt = (
         select(
@@ -166,7 +170,7 @@ def api_user_profile(
         .where(CommitStat.user_id == user_id)
         .where(CommitStat.committed_at >= start_date)
         .where(CommitStat.committed_at < end_date)
-        .where(repo_filter)
+        .where(commit_repo_filter)
     )
     total_commits, total_additions, total_ai_lines = session.execute(total_stmt).one()
     total_commits = int(total_commits or 0)
@@ -175,7 +179,56 @@ def api_user_profile(
     total_human_lines = max(total_additions - total_ai_lines, 0)
     ai_ratio = round(total_ai_lines / total_additions * 100, 2) if total_additions > 0 else 0.0
 
-    offset = (page - 1) * page_size
+    ai_total_stmt = (
+        select(func.count(AICodeRecord.id))
+        .where(AICodeRecord.user_id == user_id)
+        .where(AICodeRecord.timestamp >= start_date)
+        .where(AICodeRecord.timestamp < end_date)
+        .where(ai_repo_filter)
+    )
+    total_ai_records = int(session.execute(ai_total_stmt).scalar() or 0)
+
+    ai_records_stmt = (
+        select(
+            AICodeRecord.id,
+            AICodeRecord.event_id,
+            AICodeRecord.ai_tool,
+            AICodeRecord.timestamp,
+            AICodeRecord.file_path,
+            AICodeRecord.status,
+            AICodeRecord.lines_added_total,
+            AICodeRecord.diff_content,
+        )
+        .where(AICodeRecord.user_id == user_id)
+        .where(AICodeRecord.timestamp >= start_date)
+        .where(AICodeRecord.timestamp < end_date)
+        .where(ai_repo_filter)
+        .order_by(AICodeRecord.timestamp.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    ai_rows = session.execute(ai_records_stmt).all()
+
+    ai_items: list[dict[str, Any]] = []
+    for row in ai_rows:
+        diff_content = row.diff_content or ""
+        diff_preview = diff_content[:AI_DIFF_PREVIEW_MAX_CHARS]
+        ai_items.append(
+            {
+                "id": int(row.id),
+                "event_id": row.event_id,
+                "ai_tool": row.ai_tool,
+                "timestamp": row.timestamp,
+                "file_path": row.file_path,
+                "status": row.status,
+                "lines_added_total": int(row.lines_added_total or 0),
+                "diff_preview": diff_preview,
+                "diff_truncated": len(diff_content) > AI_DIFF_PREVIEW_MAX_CHARS,
+            }
+        )
+
+    ai_total_pages = (total_ai_records + page_size - 1) // page_size if total_ai_records > 0 else 0
+
     commits_stmt = (
         select(
             CommitStat.id,
@@ -193,7 +246,7 @@ def api_user_profile(
         .where(CommitStat.user_id == user_id)
         .where(CommitStat.committed_at >= start_date)
         .where(CommitStat.committed_at < end_date)
-        .where(repo_filter)
+        .where(commit_repo_filter)
         .order_by(CommitStat.committed_at.desc())
         .offset(offset)
         .limit(page_size)
@@ -251,6 +304,13 @@ def api_user_profile(
             "total_pages": total_pages,
         },
         "recent_commits": items,
+        "ai_records_pagination": {
+            "total": total_ai_records,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": ai_total_pages,
+        },
+        "recent_ai_records": ai_items,
     }
 
 
