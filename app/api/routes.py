@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, field_validator
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
-from app.core.models import Department, Repo, User
+from app.core.models import CommitStat, Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import (
     get_repo_daily_metrics,
@@ -121,6 +122,136 @@ def api_repo_totals(
     _validate_month_anchor(year, month)
     _ensure_repo(session, repo_id)
     return get_repo_totals(session, repo_id=repo_id, months=months, year=year, month=month)
+
+
+@router.get("/repos/{repo_id}/users/{user_id}/profile")
+def api_user_profile(
+    repo_id: int = Path(..., ge=-1),
+    user_id: int = Path(..., ge=1),
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    _validate_month_anchor(year, month)
+    _ensure_repo(session, repo_id)
+
+    user = session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if year is None or month is None:
+        today = date.today()
+        query_year = today.year
+        query_month = today.month
+    else:
+        query_year = year
+        query_month = month
+
+    start_date = date(query_year, query_month, 1)
+    if query_month == 12:
+        end_date = date(query_year + 1, 1, 1)
+    else:
+        end_date = date(query_year, query_month + 1, 1)
+
+    repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
+
+    total_stmt = (
+        select(
+            func.count(CommitStat.id),
+            func.coalesce(func.sum(CommitStat.additions), 0),
+            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0),
+        )
+        .where(CommitStat.user_id == user_id)
+        .where(CommitStat.committed_at >= start_date)
+        .where(CommitStat.committed_at < end_date)
+        .where(repo_filter)
+    )
+    total_commits, total_additions, total_ai_lines = session.execute(total_stmt).one()
+    total_commits = int(total_commits or 0)
+    total_additions = int(total_additions or 0)
+    total_ai_lines = int(total_ai_lines or 0)
+    total_human_lines = max(total_additions - total_ai_lines, 0)
+    ai_ratio = round(total_ai_lines / total_additions * 100, 2) if total_additions > 0 else 0.0
+
+    offset = (page - 1) * page_size
+    commits_stmt = (
+        select(
+            CommitStat.id,
+            CommitStat.commit_sha,
+            CommitStat.message,
+            CommitStat.committed_at,
+            CommitStat.additions,
+            CommitStat.files_changed,
+            CommitStat.ai_generated_lines,
+            Repo.id.label("repo_id"),
+            Repo.name.label("repo_name"),
+            Repo.web_url.label("repo_web_url"),
+        )
+        .join(Repo, CommitStat.repo_id == Repo.id)
+        .where(CommitStat.user_id == user_id)
+        .where(CommitStat.committed_at >= start_date)
+        .where(CommitStat.committed_at < end_date)
+        .where(repo_filter)
+        .order_by(CommitStat.committed_at.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    rows = session.execute(commits_stmt).all()
+
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        additions = int(row.additions or 0)
+        ai_lines = int(row.ai_generated_lines or 0)
+        items.append(
+            {
+                "id": int(row.id),
+                "commit_sha": row.commit_sha,
+                "committed_at": row.committed_at,
+                "additions": additions,
+                "deletions": 0,
+                "files_changed": int(row.files_changed or 0),
+                "message": row.message or "",
+                "ai_lines": ai_lines,
+                "human_lines": max(additions - ai_lines, 0),
+                "ai_ratio": round(ai_lines / additions * 100, 2) if additions > 0 else 0.0,
+                "repo_id": int(row.repo_id),
+                "repo_name": row.repo_name,
+                "repo_web_url": row.repo_web_url,
+            }
+        )
+
+    total_pages = (total_commits + page_size - 1) // page_size if total_commits > 0 else 0
+
+    department = user.department
+    return {
+        "repo_id": repo_id,
+        "user": {
+            "id": int(user.id),
+            "name": user.name or user.username,
+            "username": user.username,
+            "department": {
+                "id": int(department.id) if department is not None else None,
+                "name": department.name if department is not None else "未分配部门",
+            },
+        },
+        "period": f"{query_year}-{query_month:02d}",
+        "summary": {
+            "commits": total_commits,
+            "total_lines": total_additions,
+            "ai_lines": total_ai_lines,
+            "human_lines": total_human_lines,
+            "ai_ratio": ai_ratio,
+        },
+        "pagination": {
+            "total": total_commits,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        },
+        "recent_commits": items,
+    }
 
 
 @router.get("/departments/tree")
