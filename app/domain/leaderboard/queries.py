@@ -4,7 +4,7 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import Float, and_, cast, case, desc, func, literal, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.models import CommitStat, DailyStat, Department, User
 
@@ -36,11 +36,22 @@ def get_department_leaderboard_data(
         dept_query = dept_query.where(Department.parent_id == parent_id)
 
     if level is not None:
-        dept_query = dept_query.where(
-            func.length(Department.path)
-            - func.length(func.replace(Department.path, literal("/"), literal("")))
-            == level
-        )
+        if level == 2:
+            parent = aliased(Department)
+            dept_query = dept_query.join(parent, Department.parent_id == parent.id).where(
+                parent.parent_id.is_(None)
+            )
+        elif level == 3:
+            parent = aliased(Department)
+            grandparent = aliased(Department)
+            dept_query = (
+                dept_query.join(parent, Department.parent_id == parent.id)
+                .join(grandparent, parent.parent_id == grandparent.id)
+                .where(grandparent.parent_id.is_(None))
+            )
+        else:
+            return {"total": 0, "rows": []}
+
 
     dept_ids = session.execute(dept_query).scalars().all()
     if not dept_ids:
@@ -51,8 +62,6 @@ def get_department_leaderboard_data(
             DailyStat.user_id,
             func.sum(DailyStat.added).label("total_lines"),
         )
-        .join(User, DailyStat.user_id == User.id)
-        .where(User.department_id.in_(dept_ids))
         .where(_month_range_filter(DailyStat.day, start_date, end_date))
     )
     if repo_id is not None:
@@ -64,19 +73,14 @@ def get_department_leaderboard_data(
             CommitStat.user_id,
             func.sum(CommitStat.ai_generated_lines).label("ai_lines"),
         )
-        .join(User, CommitStat.user_id == User.id)
-        .where(User.department_id.in_(dept_ids))
         .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
     )
     if repo_id is not None:
         ai_lines_subq = ai_lines_subq.where(CommitStat.repo_id == repo_id)
     ai_lines_cte = ai_lines_subq.group_by(CommitStat.user_id).subquery()
 
-    user_dept_cte = (
-        select(User.id, User.department_id)
-        .where(User.department_id.in_(dept_ids))
-        .subquery()
-    )
+    target_dept = aliased(Department)
+    descendant_dept = aliased(Department)
 
     total_sum_expr = func.coalesce(func.sum(total_lines_cte.c.total_lines), 0)
     ai_sum_expr = func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0)
@@ -90,28 +94,35 @@ def get_department_leaderboard_data(
 
     base_query = (
         select(
-            Department.id,
-            Department.name,
-            Department.path,
-            Department.parent_id,
+            target_dept.id,
+            target_dept.name,
+            target_dept.path,
+            target_dept.parent_id,
             total_sum_expr.label("total_lines"),
             ai_sum_expr.label("ai_lines"),
         )
-        .select_from(Department)
-        .outerjoin(user_dept_cte, user_dept_cte.c.department_id == Department.id)
-        .outerjoin(total_lines_cte, total_lines_cte.c.user_id == user_dept_cte.c.id)
-        .outerjoin(ai_lines_cte, ai_lines_cte.c.user_id == user_dept_cte.c.id)
-        .where(Department.id.in_(dept_ids))
-        .group_by(Department.id, Department.name, Department.path, Department.parent_id)
+        .select_from(target_dept)
+        .outerjoin(
+            descendant_dept,
+            or_(
+                descendant_dept.id == target_dept.id,
+                descendant_dept.parent_id == target_dept.id,
+            ),
+        )
+        .outerjoin(User, User.department_id == descendant_dept.id)
+        .outerjoin(total_lines_cte, total_lines_cte.c.user_id == User.id)
+        .outerjoin(ai_lines_cte, ai_lines_cte.c.user_id == User.id)
+        .where(target_dept.id.in_(dept_ids))
+        .group_by(target_dept.id, target_dept.name, target_dept.path, target_dept.parent_id)
         .having(total_sum_expr > 0)
     )
 
     if sort == "ai_ratio":
-        sorted_query = base_query.order_by(desc(ai_ratio_expr), Department.id.asc())
+        sorted_query = base_query.order_by(desc(ai_ratio_expr), target_dept.id.asc())
     elif sort == "ai_lines":
-        sorted_query = base_query.order_by(desc(ai_sum_expr), Department.id.asc())
+        sorted_query = base_query.order_by(desc(ai_sum_expr), target_dept.id.asc())
     else:
-        sorted_query = base_query.order_by(desc(total_sum_expr), Department.id.asc())
+        sorted_query = base_query.order_by(desc(total_sum_expr), target_dept.id.asc())
 
     total_query = select(func.count()).select_from(base_query.subquery())
     total = session.execute(total_query).scalar_one()

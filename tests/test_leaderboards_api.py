@@ -233,6 +233,267 @@ def test_departments_pagination_fields_and_rank_offset(client: TestClient, db_se
     assert data["items"][0]["rank"] == 2
 
 
+def test_departments_level2_includes_direct_child_department_users(
+    client: TestClient, db_session: Session
+) -> None:
+    repo = Repo(repo_key="repo-tree", name="Repo Tree", web_url="https://example.com/repo-tree")
+    db_session.add(repo)
+    db_session.flush()
+
+    root = Department(name="Root", parent_id=None, path="1/")
+    db_session.add(root)
+    db_session.flush()
+
+    level2 = Department(name="Level2", parent_id=root.id, path=f"{root.path}2/")
+    db_session.add(level2)
+    db_session.flush()
+
+    level3 = Department(name="Level3", parent_id=level2.id, path=f"{level2.path}3/")
+    db_session.add(level3)
+    db_session.flush()
+
+    level3_user = User(
+        gitlab_user_id=201,
+        username="l3-user",
+        name="Level3 User",
+        department_id=level3.id,
+    )
+    db_session.add(level3_user)
+    db_session.flush()
+
+    target_day = date(2026, 2, 10)
+    db_session.add(
+        DailyStat(
+            repo_id=repo.id,
+            user_id=level3_user.id,
+            day=target_day,
+            added=120,
+            commits_count=2,
+        )
+    )
+    db_session.add(
+        CommitStat(
+            repo_id=repo.id,
+            user_id=level3_user.id,
+            commit_sha="tree-sha-1",
+            patch_fingerprint="tree-fp-1",
+            committed_at=datetime(2026, 2, 10, 10, 0, 0),
+            additions=120,
+            files_changed=1,
+            message="tree commit",
+            ai_generated_lines=72,
+        )
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/leaderboards/departments",
+        params={"year": 2026, "month": 2, "level": 2, "sort": "total_lines", "page_size": 50},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    item = next((it for it in data["items"] if it["department"]["id"] == level2.id), None)
+    assert item is not None
+    assert item["metrics"]["total_lines"] == 120
+    assert item["metrics"]["ai_lines"] == 72
+
+
+def test_departments_level2_sums_direct_and_direct_child_users(
+    client: TestClient, db_session: Session
+) -> None:
+    repo = Repo(repo_key="repo-tree-2", name="Repo Tree 2", web_url="https://example.com/repo-tree-2")
+    db_session.add(repo)
+    db_session.flush()
+
+    root = Department(name="Root2", parent_id=None, path="10/")
+    db_session.add(root)
+    db_session.flush()
+
+    level2 = Department(name="Level2-2", parent_id=root.id, path=f"{root.path}11/")
+    db_session.add(level2)
+    db_session.flush()
+
+    level3 = Department(name="Level3-2", parent_id=level2.id, path=f"{level2.path}12/")
+    db_session.add(level3)
+    db_session.flush()
+
+    direct_user = User(
+        gitlab_user_id=301,
+        username="direct-user",
+        name="Direct User",
+        department_id=level2.id,
+    )
+    child_user = User(
+        gitlab_user_id=302,
+        username="child-user",
+        name="Child User",
+        department_id=level3.id,
+    )
+    db_session.add_all([direct_user, child_user])
+    db_session.flush()
+
+    target_day = date(2026, 2, 12)
+    db_session.add_all(
+        [
+            DailyStat(
+                repo_id=repo.id,
+                user_id=direct_user.id,
+                day=target_day,
+                added=80,
+                commits_count=1,
+            ),
+            DailyStat(
+                repo_id=repo.id,
+                user_id=child_user.id,
+                day=target_day,
+                added=20,
+                commits_count=1,
+            ),
+        ]
+    )
+    db_session.add_all(
+        [
+            CommitStat(
+                repo_id=repo.id,
+                user_id=direct_user.id,
+                commit_sha="tree2-sha-1",
+                patch_fingerprint="tree2-fp-1",
+                committed_at=datetime(2026, 2, 12, 10, 0, 0),
+                additions=80,
+                files_changed=1,
+                message="direct commit",
+                ai_generated_lines=40,
+            ),
+            CommitStat(
+                repo_id=repo.id,
+                user_id=child_user.id,
+                commit_sha="tree2-sha-2",
+                patch_fingerprint="tree2-fp-2",
+                committed_at=datetime(2026, 2, 12, 11, 0, 0),
+                additions=20,
+                files_changed=1,
+                message="child commit",
+                ai_generated_lines=10,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/leaderboards/departments",
+        params={"year": 2026, "month": 2, "level": 2, "sort": "total_lines", "page_size": 50},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    item = next((it for it in data["items"] if it["department"]["id"] == level2.id), None)
+    assert item is not None
+    assert item["metrics"]["total_lines"] == 100
+    assert item["metrics"]["ai_lines"] == 50
+
+
+def test_departments_level3_includes_direct_child_department_users(
+    client: TestClient, db_session: Session
+) -> None:
+    repo = Repo(repo_key="repo-tree-3", name="Repo Tree 3", web_url="https://example.com/repo-tree-3")
+    db_session.add(repo)
+    db_session.flush()
+
+    root = Department(name="Root3", parent_id=None, path="20/")
+    db_session.add(root)
+    db_session.flush()
+
+    level2 = Department(name="Level2-3", parent_id=root.id, path=f"{root.path}21/")
+    db_session.add(level2)
+    db_session.flush()
+
+    level3 = Department(name="Level3-3", parent_id=level2.id, path=f"{level2.path}22/")
+    db_session.add(level3)
+    db_session.flush()
+
+    level4 = Department(name="Level4-3", parent_id=level3.id, path=f"{level3.path}23/")
+    db_session.add(level4)
+    db_session.flush()
+
+    direct_user = User(
+        gitlab_user_id=401,
+        username="l3-direct",
+        name="L3 Direct",
+        department_id=level3.id,
+    )
+    child_user = User(
+        gitlab_user_id=402,
+        username="l4-child",
+        name="L4 Child",
+        department_id=level4.id,
+    )
+    db_session.add_all([direct_user, child_user])
+    db_session.flush()
+
+    target_day = date(2026, 2, 15)
+    db_session.add_all(
+        [
+            DailyStat(
+                repo_id=repo.id,
+                user_id=direct_user.id,
+                day=target_day,
+                added=50,
+                commits_count=1,
+            ),
+            DailyStat(
+                repo_id=repo.id,
+                user_id=child_user.id,
+                day=target_day,
+                added=30,
+                commits_count=1,
+            ),
+        ]
+    )
+    db_session.add_all(
+        [
+            CommitStat(
+                repo_id=repo.id,
+                user_id=direct_user.id,
+                commit_sha="tree3-sha-1",
+                patch_fingerprint="tree3-fp-1",
+                committed_at=datetime(2026, 2, 15, 10, 0, 0),
+                additions=50,
+                files_changed=1,
+                message="l3 direct",
+                ai_generated_lines=20,
+            ),
+            CommitStat(
+                repo_id=repo.id,
+                user_id=child_user.id,
+                commit_sha="tree3-sha-2",
+                patch_fingerprint="tree3-fp-2",
+                committed_at=datetime(2026, 2, 15, 11, 0, 0),
+                additions=30,
+                files_changed=1,
+                message="l4 child",
+                ai_generated_lines=12,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/leaderboards/departments",
+        params={"year": 2026, "month": 2, "level": 3, "sort": "total_lines", "page_size": 50},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    item = next((it for it in data["items"] if it["department"]["id"] == level3.id), None)
+    assert item is not None
+    assert item["metrics"]["total_lines"] == 80
+    assert item["metrics"]["ai_lines"] == 32
+
+
 def test_users_sort_by_ai_ratio_desc(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
