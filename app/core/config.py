@@ -32,8 +32,6 @@ def load_yaml_config(config_path: str | Path = "config/settings.yaml") -> dict[s
 
 class GitLabSettings(BaseModel):
     """GitLab 配置"""
-    token: str = Field(..., description="GitLab 访问令牌")
-    base_url: str = Field("https://gitlab.com", description="GitLab 基础 URL")
     webhook_token: str = Field(..., description="GitLab Push Webhook Secret Token")
 
 
@@ -72,6 +70,7 @@ class RepoConfig(BaseModel):
     """单个仓库配置"""
     name: str
     web_url: str
+    token: str
     blacklisted_branches: list[str] | None = None
 
 

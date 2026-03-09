@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: RC-001 GitLab 仓库连接
-系统 MUST 使用配置中的 `gitlab.base_url` 与 `gitlab.token` 访问 GitLab API。
+系统 MUST 从仓库级 `repos[].web_url` 推导 GitLab 实例地址，并结合仓库级 `repos[].token` 访问 GitLab API。
 
 #### Scenario: 成功连接目标仓库
 - **WHEN** 传入有效的仓库 URL

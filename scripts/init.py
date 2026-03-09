@@ -78,8 +78,7 @@ def _run_for_repo(
         since_override: 可选回补起点，传入后所有分支统一从该时间起采集。
         update_state: 是否回写 JobState 游标。历史回补场景应传 False。
     """
-    settings = get_settings()
-    client = GitLabClient(settings.gitlab.token, settings.gitlab.base_url)
+    client = GitLabClient(repo_config.token, repo_config.web_url)
     project_id = client.get_project_id(repo_config.web_url)
 
     session_factory = get_session_factory()

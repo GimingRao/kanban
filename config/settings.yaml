@@ -1,9 +1,5 @@
 # GitLab 配置
 gitlab:
-  # GitLab 访问令牌
-  token: x8yac1_HNsuPy476xisv
-  # GitLab 基础 URL
-  base_url: http://172.16.0.9:30000
   # GitLab Push Webhook 鉴权 Token（需与 GitLab Webhook 配置一致）
   webhook_token: replace-with-your-webhook-token
 
@@ -20,8 +16,10 @@ database:
 repos:
   - name: ronds.supercare.backend
     web_url: http://172.16.0.9:30000/ronds.supercare/ronds.supercare.backend
+    token: 8DeSeQxJmdKENxJim2HP
   - name: ronds.taurus
     web_url: http://172.16.0.9:30000/taurus/ronds.taurus
+    token: 8DeSeQxJmdKENxJim2HP
   # 添加更多仓库...
   # - id: 456
   #   name: another-repo

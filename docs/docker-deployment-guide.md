@@ -56,8 +56,8 @@ nano config/settings.yaml.local
 
 | 配置项 | 说明 | 示例值 |
 |--------|------|--------|
-| `gitlab.token` | GitLab 访问令牌 | `x8yac1_HNsuPy476xisv` |
-| `gitlab.base_url` | GitLab 地址 | `http://172.16.0.9:30000` |
+| `repos[].token` | 仓库专属 GitLab 访问令牌 | `x8yac1_HNsuPy476xisv` |
+| `repos[].web_url` | 仓库网页地址，系统会从中推导 GitLab 实例地址 | `http://172.16.0.9:30000/group/project` |
 | `database.host` | 数据库主机 | `192.168.2.121`（宿主机 IP） |
 | `database.port` | 数据库端口 | `5432` |
 | `database.username` | 数据库用户 | `postgres` |

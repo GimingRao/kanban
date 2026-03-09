@@ -315,7 +315,7 @@ def process_gitlab_push_webhook(
         total_commits_count,
     )
 
-    client = GitLabClient(settings.gitlab.token, settings.gitlab.base_url)
+    client = GitLabClient(repo_config.token, repo_web_url)
     project_id = client.get_project_id(repo_web_url)
 
     commit_shas = _extract_commit_shas(payload)

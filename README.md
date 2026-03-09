@@ -24,12 +24,14 @@
 1. 在本地维护 `config/settings.yaml`，不要提交真实 token/密码。
 2. 配置项至少包含：`gitlab`、`database`、`repos`、`app`、`logging`。
 3. `gitlab.webhook_token` 需与 GitLab 项目 Webhook 的 Secret Token 保持一致。
-3. `repos` 中使用 `branches` 数组指定需要采集的分支，例如：
+4. 系统会从 `repos[].web_url` 自动推导 GitLab 实例地址，无需额外配置 `gitlab.base_url`。
+5. `repos` 中使用 `branches` 数组指定需要采集的分支，例如：
 
 ```yaml
 repos:
   - name: example-repo
     web_url: https://gitlab.com/your-group/example-repo
+    token: <gitlab-access-token-for-this-repo>
     branches:
       - main
       - release
