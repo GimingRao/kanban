@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.models import AICodeLine, AICodeRecord, CommitStat, User
 
@@ -26,6 +26,26 @@ STATUS_FULLY_MATCHED = "fully_matched"
 
 # Matching threshold constants
 FULLY_MATCHED_THRESHOLD = 0.70
+
+
+def _normalize_file_path(path: str) -> str:
+    """Normalize file path for cross-source comparison."""
+    return path.replace("\\", "/").strip()
+
+
+def _file_path_matches(git_file_path: str, ai_file_path: str) -> bool:
+    """Return True when git relative path can match stored AI path.
+
+    AI file paths may be shorter than Git diff paths when the AI tool was not
+    opened at the repository root. In that case, a suffix match is accepted.
+    """
+    normalized_git_path = _normalize_file_path(git_file_path)
+    normalized_ai_path = _normalize_file_path(ai_file_path)
+
+    if not normalized_git_path or not normalized_ai_path:
+        return False
+
+    return normalized_git_path.endswith(normalized_ai_path)
 
 
 def _group_commits_by_user_repo(
@@ -138,16 +158,22 @@ def _batch_query_ai_lines(
     stmt = (
         select(AICodeLine)
         .join(AICodeRecord, AICodeLine.record_id == AICodeRecord.id)
+        .options(joinedload(AICodeLine.record))
         .where(
             AICodeRecord.worker_id == worker_id,
             AICodeRecord.repo_id == repo_id,
-            AICodeRecord.file_path.in_(file_paths),
             AICodeRecord.timestamp >= cutoff_time,
             AICodeRecord.status.in_([STATUS_PENDING, STATUS_PARTIALLY_MATCHED]),
         )
     )
 
-    ai_lines = list(session.execute(stmt).scalars().all())
+    candidate_ai_lines = list(session.execute(stmt).scalars().all())
+    ai_lines = [
+        ai_line
+        for ai_line in candidate_ai_lines
+        if ai_line.record
+        and any(_file_path_matches(git_file_path, ai_line.record.file_path) for git_file_path in file_paths)
+    ]
 
     logger.debug(
         f"Found {len(ai_lines)} AI lines for worker_id={worker_id}, "
