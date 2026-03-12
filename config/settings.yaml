@@ -53,6 +53,21 @@ repos:
   - name: ronds-gateway
     web_url: http://172.16.0.9:30000/comm-plat/ronds-gateway.git
     token: u_oFe-4wsfSBPs3W-LGy
+  - name: metrictrack
+    web_url: http://172.16.0.9:30000/ronds/bigdata/metrictrack.git
+    token: a_cM5zRuFUyBawFLmzvt
+  - name: Ronds.Docker.Deploy
+    web_url: http://172.16.0.9:30000/ronds/phm/Ronds.Docker.Deploy.git
+    token: X3vCzmk6GyjxwpbzMUW5
+  - name: Ronds.Phm.Calcplatform
+    web_url: http://172.16.0.9:30000/ronds/phm/Ronds.Phm.Calcplatform.git
+    token: X3vCzmk6GyjxwpbzMUW5
+  - name: Ronds.Phm.Server
+    web_url: http://172.16.0.9:30000/ronds/phm/Ronds.Phm.Server.git
+    token: X3vCzmk6GyjxwpbzMUW5
+  - name: rh570-zigbee-mcu-stable
+    web_url: http://172.16.0.13:30000/embeded/wireless/station/rh570/formal/zigbee/mcu/stable
+    token: ZXqinnb7M-UtvDf-8vs-
   # 添加更多仓库...
   # - id: 456
   #   name: another-repo
