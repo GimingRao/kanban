@@ -1,4 +1,4 @@
-﻿"""Message parser for AI code events consumed from Kafka or HTTP."""
+"""Message parser for AI code events consumed from Kafka or HTTP."""
 
 from __future__ import annotations
 
@@ -73,13 +73,11 @@ class MessageParser:
             except (json.JSONDecodeError, UnicodeDecodeError) as e:
                 return self._create_invalid_message(message, f"Invalid JSON: {e}")
 
-            parsed = self.parse_payload(
+            return self.parse_payload(
                 data,
                 raw_message=message,
                 fallback_event_id=f"{message.topic}-{message.partition}-{message.offset}",
             )
-            self._finalize_parse_result(parsed)
-            return parsed
         except Exception as e:
             logger.error(f"Unexpected error parsing message: {e}", exc_info=True)
             return self._create_invalid_message(message, f"Parsing error: {e}")
