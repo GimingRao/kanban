@@ -1,4 +1,4 @@
-"""Matching helpers for AI code consumer."""
+﻿"""Matching helpers for AI code consumer."""
 
 from __future__ import annotations
 
@@ -50,6 +50,26 @@ class CodeMatcher:
         logger.warning("Repository not found: %s", repo_name)
         return None
 
+    def find_user_by_email(
+        self,
+        session: Session,
+        email: str | None,
+    ) -> User | None:
+        normalized_email = (email or "").strip().lower()
+        if not normalized_email:
+            return None
+
+        from sqlalchemy import func, select
+
+        stmt = select(User).where(func.lower(User.email) == normalized_email)
+        user = session.execute(stmt).scalars().first()
+        if user:
+            logger.debug("Found user by email: %s -> %s", normalized_email, user.id)
+            return user
+
+        logger.warning("User not found for email: %s", normalized_email)
+        return None
+
     def find_user_by_worker_id(
         self,
         session: Session,
@@ -68,6 +88,17 @@ class CodeMatcher:
 
         logger.warning("User not found for worker_id: %s", worker_id)
         return None
+
+    def find_user(
+        self,
+        session: Session,
+        user_email: str | None,
+        worker_id: str,
+    ) -> User | None:
+        user = self.find_user_by_email(session, user_email)
+        if user:
+            return user
+        return self.find_user_by_worker_id(session, worker_id)
 
     def find_matching_commit(
         self,

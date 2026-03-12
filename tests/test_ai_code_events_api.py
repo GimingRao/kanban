@@ -1,0 +1,119 @@
+﻿from __future__ import annotations
+
+from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.api import create_app
+from app.core.db import Base
+from app.core.models import AICodeRecord, Repo, User
+
+TEST_DATABASE_URL = "sqlite:///./test_ai_code_events.db"
+engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@pytest.fixture
+def db_session() -> Session:
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture
+def client(db_session: Session) -> TestClient:
+    from app.api.dependencies import get_db_session
+
+    app = create_app()
+    app.dependency_overrides[get_db_session] = lambda: db_session
+    return TestClient(app)
+
+
+def _seed_users(db_session: Session) -> dict[str, int]:
+    repo = Repo(repo_key="ronds.supercare.backend", name="SuperCare Backend")
+    db_session.add(repo)
+    db_session.flush()
+
+    email_user = User(
+        gitlab_user_id=1001,
+        username="raoyu",
+        name="RaoYu",
+        email="2425198313@qq.com",
+        worker_id="email-owner",
+    )
+    worker_user = User(
+        gitlab_user_id=1002,
+        username="worker-owner",
+        name="Worker Owner",
+        email="worker@example.com",
+        worker_id="001508",
+    )
+    db_session.add_all([email_user, worker_user])
+    db_session.commit()
+    return {"repo_id": repo.id, "email_user_id": email_user.id, "worker_user_id": worker_user.id}
+
+
+def _build_payload() -> dict[str, object]:
+    return {
+        "event_id": "fb5c46f5-f687-4d2f-86c9-3e1603319c7a",
+        "timestamp": "2026-03-12T07:21:53.950Z",
+        "source": "claude",
+        "worker_id": "001508",
+        "git": {
+            "repo_name": "ronds.supercare.backend",
+            "user.name": "RaoYu",
+            "user.email": "2425198313@qq.com",
+        },
+        "file": {
+            "path": "01.src/supercarecore/Ronds.SuperCare.Diagnosis/Data/DataAppService.cs",
+            "operation": "edit",
+        },
+        "changes": {
+            "added_content": 'Logger.LogInformation("done");',
+            "added": 1,
+            "removed": 1,
+        },
+    }
+
+
+def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session: Session) -> None:
+    seeded = _seed_users(db_session)
+
+    response = client.post("/api/v1/ai-code-events", json=_build_payload())
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["status"] == "stored"
+    assert data["repo_id"] == seeded["repo_id"]
+    assert data["user_id"] == seeded["email_user_id"]
+
+    record = db_session.execute(
+        select(AICodeRecord).where(AICodeRecord.event_id == "fb5c46f5-f687-4d2f-86c9-3e1603319c7a")
+    ).scalars().one()
+    assert record.user_id == seeded["email_user_id"]
+    assert record.user_id != seeded["worker_user_id"]
+    assert record.worker_id == "001508"
+    assert record.ai_tool == "claude"
+
+
+def test_ingest_ai_code_event_falls_back_to_worker_id(client: TestClient, db_session: Session) -> None:
+    seeded = _seed_users(db_session)
+    payload = _build_payload()
+    payload["event_id"] = "evt-worker-fallback"
+    payload["git"]["user.email"] = "missing@example.com"
+
+    response = client.post("/api/v1/ai-code-events", json=payload)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["user_id"] == seeded["worker_user_id"]
+
+    record = db_session.execute(
+        select(AICodeRecord).where(AICodeRecord.event_id == "evt-worker-fallback")
+    ).scalars().one()
+    assert record.user_id == seeded["worker_user_id"]

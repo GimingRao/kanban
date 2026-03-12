@@ -1,4 +1,4 @@
-"""Message parser for AI code events consumed from Kafka."""
+﻿"""Message parser for AI code events consumed from Kafka or HTTP."""
 
 from __future__ import annotations
 
@@ -13,13 +13,14 @@ logger = logging.getLogger(__name__)
 
 
 class ParsedMessage:
-    """Parsed Kafka message."""
+    """Parsed AI code event message."""
 
     def __init__(
         self,
-        raw_message: ConsumerRecord,
+        raw_message: Any,
         event_id: str,
         worker_id: str,
+        user_email: str | None,
         ai_tool: str,
         timestamp: datetime,
         repo_name: str,
@@ -31,6 +32,7 @@ class ParsedMessage:
         self.raw_message = raw_message
         self.event_id = event_id
         self.worker_id = worker_id
+        self.user_email = user_email
         self.ai_tool = ai_tool
         self.timestamp = timestamp
         self.repo_name = repo_name
@@ -71,42 +73,60 @@ class MessageParser:
             except (json.JSONDecodeError, UnicodeDecodeError) as e:
                 return self._create_invalid_message(message, f"Invalid JSON: {e}")
 
-            parsed = ParsedMessage(
+            parsed = self.parse_payload(
+                data,
                 raw_message=message,
-                event_id=self._parse_event_id(data, message),
-                worker_id=self._parse_worker_id(data),
-                ai_tool=self._parse_ai_tool(data),
-                timestamp=self._parse_timestamp(data),
-                repo_name=self._parse_repo_name(data),
-                file_path=self._parse_file_path(data),
-                diff_content=self._parse_added_content(data),
-                lines_added=self._parse_lines_added(data),
-                metadata=self._parse_metadata(data),
+                fallback_event_id=f"{message.topic}-{message.partition}-{message.offset}",
             )
-
-            self._validate_parsed_message(parsed)
-
-            if parsed.is_discarded:
-                self._discarded_count += 1
-            elif parsed.is_valid:
-                self._parsed_count += 1
-            else:
-                self._error_count += 1
-
+            self._finalize_parse_result(parsed)
             return parsed
         except Exception as e:
             logger.error(f"Unexpected error parsing message: {e}", exc_info=True)
             return self._create_invalid_message(message, f"Parsing error: {e}")
 
+    def parse_payload(
+        self,
+        data: dict[str, Any],
+        *,
+        raw_message: Any = None,
+        fallback_event_id: str | None = None,
+    ) -> ParsedMessage:
+        parsed = ParsedMessage(
+            raw_message=raw_message,
+            event_id=self._parse_event_id(data, fallback_event_id),
+            worker_id=self._parse_worker_id(data),
+            user_email=self._parse_user_email(data),
+            ai_tool=self._parse_ai_tool(data),
+            timestamp=self._parse_timestamp(data),
+            repo_name=self._parse_repo_name(data),
+            file_path=self._parse_file_path(data),
+            diff_content=self._parse_added_content(data),
+            lines_added=self._parse_lines_added(data),
+            metadata=self._parse_metadata(data),
+        )
+        self._finalize_parse_result(parsed)
+        return parsed
+
+    def _finalize_parse_result(self, parsed: ParsedMessage) -> None:
+        self._validate_parsed_message(parsed)
+
+        if parsed.is_discarded:
+            self._discarded_count += 1
+        elif parsed.is_valid:
+            self._parsed_count += 1
+        else:
+            self._error_count += 1
+
     def _create_invalid_message(
         self,
-        message: ConsumerRecord,
+        message: Any,
         error_message: str,
     ) -> ParsedMessage:
         parsed = ParsedMessage(
             raw_message=message,
             event_id="",
             worker_id="",
+            user_email=None,
             ai_tool="unknown",
             timestamp=datetime.utcnow(),
             repo_name="",
@@ -117,18 +137,37 @@ class MessageParser:
         self._error_count += 1
         return parsed
 
-    def _parse_event_id(self, data: dict[str, Any], message: ConsumerRecord) -> str:
+    def _parse_event_id(
+        self,
+        data: dict[str, Any],
+        fallback_event_id: str | None = None,
+    ) -> str:
         event_id = data.get("event_id")
         if not event_id:
-            event_id = f"{message.topic}-{message.partition}-{message.offset}"
+            event_id = fallback_event_id or ""
         return str(event_id)
 
     def _parse_worker_id(self, data: dict[str, Any]) -> str:
         worker_id = data.get("worker_id") or data.get("user_id") or data.get("username")
         return str(worker_id) if worker_id else "unknown"
 
+    def _parse_user_email(self, data: dict[str, Any]) -> str | None:
+        git = data.get("git")
+        if not isinstance(git, dict):
+            return None
+        user_email = git.get("user.email")
+        if not user_email:
+            return None
+        normalized = str(user_email).strip().lower()
+        return normalized or None
+
     def _parse_ai_tool(self, data: dict[str, Any]) -> str:
-        ai_tool = (data.get("ai_tool") or data.get("tool") or "unknown").lower()
+        ai_tool = (
+            data.get("ai_tool")
+            or data.get("tool")
+            or data.get("source")
+            or "unknown"
+        ).lower()
         return ai_tool.replace("_", "-")
 
     def _parse_repo_name(self, data: dict[str, Any]) -> str:
@@ -187,6 +226,9 @@ class MessageParser:
         return metadata
 
     def _validate_parsed_message(self, parsed: ParsedMessage) -> None:
+        if not parsed.event_id:
+            parsed.add_error("Missing required field: event_id")
+
         if not parsed.repo_name:
             parsed.mark_discarded(
                 "Business-discarded: missing git.repo_name (git is null or empty)"

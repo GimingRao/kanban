@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.ai_code_events import router as ai_code_events_router
 from app.api.commits import router as commits_router
 from app.api.department_metrics import router as department_metrics_router
 from app.api.leaderboards import router as leaderboards_router
@@ -96,6 +97,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(routes_router)
+app.include_router(ai_code_events_router)
 app.include_router(metrics_router)
 app.include_router(department_metrics_router)
 app.include_router(webhook_router)
