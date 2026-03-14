@@ -48,6 +48,7 @@ class UserSnapshot:
     open_id: str | None
     primary_department_id: str | None
     primary_department_name: str | None
+    primary_department_path: list[str] = field(default_factory=list)
     department_ids: list[str] = field(default_factory=list)
     department_names: list[str] = field(default_factory=list)
 
@@ -204,7 +205,7 @@ class FeishuDirectoryExporter:
         return departments
 
     def collect_users(self, departments: list[DepartmentSnapshot]) -> list[UserSnapshot]:
-        """按部门收集用户，并合并跨部门成员。"""
+        """按部门收集用户，并按唯一键合并重复成员。"""
         department_name_map = {
             department.open_department_id: department.name for department in departments
         }
@@ -220,6 +221,10 @@ class FeishuDirectoryExporter:
                 open_id = self._normalize_optional_text(item.get("open_id"))
                 feishu_name = self._normalize_optional_text(item.get("name")) or ""
                 email = self._normalize_optional_text(item.get("email"))
+                preferred_department_id = self._get_primary_department_id(
+                    item.get("department_ids"),
+                    department_name_map,
+                ) or department.open_department_id
                 user_key = work_id or user_id or open_id
 
                 if not user_key:
@@ -238,8 +243,11 @@ class FeishuDirectoryExporter:
                         email=email,
                         user_id=user_id,
                         open_id=open_id,
-                        primary_department_id=department.open_department_id,
-                        primary_department_name=department.name,
+                        primary_department_id=preferred_department_id,
+                        primary_department_name=department_name_map.get(
+                            preferred_department_id,
+                            department.name,
+                        ),
                     )
                     users_by_key[user_key] = snapshot
 
@@ -264,16 +272,31 @@ class FeishuDirectoryExporter:
         users.sort(key=lambda item: ((item.work_id or ""), item.feishu_name))
         return users
 
-    @staticmethod
-    def build_worker_directory(users: list[UserSnapshot]) -> dict[str, dict[str, Any]]:
+    def build_worker_directory(
+        self,
+        *,
+        root_department_id: str,
+        departments: list[DepartmentSnapshot],
+        users: list[UserSnapshot],
+    ) -> dict[str, dict[str, Any]]:
         """将飞书用户快照转换为系统使用的 worker 映射 JSON。"""
+        department_map = {
+            department.open_department_id: department for department in departments
+        }
         result: dict[str, dict[str, Any]] = {}
         for user in users:
             if not user.work_id:
                 continue
+            department_path = self._build_department_path(
+                root_department_id=root_department_id,
+                primary_department_id=user.primary_department_id,
+                department_map=department_map,
+            )
+            user.primary_department_path = department_path
             result[user.work_id] = {
+                "email": user.email,
                 "name": user.feishu_name or None,
-                "department_path": [name for name in user.department_names if str(name).strip()],
+                "department_path": department_path,
             }
         return result
 
@@ -293,6 +316,7 @@ class FeishuDirectoryExporter:
                 "open_id": user.open_id,
                 "primary_department_id": user.primary_department_id,
                 "primary_department_name": user.primary_department_name,
+                "primary_department_path": user.primary_department_path,
                 "department_ids": user.department_ids,
                 "department_names": user.department_names,
             }
@@ -310,6 +334,49 @@ class FeishuDirectoryExporter:
             "users": [asdict(item) for item in users],
             "users_by_work_id": users_by_work_id,
         }
+
+    @staticmethod
+    def _get_primary_department_id(
+        raw_department_ids: Any,
+        department_name_map: dict[str, str],
+    ) -> str | None:
+        """从飞书用户信息中提取第一个有效部门。"""
+        if not isinstance(raw_department_ids, list):
+            return None
+
+        for item in raw_department_ids:
+            department_id = str(item).strip() if item is not None else ""
+            if department_id and department_id in department_name_map:
+                return department_id
+        return None
+
+    @staticmethod
+    def _build_department_path(
+        *,
+        root_department_id: str,
+        primary_department_id: str | None,
+        department_map: dict[str, DepartmentSnapshot],
+    ) -> list[str]:
+        """从主部门沿父链回溯，构建到根部门的父子路径。"""
+        if not primary_department_id:
+            return []
+
+        path: list[str] = []
+        current_department_id = primary_department_id
+        visited: set[str] = set()
+
+        while current_department_id and current_department_id not in visited:
+            visited.add(current_department_id)
+            department = department_map.get(current_department_id)
+            if department is None:
+                break
+            path.append(department.name)
+            if current_department_id == root_department_id:
+                break
+            current_department_id = department.parent_open_department_id
+
+        path.reverse()
+        return [name for name in path if str(name).strip()]
 
     @staticmethod
     def _normalize_optional_text(value: Any) -> str | None:
@@ -375,7 +442,11 @@ def main() -> None:
     logger.info("开始导出飞书通讯录，根部门: %s", root_department_id)
     departments = exporter.collect_departments(root_department_id)
     users = exporter.collect_users(departments)
-    worker_directory = exporter.build_worker_directory(users)
+    worker_directory = exporter.build_worker_directory(
+        root_department_id=root_department_id,
+        departments=departments,
+        users=users,
+    )
 
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -396,7 +467,7 @@ def main() -> None:
             json.dumps(debug_payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        logger.info("飞书完整导出调试文件已写入: %s", debug_output_path)
+        logger.info("飞书完整导出调试文件已写入 %s", debug_output_path)
 
     logger.info(
         "feishu_users.json 生成完成，部门=%s 用户=%s worker映射=%s 输出=%s",

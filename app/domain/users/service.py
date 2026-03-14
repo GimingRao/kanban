@@ -1,6 +1,7 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import func, select
@@ -10,6 +11,7 @@ from app.core.models import Department, Repo, User
 from app.domain.users.worker_directory import get_worker_directory
 
 logger = logging.getLogger(__name__)
+_WORKER_ID_PATTERN = re.compile(r"^\d{6}$")
 
 
 def resolve_repo(
@@ -60,7 +62,7 @@ def resolve_user(
     """统一用户识别入口，优先 email，其次 git_name，最后创建。"""
     normalized_email = _normalize_email(email)
     normalized_git_name = _normalize_optional_string(git_name)
-    normalized_worker_id = _normalize_worker_id(worker_id)
+    resolved_worker_id = _resolve_worker_id(worker_id, normalized_email)
 
     user = None
     if normalized_email:
@@ -80,9 +82,9 @@ def resolve_user(
         user.email = normalized_email
     if normalized_git_name and not user.git_name:
         user.git_name = normalized_git_name
-    if normalized_worker_id:
-        _bind_worker_id(session, user, normalized_worker_id)
-        update_user_from_worker_profile(session, user, normalized_worker_id)
+    if resolved_worker_id:
+        _bind_worker_id(session, user, resolved_worker_id)
+        update_user_from_worker_profile(session, user, resolved_worker_id)
 
     return user
 
@@ -107,6 +109,21 @@ def update_user_from_worker_profile(
         department = _get_or_create_department_tree(session, profile.department_path)
         user.department_id = department.id
     return user
+
+
+def _resolve_worker_id(worker_id: str | None, email: str | None) -> str | None:
+    """解析可信的 worker_id，不合法时按 email 回查人员目录。"""
+    normalized_worker_id = _normalize_worker_id(worker_id)
+    if normalized_worker_id:
+        return normalized_worker_id
+
+    if not email:
+        return None
+
+    profile = get_worker_directory().get_by_email(email)
+    if profile is None:
+        return None
+    return profile.worker_id
 
 
 def _bind_worker_id(session: Session, user: User, worker_id: str) -> None:
@@ -181,9 +198,11 @@ def _normalize_email(email: str | None) -> str | None:
 
 
 def _normalize_worker_id(worker_id: str | None) -> str | None:
-    """标准化 worker_id。"""
+    """标准化并校验 worker_id，只接受 6 位数字。"""
     normalized = _normalize_optional_string(worker_id)
     if normalized in {None, "unknown"}:
+        return None
+    if not _WORKER_ID_PATTERN.fullmatch(normalized):
         return None
     return normalized
 

@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 import logging
@@ -17,15 +17,18 @@ class WorkerProfile:
     """飞书人员映射信息。"""
 
     worker_id: str
+    email: str | None = None
     name: str | None = None
     department_path: tuple[str, ...] = ()
 
 
 class WorkerDirectory:
-    """从 JSON 文件读取 worker_id 到人员资料的映射。"""
+    """从 JSON 文件读取 worker_id 和 email 到人员资料的映射。"""
 
     def __init__(self, profiles: dict[str, WorkerProfile]) -> None:
+        """初始化人员目录并建立 email 索引。"""
         self._profiles = profiles
+        self._profiles_by_email = self._build_email_index(profiles)
 
     def get(self, worker_id: str | None) -> WorkerProfile | None:
         """根据 worker_id 查询人员资料。"""
@@ -33,10 +36,30 @@ class WorkerDirectory:
             return None
         return self._profiles.get(str(worker_id).strip())
 
+    def get_by_email(self, email: str | None) -> WorkerProfile | None:
+        """根据 email 查询人员资料。"""
+        normalized_email = _normalize_email(email)
+        if not normalized_email:
+            return None
+        return self._profiles_by_email.get(normalized_email)
+
+    def _build_email_index(
+        self,
+        profiles: dict[str, WorkerProfile],
+    ) -> dict[str, WorkerProfile]:
+        """构建 email 到人员资料的索引。"""
+        profiles_by_email: dict[str, WorkerProfile] = {}
+        for profile in profiles.values():
+            normalized_email = _normalize_email(profile.email)
+            if not normalized_email:
+                continue
+            profiles_by_email.setdefault(normalized_email, profile)
+        return profiles_by_email
+
 
 @lru_cache(maxsize=1)
 def get_worker_directory(path: str | Path = _DEFAULT_WORKER_DIRECTORY) -> WorkerDirectory:
-    """加载飞书导出的 worker 映射 JSON。"""
+    """加载飞书导出的人员映射 JSON。"""
     file_path = Path(path)
     if not file_path.is_absolute():
         project_root = Path(__file__).resolve().parents[3]
@@ -56,7 +79,7 @@ def get_worker_directory(path: str | Path = _DEFAULT_WORKER_DIRECTORY) -> Worker
 
 
 def _normalize_payload(payload: Any) -> dict[str, WorkerProfile]:
-    """只接收以 worker_id 为键的对象结构。"""
+    """标准化以 worker_id 为键的人员资料结构。"""
     if not isinstance(payload, dict):
         return {}
 
@@ -69,6 +92,7 @@ def _normalize_payload(payload: Any) -> dict[str, WorkerProfile]:
             continue
         profiles[normalized_worker_id] = WorkerProfile(
             worker_id=normalized_worker_id,
+            email=_normalize_email(raw.get("email")),
             name=_normalize_optional_string(raw.get("name")),
             department_path=_normalize_department_path(raw.get("department_path")),
         )
@@ -94,3 +118,11 @@ def _normalize_optional_string(value: Any) -> str | None:
         return None
     normalized = str(value).strip()
     return normalized or None
+
+
+def _normalize_email(value: Any) -> str | None:
+    """标准化 email。"""
+    normalized = _normalize_optional_string(value)
+    if normalized is None:
+        return None
+    return normalized.lower()
