@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
@@ -6,6 +6,11 @@ from uuid import uuid4
 
 from git_webhook_gateway.app.schemas import CommitAuthorEvent, CommitDiffEvent, CommitEvent, CommitInfoEvent, GitLabPushContext, RepoEvent
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
+
+
+def _is_zero_sha(sha: str | None) -> bool:
+    """判断 SHA 是否为 GitLab 使用的全 0 占位值。"""
+    return bool(sha) and set(sha) == {"0"}
 
 
 def extract_push_context(headers: dict[str, str], payload: dict[str, object]) -> GitLabPushContext:
@@ -36,9 +41,15 @@ def resolve_commit_shas(context: GitLabPushContext, gitlab_service: GitLabServic
         return commit_shas
     if not context.before or not context.after:
         return commit_shas
-    if set(context.after) == {"0"}:
+    # 删除分支场景：after 为全 0，没有可处理提交。
+    if _is_zero_sha(context.after):
         return []
-    return gitlab_service.list_compare_commit_shas(context.before, context.after)
+    # 新分支首次推送场景：before 为全 0，compare API 会返回 404。
+    if _is_zero_sha(context.before):
+        return commit_shas
+
+    compared_shas = gitlab_service.list_compare_commit_shas(context.before, context.after)
+    return compared_shas or commit_shas
 
 
 def build_commit_events(
@@ -49,11 +60,25 @@ def build_commit_events(
     commit_shas: Iterable[str],
     gitlab_service: GitLabService,
 ) -> list[CommitEvent]:
-    """拉取 commit 详情与 diff 并构造成标准事件。"""
+    """拉取 commit 详情和 diff，构造成标准事件。"""
     events: list[CommitEvent] = []
-    for index, commit_sha in enumerate(commit_shas, start=1):
+    for commit_sha in commit_shas:
         commit = gitlab_service.get_commit(commit_sha)
         diff_items = gitlab_service.get_commit_diff(commit_sha)
+        # 空 diff 提交直接跳过，避免触发 CommitEvent 对 diffs 的非空校验导致 500。
+        commit_diffs = [
+            CommitDiffEvent(
+                file_path=str(item.get("new_path") or item.get("old_path") or ""),
+                old_path=item.get("old_path"),
+                new_path=item.get("new_path"),
+                diff=str(item.get("diff") or ""),
+            )
+            for item in diff_items
+            if item.get("new_path") or item.get("old_path")
+        ]
+        if not commit_diffs:
+            continue
+
         committed_at = _parse_datetime(
             getattr(commit, "authored_date", None)
             or getattr(commit, "committed_date", None)
@@ -62,20 +87,11 @@ def build_commit_events(
         commit_url = str(getattr(commit, "web_url", "") or f"{repo_url.rstrip('/')}/-/commit/{commit_sha}")
         events.append(
             CommitEvent(
-                event_id=f"{delivery_id}:{index}",
+                event_id=f"{delivery_id}:{len(events) + 1}",
                 repo=RepoEvent(name=repo_name, url=repo_url),
                 commit=CommitInfoEvent(url=commit_url, message=getattr(commit, "message", None), committed_at=committed_at),
                 author=CommitAuthorEvent(name=getattr(commit, "author_name", None), email=getattr(commit, "author_email", None)),
-                diffs=[
-                    CommitDiffEvent(
-                        file_path=str(item.get("new_path") or item.get("old_path") or ""),
-                        old_path=item.get("old_path"),
-                        new_path=item.get("new_path"),
-                        diff=str(item.get("diff") or ""),
-                    )
-                    for item in diff_items
-                    if item.get("new_path") or item.get("old_path")
-                ],
+                diffs=commit_diffs,
             )
         )
     return events

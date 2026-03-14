@@ -1,10 +1,11 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import logging
 from typing import Any
 from urllib.parse import quote_plus
 
 import gitlab
+from gitlab.exceptions import GitlabGetError
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,15 @@ class GitLabService:
 
     def list_compare_commit_shas(self, before: str, after: str) -> list[str]:
         """使用 compare API 补全被截断的提交列表。"""
-        compare = self._project.repository_compare(before, after)
+        try:
+            compare = self._project.repository_compare(before, after)
+        except GitlabGetError as exc:
+            # 新分支等边界场景会出现 404 Ref Not Found，降级为空列表避免网关 500。
+            if getattr(exc, "response_code", None) == 404:
+                logger.warning("compare API returned 404, before=%s after=%s", before, after)
+                return []
+            raise
+
         commits = compare.get("commits") or []
         return [item.get("id") for item in commits if item.get("id")]
 

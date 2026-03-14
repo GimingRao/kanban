@@ -151,3 +151,6 @@ nul
 
 # OpenSpec Change
 openspec/changes
+# Runtime service configs (keep examples versioned)
+config/settings.yaml
+git_webhook_gateway/config/settings.yaml

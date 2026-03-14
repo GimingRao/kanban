@@ -3,7 +3,8 @@
 from datetime import datetime
 
 from git_webhook_gateway.app.api.webhooks import _normalize_repo_url
-from git_webhook_gateway.app.services.event_builder import build_commit_events, extract_push_context
+from git_webhook_gateway.app.schemas import GitLabPushContext
+from git_webhook_gateway.app.services.event_builder import build_commit_events, extract_push_context, resolve_commit_shas
 
 
 class _FakeCommit:
@@ -29,6 +30,16 @@ class _FakeGitLabService:
                 "diff": "@@ -1 +1 @@\n-print(1)\n+print(2)",
             }
         ]
+
+
+class _FakeCompareService:
+    def __init__(self, compared: list[str]) -> None:
+        self.compared = compared
+        self.called = False
+
+    def list_compare_commit_shas(self, before: str, after: str) -> list[str]:
+        self.called = True
+        return self.compared
 
 
 def test_extract_push_context_builds_delivery_and_commit_shas() -> None:
@@ -66,6 +77,46 @@ def test_build_commit_events_outputs_new_structure() -> None:
     assert event.author.email == "alice@example.com"
     assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
     assert event.diffs[0].file_path == "app/main.py"
+
+
+def test_resolve_commit_shas_skips_compare_when_before_is_zero_sha() -> None:
+    """验证新分支首次推送场景不会调用 compare API。"""
+    service = _FakeCompareService(compared=["should-not-be-used"])
+    context = GitLabPushContext(
+        event_name="Push Hook",
+        delivery_id="evt-1",
+        project_web_url="https://gitlab.example.com/group/project",
+        before="0" * 40,
+        after="abc123",
+        branch="feature/demo",
+        commit_shas=["abc123"],
+        total_commits_count=2,
+    )
+
+    resolved = resolve_commit_shas(context, service)
+
+    assert resolved == ["abc123"]
+    assert service.called is False
+
+
+def test_resolve_commit_shas_falls_back_when_compare_returns_empty() -> None:
+    """验证 compare 结果为空时回退到 webhook 自带提交，避免漏处理。"""
+    service = _FakeCompareService(compared=[])
+    context = GitLabPushContext(
+        event_name="Push Hook",
+        delivery_id="evt-1",
+        project_web_url="https://gitlab.example.com/group/project",
+        before="old",
+        after="new",
+        branch="main",
+        commit_shas=["abc123"],
+        total_commits_count=2,
+    )
+
+    resolved = resolve_commit_shas(context, service)
+
+    assert resolved == ["abc123"]
+    assert service.called is True
 
 
 def test_normalize_repo_url_handles_git_suffix_and_trailing_slash() -> None:
