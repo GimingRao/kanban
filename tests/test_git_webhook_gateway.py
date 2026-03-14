@@ -32,6 +32,16 @@ class _FakeGitLabService:
         ]
 
 
+class _FakeGitLabServiceWithEmptyDiff:
+    def get_commit(self, commit_sha: str) -> _FakeCommit:
+        assert commit_sha == "abc123"
+        return _FakeCommit()
+
+    def get_commit_diff(self, commit_sha: str) -> list[dict[str, object]]:
+        assert commit_sha == "abc123"
+        return []
+
+
 class _FakeCompareService:
     def __init__(self, compared: list[str]) -> None:
         self.compared = compared
@@ -77,6 +87,19 @@ def test_build_commit_events_outputs_new_structure() -> None:
     assert event.author.email == "alice@example.com"
     assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
     assert event.diffs[0].file_path == "app/main.py"
+
+
+def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:
+    """验证当 commit diff 为空时会直接跳过，避免触发下游非空校验。"""
+    events = build_commit_events(
+        repo_name="demo",
+        repo_url="https://gitlab.example.com/group/project",
+        delivery_id="evt-1",
+        commit_shas=["abc123"],
+        gitlab_service=_FakeGitLabServiceWithEmptyDiff(),
+    )
+
+    assert events == []
 
 
 def test_resolve_commit_shas_skips_compare_when_before_is_zero_sha() -> None:
