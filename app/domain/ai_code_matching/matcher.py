@@ -248,7 +248,7 @@ def _match_commit_lines_with_ai(
     if matched_line_ids:
         logger.debug(
             f"Matched {len(matched_line_ids)} AI lines for commit "
-            f"{commit.commit_sha[:8]} (total added: {len(commit_added_lines)})"
+            f"{commit.commit_url[:80]} (total added: {len(commit_added_lines)})"
         )
 
     return matched_line_ids

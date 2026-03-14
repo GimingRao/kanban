@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from datetime import date
-import hashlib
 from typing import Any
 
 from sqlalchemy import and_, desc, func, literal, select
@@ -17,12 +16,14 @@ logger = logging.getLogger(__name__)
 
 
 def _is_global_repo(repo_id: int) -> bool:
+    """判断是否为全仓库视图。"""
     return repo_id == -1
 
 
 def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
+    """写入提交统计并同步更新 DailyStat 聚合。"""
     daily_cache: dict[tuple[int, int, date], DailyStat] = {}
-    seen_shas: set[str] = set()
+    seen_commit_urls: set[str] = set()
     seen_repo_fingerprints: set[tuple[int, str]] = set()
     new_commits_with_diffs: list[tuple[CommitStat, str]] = []
     skipped_duplicate_in_batch = 0
@@ -32,30 +33,31 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
     inserted_commits = 0
 
     for item in stats:
-        commit_sha = item["commit_sha"]
-        repo_id = item["repo_id"]
-        patch_fingerprint = (item.get("patch_fingerprint") or "").strip()
+        commit_url = str(item["commit_url"]).strip()
+        patch_fingerprint = str(item["patch_fingerprint"]).strip()
+        if not commit_url:
+            raise ValueError("commit_url is required")
         if not patch_fingerprint:
-            # 兼容旧调用方未提供 patch_fingerprint 的场景。
-            patch_fingerprint = hashlib.sha256(
-                f"legacy-sha|{repo_id}|{commit_sha}".encode("utf-8")
-            ).hexdigest()
+            raise ValueError("patch_fingerprint is required")
 
-        if commit_sha in seen_shas:
+        repo_id = int(item["repo_id"])
+        if commit_url in seen_commit_urls:
             skipped_duplicate_in_batch += 1
             continue
+
         batch_fingerprint_key = (repo_id, patch_fingerprint)
         if batch_fingerprint_key in seen_repo_fingerprints:
             skipped_fingerprint_in_batch += 1
             continue
 
-        seen_shas.add(commit_sha)
+        seen_commit_urls.add(commit_url)
         seen_repo_fingerprints.add(batch_fingerprint_key)
 
-        sha_exists_stmt = select(CommitStat.id).where(CommitStat.commit_sha == commit_sha)
-        if session.execute(sha_exists_stmt).first():
+        commit_exists_stmt = select(CommitStat.id).where(CommitStat.commit_url == commit_url)
+        if session.execute(commit_exists_stmt).first():
             skipped_existing_in_db += 1
             continue
+
         fingerprint_exists_stmt = select(CommitStat.id).where(
             and_(
                 CommitStat.repo_id == repo_id,
@@ -67,9 +69,9 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
             continue
 
         commit = CommitStat(
-            repo_id=item["repo_id"],
+            repo_id=repo_id,
             user_id=item["user_id"],
-            commit_sha=item["commit_sha"],
+            commit_url=commit_url,
             patch_fingerprint=patch_fingerprint,
             committed_at=item["committed_at"],
             additions=item["additions"],
@@ -85,18 +87,18 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
             new_commits_with_diffs.append((commit, diff_content))
 
         day_value = item["committed_at"].date()
-        cache_key = (item["repo_id"], item["user_id"], day_value)
+        cache_key = (repo_id, item["user_id"], day_value)
         daily = daily_cache.get(cache_key)
-        if not daily:
+        if daily is None:
             stmt = select(DailyStat).where(
-                DailyStat.repo_id == item["repo_id"],
+                DailyStat.repo_id == repo_id,
                 DailyStat.user_id == item["user_id"],
                 DailyStat.day == day_value,
             )
             daily = session.execute(stmt).scalars().first()
-            if not daily:
+            if daily is None:
                 daily = DailyStat(
-                    repo_id=item["repo_id"],
+                    repo_id=repo_id,
                     user_id=item["user_id"],
                     day=day_value,
                     added=0,
@@ -105,11 +107,11 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
                 session.add(daily)
             daily_cache[cache_key] = daily
 
-        daily.added += item["additions"]
+        daily.added += int(item["additions"])
         daily.commits_count += 1
 
     logger.info(
-        "process_commit_stats finished input=%s inserted=%s skipped_existing_sha=%s skipped_batch_sha=%s skipped_existing_patch=%s skipped_batch_patch=%s",
+        "process_commit_stats finished input=%s inserted=%s skipped_existing_commit=%s skipped_batch_commit=%s skipped_existing_patch=%s skipped_batch_patch=%s",
         len(stats),
         inserted_commits,
         skipped_existing_in_db,
@@ -122,9 +124,7 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
         return
 
     try:
-        match_results = batch_match_and_mark_ai_lines(
-            session, new_commits_with_diffs, days_window=30
-        )
+        match_results = batch_match_and_mark_ai_lines(session, new_commits_with_diffs, days_window=30)
         for commit, _ in new_commits_with_diffs:
             if commit.id in match_results:
                 commit.ai_generated_lines = match_results[commit.id]
@@ -133,10 +133,12 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
 
 
 def _start_of_month(day: date) -> date:
+    """返回月份第一天。"""
     return date(day.year, day.month, 1)
 
 
 def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
+    """对年月进行月级偏移。"""
     total = (year * 12 + (month - 1)) + delta
     new_year = total // 12
     new_month = total % 12 + 1
@@ -148,13 +150,14 @@ def _month_window(
     anchor_year: int | None = None,
     anchor_month: int | None = None,
 ) -> tuple[date, date]:
+    """计算统计窗口，结束时间保持右开区间。"""
     if anchor_year and anchor_month:
         end_year, end_month = _shift_month(anchor_year, anchor_month, 1)
         end = date(end_year, end_month, 1)
     else:
         today = date.today()
-        end = _start_of_month(today)
-        end_year, end_month = _shift_month(end.year, end.month, 1)
+        current = _start_of_month(today)
+        end_year, end_month = _shift_month(current.year, current.month, 1)
         end = date(end_year, end_month, 1)
     start_year, start_month = _shift_month(end.year, end.month, -months)
     start = date(start_year, start_month, 1)
@@ -162,6 +165,7 @@ def _month_window(
 
 
 def _sum_workdays_in_window(start: date, end: date) -> int:
+    """统计窗口内的工作日总数。"""
     total = 0
     cursor = start
     while cursor < end:
@@ -178,6 +182,7 @@ def _build_ai_lines_map_by_day(
     end: date,
     repo_id: int,
 ) -> dict[date, int]:
+    """按天聚合 AI 行数，用于日趋势接口。"""
     where_clauses = [CommitStat.committed_at >= start, CommitStat.committed_at < end]
     if not _is_global_repo(repo_id):
         where_clauses.append(CommitStat.repo_id == repo_id)
@@ -200,6 +205,7 @@ def _build_ai_lines_map_by_month(
     end: date,
     repo_id: int,
 ) -> dict[tuple[int, int], int]:
+    """按月聚合 AI 行数，用于总览接口。"""
     where_clauses = [CommitStat.committed_at >= start, CommitStat.committed_at < end]
     if not _is_global_repo(repo_id):
         where_clauses.append(CommitStat.repo_id == repo_id)
@@ -218,8 +224,6 @@ def _build_ai_lines_map_by_month(
     return {(int(row.year), int(row.month)): int(row.ai_lines) for row in rows}
 
 
-# @deprecated: 待评估 - 日度指标可能不再需要，新的 metrics.py 提供月度趋势
-# 如果确认不再需要，此函数可以删除
 def get_repo_daily_metrics(
     session: Session,
     repo_id: int,
@@ -227,6 +231,7 @@ def get_repo_daily_metrics(
     year: int | None = None,
     month: int | None = None,
 ) -> dict[str, Any]:
+    """查询仓库按天聚合的代码统计。"""
     start, end = _month_window(months, anchor_year=year, anchor_month=month)
 
     where_clauses = [DailyStat.day >= start, DailyStat.day < end]
@@ -267,17 +272,14 @@ def get_repo_daily_metrics(
 
 
 def list_repos(session: Session) -> list[dict[str, Any]]:
-    rows = session.execute(
-        select(Repo.id, Repo.name, Repo.repo_key, Repo.web_url).order_by(Repo.name.asc())
-    ).all()
+    """返回仓库列表。"""
+    rows = session.execute(select(Repo.id, Repo.name, Repo.repo_key, Repo.web_url).order_by(Repo.name.asc())).all()
     return [
         {"id": row.id, "name": row.name, "repo_key": row.repo_key, "web_url": row.web_url}
         for row in rows
     ]
 
 
-# @deprecated: 待评估 - 仓库总计功能可能被月度趋势替代
-# 如果确认不再需要，此函数可以删除
 def get_repo_totals(
     session: Session,
     repo_id: int,
@@ -285,6 +287,7 @@ def get_repo_totals(
     year: int | None = None,
     month: int | None = None,
 ) -> dict[str, Any]:
+    """查询仓库在统计窗口内的总量指标。"""
     start, end = _month_window(months, anchor_year=year, anchor_month=month)
     where_clauses = [DailyStat.day >= start, DailyStat.day < end]
     if not _is_global_repo(repo_id):
@@ -294,7 +297,7 @@ def get_repo_totals(
         select(
             func.coalesce(func.sum(DailyStat.added), 0).label("total_added"),
             func.coalesce(func.sum(DailyStat.commits_count), 0).label("commits"),
-            func.count(func.distinct(User.gitlab_user_id)).label("active_users"),
+            func.count(func.distinct(User.id)).label("active_users"),
         )
         .join(User, User.id == DailyStat.user_id)
         .where(*where_clauses)

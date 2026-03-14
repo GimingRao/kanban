@@ -1,0 +1,13 @@
+gitlab:
+  webhook_token: replace-with-your-webhook-token
+
+repos:
+  - name: demo-repo
+    web_url: http://gitlab.example.com/group/demo-repo.git
+    token: replace-with-your-gitlab-token
+
+downstream:
+  base_url: http://127.0.0.1:8100
+  ingest_path: /api/v1/commits/ingest
+  auth_token: null
+  timeout_seconds: 10

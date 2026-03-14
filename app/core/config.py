@@ -5,38 +5,35 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml
-from pydantic import BaseModel, Field, root_validator
+from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
     from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
 
 
 def load_yaml_config(config_path: str | Path = "config/settings.yaml") -> dict[str, Any]:
-    """
-    从YAML文件加载配置
-    """
+    """从 YAML 文件加载应用配置。"""
     config_file = Path(config_path)
-
-    # 如果指定的配置文件不存在，尝试从项目根目录查找
     if not config_file.is_absolute():
-        # config.py 位于 app/core/ 下，需要向上三级到项目根目录
         project_root = Path(__file__).parent.parent.parent
         config_file = project_root / config_path
 
     if not config_file.exists():
         raise FileNotFoundError(f"配置文件不存在: {config_file}")
 
-    with open(config_file, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    with config_file.open("r", encoding="utf-8") as handle:
+        return yaml.safe_load(handle) or {}
 
 
 class GitLabSettings(BaseModel):
-    """GitLab 配置"""
-    webhook_token: str = Field(..., description="GitLab Push Webhook Secret Token")
+    """GitLab 相关配置。"""
+
+    webhook_token: str = Field("", description="GitLab Push Webhook Secret Token")
 
 
 class DatabaseSettings(BaseModel):
-    """数据库配置"""
+    """数据库连接配置。"""
+
     host: str = Field("localhost", description="数据库主机")
     port: int = Field(5432, description="数据库端口")
     username: str = Field(..., description="数据库用户名")
@@ -45,7 +42,7 @@ class DatabaseSettings(BaseModel):
 
     @property
     def dsn(self) -> str:
-        """生成 PostgreSQL DSN 连接字符串"""
+        """生成 PostgreSQL DSN。"""
         return (
             f"postgresql://{self.username}:{self.password}"
             f"@{self.host}:{self.port}/{self.database}"
@@ -53,138 +50,83 @@ class DatabaseSettings(BaseModel):
 
 
 class AppSettings(BaseModel):
-    """应用配置"""
+    """应用基础配置。"""
+
     timezone: str = Field("Asia/Shanghai", description="时区")
 
 
 class LoggingSettings(BaseModel):
-    """日志配置"""
+    """日志配置。"""
+
     level: str = Field("INFO", description="日志级别")
     format: str = Field(
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        description="日志格式"
+        description="日志格式",
     )
 
 
 class RepoConfig(BaseModel):
-    """单个仓库配置"""
+    """单仓库采集配置。"""
+
     name: str
     web_url: str
     token: str
     blacklisted_branches: list[str] | None = None
 
 
-class AICodeConsumerSettings(BaseModel):
-    """AI Code Kafka Consumer 配置"""
-    kafka_brokers: str = Field(..., description="Kafka broker addresses")
-    kafka_topic: str = Field("code-changes", description="Kafka topic to consume from")
-    consumer_group: str = Field("ai-code-consumer-group", description="Consumer group ID")
-    failed_messages_path: str = Field(
-        "/var/log/ai_code_consumer/failed_messages",
-        description="Directory path for storing failed messages"
-    )
-    poll_timeout_ms: int = Field(1000, description="Timeout in milliseconds for polling")
-    max_poll_records: int = Field(100, description="Maximum records to fetch per poll")
-
-
 class FeishuSettings(BaseModel):
-    """飞书配置"""
+    """飞书通讯录导入配置。"""
+
     app_id: str = Field(..., description="飞书应用 ID")
     app_secret: str = Field(..., description="飞书应用密钥")
     root_department_id: str = Field(..., description="根部门 ID")
 
 
 class Settings(BaseModel):
-    """应用总配置"""
-    gitlab: GitLabSettings
+    """应用总配置。"""
+
+    gitlab: GitLabSettings | None = None
     database: DatabaseSettings
     app: AppSettings
     logging: LoggingSettings
-    repos: list[RepoConfig]
-    ai_code_consumer: AICodeConsumerSettings | None = None
+    repos: list[RepoConfig] = []
     ai_code_cleanup: AICodeCleanupConfig | None = None
     feishu: FeishuSettings | None = None
 
 
 @lru_cache
 def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
-    """
-    获取配置实例（带缓存）
-
-    Args:
-        config_path: 配置文件路径，默认为 config/settings.yaml
-
-    Returns:
-        Settings: 配置实例
-    """
-    # Import at runtime to enable Pydantic model rebuild
+    """获取配置实例并缓存结果。"""
     from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
 
-    # Rebuild Settings model to include AICodeCleanupConfig type
     Settings.model_rebuild()
-
     config_data = load_yaml_config(config_path)
-
+    gitlab_config = config_data.get("gitlab")
     return Settings(
-        gitlab=GitLabSettings(**config_data.get("gitlab", {})),
+        gitlab=GitLabSettings(**gitlab_config) if gitlab_config else None,
         database=DatabaseSettings(**config_data.get("database", {})),
         app=AppSettings(**config_data.get("app", {})),
         logging=LoggingSettings(**config_data.get("logging", {})),
         repos=[RepoConfig(**repo) for repo in config_data.get("repos", [])],
-        ai_code_consumer=_load_ai_code_consumer_config(config_data),
         ai_code_cleanup=_load_ai_code_cleanup_config(config_data),
         feishu=_load_feishu_config(config_data),
     )
 
 
-def _load_ai_code_consumer_config(config_data: dict[str, Any]) -> AICodeConsumerSettings | None:
-    """Load AI code consumer configuration if present.
-
-    Args:
-        config_data: Raw configuration data from YAML
-
-    Returns:
-        AICodeConsumerSettings | None: Configuration instance or None
-    """
-    consumer_config = config_data.get("ai_code_consumer")
-    if not consumer_config:
-        return None
-
-    return AICodeConsumerSettings(**consumer_config)
-
-
-def _load_ai_code_cleanup_config(
-    config_data: dict[str, Any]
-) -> AICodeCleanupConfig | None:
-    """Load AI code cleanup configuration if present.
-
-    Args:
-        config_data: Raw configuration data from YAML
-
-    Returns:
-        AICodeCleanupConfig | None: Configuration instance or None
-    """
+def _load_ai_code_cleanup_config(config_data: dict[str, Any]) -> AICodeCleanupConfig | None:
+    """按需加载 AI 代码清理配置。"""
     cleanup_config = config_data.get("ai_code_cleanup")
     if not cleanup_config:
         return None
 
-    # Import at runtime to avoid circular import
     from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
 
     return AICodeCleanupConfig(**cleanup_config)
 
 
 def _load_feishu_config(config_data: dict[str, Any]) -> FeishuSettings | None:
-    """Load Feishu configuration if present.
-
-    Args:
-        config_data: Raw configuration data from YAML
-
-    Returns:
-        FeishuSettings | None: Configuration instance or None
-    """
+    """按需加载飞书配置。"""
     feishu_config = config_data.get("feishu")
     if not feishu_config:
         return None
-
     return FeishuSettings(**feishu_config)

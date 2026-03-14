@@ -38,10 +38,7 @@ def get_department_leaderboard(
             raise ValueError("department_not_found")
 
     start_date = date(year, month, 1)
-    if month == 12:
-        end_date = date(year + 1, 1, 1)
-    else:
-        end_date = date(year, month + 1, 1)
+    end_date = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
 
     query_result = queries.get_department_leaderboard_data(
         session=session,
@@ -67,27 +64,26 @@ def get_department_leaderboard(
         human_lines = total_lines - ai_lines
         path = row["path"]
         level_value = path.count("/") if path else 0
-
-        item = DepartmentLeaderboardItem(
-            rank=rank_offset + idx + 1,
-            department=DepartmentInfo(
-                id=row["department_id"],
-                name=row["department_name"],
-                path=path,
-                level=level_value,
-            ),
-            metrics=MetricsInfo(
-                total_lines=total_lines,
-                ai_lines=ai_lines,
-                human_lines=human_lines,
-                ai_ratio=ai_ratio,
-            ),
+        items.append(
+            DepartmentLeaderboardItem(
+                rank=rank_offset + idx + 1,
+                department=DepartmentInfo(
+                    id=row["department_id"],
+                    name=row["department_name"],
+                    path=path,
+                    level=level_value,
+                ),
+                metrics=MetricsInfo(
+                    total_lines=total_lines,
+                    ai_lines=ai_lines,
+                    human_lines=human_lines,
+                    ai_ratio=ai_ratio,
+                ),
+            )
         )
-        items.append(item)
 
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
     period = f"{year}-{month:02d}"
-
     response = DepartmentLeaderboardResponse(
         view="department",
         period=period,
@@ -125,10 +121,7 @@ def get_user_leaderboard(
         normalized_search = None
 
     start_date = date(year, month, 1)
-    if month == 12:
-        end_date = date(year + 1, 1, 1)
-    else:
-        end_date = date(year, month + 1, 1)
+    end_date = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
 
     query_result = queries.get_user_leaderboard_data(
         session=session,
@@ -152,31 +145,29 @@ def get_user_leaderboard(
         ai_lines = row["ai_lines"]
         ai_ratio = row["ai_ratio"] / 100 if total_lines > 0 else 0.0
         human_lines = total_lines - ai_lines
-
-        item = UserLeaderboardItem(
-            rank=rank_offset + idx + 1,
-            user=UserInfo(
-                id=row["user_id"],
-                gitlab_user_id=row["gitlab_user_id"],
-                name=row["name"] or "Unknown",
-                username=row["username"],
-                department=DepartmentRef(
-                    id=row["dept_id"] if row["dept_id"] is not None else None,
-                    name=row["dept_name"] or "N/A",
+        items.append(
+            UserLeaderboardItem(
+                rank=rank_offset + idx + 1,
+                user=UserInfo(
+                    id=row["user_id"],
+                    name=row["name"] or "Unknown",
+                    git_name=row["git_name"],
+                    department=DepartmentRef(
+                        id=row["dept_id"] if row["dept_id"] is not None else None,
+                        name=row["dept_name"] or "N/A",
+                    ),
                 ),
-            ),
-            metrics=MetricsInfo(
-                total_lines=total_lines,
-                ai_lines=ai_lines,
-                human_lines=human_lines,
-                ai_ratio=ai_ratio,
-            ),
+                metrics=MetricsInfo(
+                    total_lines=total_lines,
+                    ai_lines=ai_lines,
+                    human_lines=human_lines,
+                    ai_ratio=ai_ratio,
+                ),
+            )
         )
-        items.append(item)
 
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
     period = f"{year}-{month:02d}"
-
     response = UserLeaderboardResponse(
         view="user",
         period=period,

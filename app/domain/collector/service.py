@@ -1,22 +1,21 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
 import hashlib
 import logging
 import re
-import zlib
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tqdm import tqdm
 
-from app.core.models import User
-from app.domain.collector.gitlab import GitLabClient
+from app.core.models import Repo, User
 from app.domain.collector.filters import CommitContext, DiffContext, FilterProcessor
+from app.domain.collector.gitlab import GitLabClient
 from app.domain.collector.utils import build_moved_files_index, commit_exists
 from app.domain.processor.filters import filter_lines
+from app.domain.users import resolve_user
 
 logger = logging.getLogger(__name__)
 
@@ -26,26 +25,12 @@ def _get_or_create_user(
     author_email: str | None,
     author_name: str | None,
 ) -> User:
-    email = (author_email or "").strip().lower()
-    name = (author_name or "").strip() or email
-    user_key_source = email or name or "unknown"
-    gitlab_user_id = zlib.adler32(user_key_source.encode("utf-8"))
-
-    stmt = select(User).where(User.gitlab_user_id == gitlab_user_id)
-    user = session.execute(stmt).scalars().first()
-    if user:
-        return user
-
-    username = email.split("@", 1)[0] if email else name
-    user = User(
-        gitlab_user_id=gitlab_user_id,
-        username=username or "unknown",
-        name=name or None,
-        email=email or None,
+    """统一通过用户域服务解析 Git 提交作者。"""
+    return resolve_user(
+        session,
+        git_name=(author_name or "").strip() or None,
+        email=(author_email or "").strip().lower() or None,
     )
-    session.add(user)
-    session.flush()
-    return user
 
 
 def _extract_added_lines(ext: str | None, diff_text: str) -> list[str]:
@@ -165,7 +150,7 @@ def _build_patch_fingerprint(
 
 def _is_revert_commit(commit) -> bool:
     title = (commit.title or "").strip()
-    return title.lower().startswith("revert \"")
+    return title.lower().startswith('revert "')
 
 
 def _extract_reverted_sha_from_message(message: str | None) -> str | None:
@@ -184,6 +169,16 @@ def _extract_reverted_sha_from_message(message: str | None) -> str | None:
             return match.group(1).lower()
 
     return None
+
+
+def _build_commit_url(repo_web_url: str | None, commit_sha: str, commit: Any) -> str:
+    commit_web_url = getattr(commit, "web_url", None)
+    if commit_web_url:
+        return str(commit_web_url)
+    normalized_repo_url = (repo_web_url or "").rstrip("/")
+    if normalized_repo_url:
+        return f"{normalized_repo_url}/-/commit/{commit_sha}"
+    return commit_sha
 
 
 class PreprocessingPass:
@@ -219,6 +214,8 @@ class CommitStatsBuilder:
         self._repo_id = repo_id
         self._session = session
         self._processor = processor
+        repo = session.get(Repo, repo_id)
+        self._repo_web_url = repo.web_url if repo is not None else None
 
     def build(self, commit, diff_items: list[dict]) -> dict[str, Any]:
         moved_new_paths, moved_old_paths = build_moved_files_index(diff_items)
@@ -227,8 +224,6 @@ class CommitStatsBuilder:
         additions = 0
         files_changed = 0
         diff_signatures: list[str] = []
-
-        # 收集新增内容用于 AI 匹配
         diff_parts: list[str] = []
 
         for diff in diff_items:
@@ -239,7 +234,6 @@ class CommitStatsBuilder:
             added_lines = _extract_added_lines(ext, diff_text)
             deleted_lines = _extract_deleted_lines(ext, diff_text)
 
-            # 先过滤行，再在单文件 diff 内做空白等价抵消，得到“有效新增”。
             added = _count_effective_added_lines(added_lines, deleted_lines)
             deleted = _count_normalized_added_lines(deleted_lines)
             diff_ctx.set_stats(added, deleted)
@@ -271,6 +265,7 @@ class CommitStatsBuilder:
         )
 
         commit_sha = commit.id or commit.short_id
+        commit_url = _build_commit_url(self._repo_web_url, commit_sha, commit)
         patch_fingerprint = _build_patch_fingerprint(
             repo_id=self._repo_id,
             additions=additions,
@@ -281,13 +276,13 @@ class CommitStatsBuilder:
         return {
             "repo_id": self._repo_id,
             "user_id": user.id,
-            "commit_sha": commit_sha,
+            "commit_url": commit_url,
             "patch_fingerprint": patch_fingerprint,
             "committed_at": committed_at,
             "additions": additions,
             "files_changed": files_changed,
             "message": commit.message,
-            "diff": "\n".join(diff_parts),  # 保留新增内容用于 AI 匹配
+            "diff": "\n".join(diff_parts),
         }
 
 
@@ -347,29 +342,7 @@ def collect_commits_by_shas(
     client: GitLabClient,
     session: Session,
 ) -> list[dict[str, Any]]:
-    """根据指定的 commit SHA 列表收集 commit 统计数据。
-
-    此方法用于 webhook 场景，通过 SHA 列表精确获取需要处理的 commits，
-    并对每个 commit 进行 diff 分析和统计。
-
-    处理流程：
-    1. 根据 SHA 列表从 GitLab 获取 commit 对象
-    2. 预处理：识别被 revert 的 commits
-    3. 应用过滤器跳过不需要处理的 commits（如已存在、merge commit 等）
-    4. 获取每个 commit 的 diff，计算统计信息（新增行数、文件变更数等）
-
-    Args:
-        project_id: GitLab 项目 ID
-        repo_id: 本地仓库 ID
-        branch: 分支名称（当前未使用，保留用于未来扩展）
-        commit_shas: 需要收集的 commit SHA 列表
-        client: GitLab API 客户端
-        session: 数据库会话
-
-    Returns:
-        commit 统计数据列表，每项包含 repo_id、user_id、commit_sha、
-        committed_at、additions、files_changed、message、diff 等字段
-    """
+    """根据指定的 commit SHA 列表收集 commit 统计数据。"""
     stats: list[dict[str, Any]] = []
     _ = branch
     commits = []
@@ -419,14 +392,14 @@ def merge_branch_stats(
 
     for branch_stats in stats_by_branch.values():
         for item in branch_stats:
-            commit_sha = item.get("commit_sha")
-            if not commit_sha or commit_sha in seen:
+            commit_url = item.get("commit_url")
+            if not commit_url or commit_url in seen:
                 continue
-            seen.add(commit_sha)
+            seen.add(commit_url)
             merged.append(item)
 
     return merged
 
 
-def _commit_exists(session: Session, commit_sha: str) -> bool:
-    return commit_exists(session, commit_sha)
+def _commit_exists(session: Session, commit_ref: str) -> bool:
+    return commit_exists(session, commit_ref)

@@ -1,0 +1,29 @@
+services:
+  kanban:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: kanban
+    restart: unless-stopped
+    ports:
+      - "8100:8100"
+    volumes:
+      - ../config:/app/config
+      - ../logs:/app/logs
+    environment:
+      CONFIG_PATH: /app/config/settings.yaml
+
+  git-webhook-gateway:
+    build:
+      context: ../git_webhook_gateway
+      dockerfile: Dockerfile
+    container_name: git-webhook-gateway
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../git_webhook_gateway/config:/srv/config
+    environment:
+      GATEWAY_CONFIG_PATH: /srv/config/settings.yaml
+    depends_on:
+      - kanban

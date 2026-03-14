@@ -9,31 +9,19 @@ from app.core.models import Department, User
 
 
 def list_departments(session: Session) -> list[dict[str, Any]]:
+    """返回部门树的平铺列表。"""
     rows = session.execute(
         select(Department.id, Department.name, Department.parent_id, Department.path)
         .order_by(Department.path.asc(), Department.id.asc())
     ).all()
     return [
-        {
-            "id": int(row.id),
-            "name": row.name,
-            "parent_id": row.parent_id,
-            "path": row.path,
-        }
+        {"id": int(row.id), "name": row.name, "parent_id": row.parent_id, "path": row.path}
         for row in rows
     ]
 
 
 def get_subdepartment_ids(session: Session, department_id: int) -> list[int]:
-    """获取指定部门及其所有子部门的 ID 列表。
-
-    Args:
-        session: 数据库会话
-        department_id: 部门 ID，-1 表示未分配部门（无子部门）
-
-    Returns:
-        包含指定部门 ID 和所有子部门 ID 的列表
-    """
+    """获取指定部门及其全部子部门 ID。"""
     if department_id == -1:
         return []
 
@@ -42,48 +30,28 @@ def get_subdepartment_ids(session: Session, department_id: int) -> list[int]:
         return []
 
     path_prefix = f"{dept.path}%"
-    result = session.execute(
-        select(Department.id).where(Department.path.like(path_prefix))
-    ).all()
+    result = session.execute(select(Department.id).where(Department.path.like(path_prefix))).all()
     return [int(row.id) for row in result]
 
 
 def get_department_users(session: Session, department_id: int) -> list[dict[str, Any]]:
+    """获取部门下的用户列表。"""
+    columns = (User.id, User.git_name, User.name, User.email, User.department_id, User.worker_id)
+
     if department_id == -1:
-        rows = session.execute(
-            select(
-                User.id,
-                User.gitlab_user_id,
-                User.username,
-                User.name,
-                User.email,
-                User.department_id,
-                User.worker_id,
-            ).where(User.department_id.is_(None))
-        ).all()
+        rows = session.execute(select(*columns).where(User.department_id.is_(None))).all()
     else:
         dept = session.get(Department, department_id)
         if dept is None:
             return []
         path_prefix = f"{dept.path}%"
         dept_ids = select(Department.id).where(Department.path.like(path_prefix))
-        rows = session.execute(
-            select(
-                User.id,
-                User.gitlab_user_id,
-                User.username,
-                User.name,
-                User.email,
-                User.department_id,
-                User.worker_id,
-            ).where(User.department_id.in_(dept_ids))
-        ).all()
+        rows = session.execute(select(*columns).where(User.department_id.in_(dept_ids))).all()
 
     return [
         {
             "id": int(row.id),
-            "gitlab_user_id": int(row.gitlab_user_id),
-            "username": row.username,
+            "git_name": row.git_name,
             "name": row.name,
             "email": row.email,
             "department_id": row.department_id,
@@ -93,9 +61,8 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
     ]
 
 
-def create_department(
-    session: Session, name: str, parent_id: int | None
-) -> dict[str, Any]:
+def create_department(session: Session, name: str, parent_id: int | None) -> dict[str, Any]:
+    """创建部门并维护树路径。"""
     parent = None
     if parent_id is not None:
         parent = session.get(Department, parent_id)
@@ -105,36 +72,22 @@ def create_department(
     dept = Department(name=name, parent=parent, path="pending")
     session.add(dept)
     session.flush()
-
-    if parent is None:
-        dept.path = f"{dept.id}/"
-    else:
-        dept.path = f"{parent.path}{dept.id}/"
-
+    dept.path = f"{dept.id}/" if parent is None else f"{parent.path}{dept.id}/"
     session.commit()
-
-    return {
-        "id": int(dept.id),
-        "name": dept.name,
-        "parent_id": dept.parent_id,
-        "path": dept.path,
-    }
+    return {"id": int(dept.id), "name": dept.name, "parent_id": dept.parent_id, "path": dept.path}
 
 
 def delete_department(session: Session, department_id: int) -> None:
+    """删除空部门。"""
     dept = session.get(Department, department_id)
     if dept is None:
         raise ValueError("department_not_found")
 
-    child_count = session.execute(
-        select(func.count(Department.id)).where(Department.parent_id == department_id)
-    ).scalar_one()
+    child_count = session.execute(select(func.count(Department.id)).where(Department.parent_id == department_id)).scalar_one()
     if int(child_count or 0) > 0:
         raise ValueError("department_has_children")
 
-    user_count = session.execute(
-        select(func.count(User.id)).where(User.department_id == department_id)
-    ).scalar_one()
+    user_count = session.execute(select(func.count(User.id)).where(User.department_id == department_id)).scalar_one()
     if int(user_count or 0) > 0:
         raise ValueError("department_has_users")
 

@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, Field
+
+
+class GitLabSettings(BaseModel):
+    """GitLab 网关基础配置。"""
+
+    webhook_token: str = Field("", description="GitLab Webhook Token")
+
+
+class RepoSettings(BaseModel):
+    """单仓库配置。"""
+
+    name: str
+    web_url: str
+    token: str
+
+
+class DownstreamSettings(BaseModel):
+    """下游 commit ingest 服务配置。"""
+
+    base_url: str = "http://localhost:8100"
+    ingest_path: str = "/api/v1/commits/ingest"
+    auth_token: str | None = None
+    timeout_seconds: float = 10.0
+
+
+class LoggingSettings(BaseModel):
+    """网关日志配置。"""
+
+    level: str = Field("INFO", description="日志级别")
+    format: str = Field("%(asctime)s - %(name)s - %(levelname)s - %(message)s", description="日志格式")
+
+
+class GatewaySettings(BaseModel):
+    """网关完整配置。"""
+
+    gitlab: GitLabSettings = GitLabSettings()
+    repos: list[RepoSettings] = []
+    downstream: DownstreamSettings = DownstreamSettings()
+    logging: LoggingSettings = LoggingSettings()
+
+
+def load_settings(config_path: str | Path | None = None) -> GatewaySettings:
+    """从候选路径中加载网关配置。"""
+    path = _resolve_config_path(config_path)
+    with path.open("r", encoding="utf-8") as handle:
+        raw = yaml.safe_load(handle) or {}
+    return GatewaySettings(**raw)
+
+
+def _resolve_config_path(config_path: str | Path | None) -> Path:
+    """解析配置文件真实路径。"""
+    gateway_root = Path(__file__).resolve().parents[2]
+    workspace_root = Path(__file__).resolve().parents[3]
+
+    explicit_path = config_path or os.getenv("GATEWAY_CONFIG_PATH")
+    candidates: list[Path] = []
+
+    if explicit_path:
+        candidates.extend(_build_candidates(Path(explicit_path), gateway_root, workspace_root))
+    else:
+        candidates.extend(
+            [
+                gateway_root / "config/settings.yaml",
+                workspace_root / "git_webhook_gateway/config/settings.yaml",
+                workspace_root / "config/settings.yaml",
+            ]
+        )
+
+    for path in candidates:
+        if path.exists():
+            return path
+
+    searched = "\n".join(f"- {item}" for item in candidates)
+    raise FileNotFoundError(f"Gateway config not found. searched:\n{searched}")
+
+
+def _build_candidates(path: Path, gateway_root: Path, workspace_root: Path) -> list[Path]:
+    """为相对路径生成候选列表。"""
+    if path.is_absolute():
+        return [path]
+    cwd = Path.cwd()
+    return [cwd / path, gateway_root / path, workspace_root / path]

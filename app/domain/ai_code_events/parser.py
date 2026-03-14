@@ -1,25 +1,21 @@
-"""Message parser for AI code events consumed from Kafka or HTTP."""
-
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime
 from typing import Any
 
-from aiokafka.structs import ConsumerRecord
-
 logger = logging.getLogger(__name__)
 
 
-class ParsedMessage:
-    """Parsed AI code event message."""
+class ParsedAICodeEvent:
+    """表示单条 AI 代码事件解析后的统一结果。"""
 
     def __init__(
         self,
-        raw_message: Any,
+        raw_payload: Any,
         event_id: str,
         worker_id: str,
+        user_name: str | None,
         user_email: str | None,
         ai_tool: str,
         timestamp: datetime,
@@ -29,15 +25,15 @@ class ParsedMessage:
         lines_added: int | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
-        self.raw_message = raw_message
+        self.raw_payload = raw_payload
         self.event_id = event_id
         self.worker_id = worker_id
+        self.user_name = user_name
         self.user_email = user_email
         self.ai_tool = ai_tool
         self.timestamp = timestamp
         self.repo_name = repo_name
         self.file_path = file_path
-        # Keep field name for storage-model compatibility. Content now comes from changes.added_content.
         self.diff_content = diff_content
         self.lines_added = lines_added
         self.metadata = metadata or {}
@@ -47,52 +43,37 @@ class ParsedMessage:
         self.validation_errors: list[str] = []
 
     def add_error(self, error: str) -> None:
+        """记录结构校验错误。"""
         self.is_valid = False
         self.validation_errors.append(error)
 
     def mark_discarded(self, reason: str) -> None:
+        """记录业务丢弃原因。"""
         self.is_discarded = True
         self.discard_reason = reason
 
 
-class MessageParser:
-    """Parser for AI code events."""
+class AICodeEventParser:
+    """解析 HTTP 入站的 AI 代码事件载荷。"""
 
     def __init__(self) -> None:
         self._parsed_count = 0
         self._error_count = 0
         self._discarded_count = 0
 
-    def parse(self, message: ConsumerRecord) -> ParsedMessage:
-        try:
-            if not message.value:
-                return self._create_invalid_message(message, "Empty message value")
-
-            try:
-                data = json.loads(message.value.decode("utf-8"))
-            except (json.JSONDecodeError, UnicodeDecodeError) as e:
-                return self._create_invalid_message(message, f"Invalid JSON: {e}")
-
-            return self.parse_payload(
-                data,
-                raw_message=message,
-                fallback_event_id=f"{message.topic}-{message.partition}-{message.offset}",
-            )
-        except Exception as e:
-            logger.error(f"Unexpected error parsing message: {e}", exc_info=True)
-            return self._create_invalid_message(message, f"Parsing error: {e}")
-
     def parse_payload(
         self,
         data: dict[str, Any],
         *,
-        raw_message: Any = None,
+        raw_payload: Any = None,
         fallback_event_id: str | None = None,
-    ) -> ParsedMessage:
-        parsed = ParsedMessage(
-            raw_message=raw_message,
+    ) -> ParsedAICodeEvent:
+        """将原始事件载荷解析为统一的领域对象。"""
+        parsed = ParsedAICodeEvent(
+            raw_payload=raw_payload,
             event_id=self._parse_event_id(data, fallback_event_id),
             worker_id=self._parse_worker_id(data),
+            user_name=self._parse_user_name(data),
             user_email=self._parse_user_email(data),
             ai_tool=self._parse_ai_tool(data),
             timestamp=self._parse_timestamp(data),
@@ -105,7 +86,8 @@ class MessageParser:
         self._finalize_parse_result(parsed)
         return parsed
 
-    def _finalize_parse_result(self, parsed: ParsedMessage) -> None:
+    def _finalize_parse_result(self, parsed: ParsedAICodeEvent) -> None:
+        """执行统一校验并更新解析统计。"""
         self._validate_parsed_message(parsed)
 
         if parsed.is_discarded:
@@ -115,41 +97,35 @@ class MessageParser:
         else:
             self._error_count += 1
 
-    def _create_invalid_message(
-        self,
-        message: Any,
-        error_message: str,
-    ) -> ParsedMessage:
-        parsed = ParsedMessage(
-            raw_message=message,
-            event_id="",
-            worker_id="",
-            user_email=None,
-            ai_tool="unknown",
-            timestamp=datetime.utcnow(),
-            repo_name="",
-            file_path="",
-            diff_content="",
-        )
-        parsed.add_error(error_message)
-        self._error_count += 1
-        return parsed
-
     def _parse_event_id(
         self,
         data: dict[str, Any],
         fallback_event_id: str | None = None,
     ) -> str:
+        """解析事件唯一标识。"""
         event_id = data.get("event_id")
         if not event_id:
             event_id = fallback_event_id or ""
         return str(event_id)
 
     def _parse_worker_id(self, data: dict[str, Any]) -> str:
-        worker_id = data.get("worker_id") or data.get("user_id") or data.get("username")
-        return str(worker_id) if worker_id else "unknown"
+        """优先读取 worker_id，并兼容 user_id 回填。"""
+        worker_id = data.get("worker_id") or data.get("user_id")
+        return str(worker_id).strip() if worker_id else "unknown"
+
+    def _parse_user_name(self, data: dict[str, Any]) -> str | None:
+        """解析 Git 作者名。"""
+        git = data.get("git")
+        if not isinstance(git, dict):
+            return None
+        user_name = git.get("user.name")
+        if not user_name:
+            return None
+        normalized = str(user_name).strip()
+        return normalized or None
 
     def _parse_user_email(self, data: dict[str, Any]) -> str | None:
+        """解析 Git 作者邮箱。"""
         git = data.get("git")
         if not isinstance(git, dict):
             return None
@@ -160,6 +136,7 @@ class MessageParser:
         return normalized or None
 
     def _parse_ai_tool(self, data: dict[str, Any]) -> str:
+        """解析 AI 工具来源。"""
         ai_tool = (
             data.get("ai_tool")
             or data.get("tool")
@@ -169,6 +146,7 @@ class MessageParser:
         return ai_tool.replace("_", "-")
 
     def _parse_repo_name(self, data: dict[str, Any]) -> str:
+        """解析仓库标识。"""
         git = data.get("git")
         if not isinstance(git, dict):
             return ""
@@ -176,28 +154,35 @@ class MessageParser:
         return str(repo_name).strip() if repo_name else ""
 
     def _parse_timestamp(self, data: dict[str, Any]) -> datetime:
-        timestamp_str = data.get("timestamp") or data.get("time")
-        if not timestamp_str:
+        """解析事件时间，失败时退回当前时间。"""
+        timestamp_value = data.get("timestamp") or data.get("time")
+        if not timestamp_value:
             return datetime.utcnow()
 
         try:
-            if isinstance(timestamp_str, str):
-                return datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
-            if isinstance(timestamp_str, (int, float)):
-                return datetime.fromtimestamp(timestamp_str)
-        except (ValueError, TypeError) as e:
-            logger.warning(f"Invalid timestamp format: {timestamp_str}, error: {e}")
+            if isinstance(timestamp_value, str):
+                return datetime.fromisoformat(timestamp_value.replace("Z", "+00:00"))
+            if isinstance(timestamp_value, (int, float)):
+                return datetime.fromtimestamp(timestamp_value)
+        except (ValueError, TypeError) as exc:
+            logger.warning(
+                "Invalid timestamp format: %s, error: %s",
+                timestamp_value,
+                exc,
+            )
 
         return datetime.utcnow()
 
     def _parse_file_path(self, data: dict[str, Any]) -> str:
+        """解析文件路径。"""
         file_data = data.get("file")
         if not isinstance(file_data, dict):
             return ""
         file_path = file_data.get("path")
-        return str(file_path) if file_path else ""
+        return str(file_path).strip() if file_path else ""
 
     def _parse_added_content(self, data: dict[str, Any]) -> str:
+        """解析新增代码内容。"""
         changes = data.get("changes")
         if not isinstance(changes, dict):
             return ""
@@ -205,6 +190,7 @@ class MessageParser:
         return str(added_content) if added_content else ""
 
     def _parse_lines_added(self, data: dict[str, Any]) -> int | None:
+        """解析上报的新增行数。"""
         changes = data.get("changes")
         if not isinstance(changes, dict):
             return None
@@ -218,19 +204,19 @@ class MessageParser:
             return None
 
     def _parse_metadata(self, data: dict[str, Any]) -> dict[str, Any]:
+        """解析附加元数据。"""
         metadata = data.get("metadata") or {}
         if not isinstance(metadata, dict):
             return {}
         return metadata
 
-    def _validate_parsed_message(self, parsed: ParsedMessage) -> None:
+    def _validate_parsed_message(self, parsed: ParsedAICodeEvent) -> None:
+        """执行事件结构与业务校验。"""
         if not parsed.event_id:
             parsed.add_error("Missing required field: event_id")
 
         if not parsed.repo_name:
-            parsed.mark_discarded(
-                "Business-discarded: missing git.repo_name (git is null or empty)"
-            )
+            parsed.mark_discarded("Business-discarded: missing git.repo_name")
             return
 
         if not parsed.file_path:
@@ -240,6 +226,7 @@ class MessageParser:
             parsed.add_error("Missing required field: changes.added_content")
 
     def get_stats(self) -> dict[str, int]:
+        """返回解析统计信息。"""
         return {
             "parsed_count": self._parsed_count,
             "error_count": self._error_count,
@@ -247,6 +234,7 @@ class MessageParser:
         }
 
     def reset_stats(self) -> None:
+        """重置解析统计信息。"""
         self._parsed_count = 0
         self._error_count = 0
         self._discarded_count = 0

@@ -1,0 +1,68 @@
+gitlab:
+  webhook_token: replace-with-your-webhook-token
+
+repos:
+  - name: ronds.supercare.backend
+    web_url: http://172.16.0.9:30000/ronds.supercare/ronds.supercare.backend
+    token: 8DeSeQxJmdKENxJim2HP
+  - name: ronds.taurus
+    web_url: http://172.16.0.9:30000/taurus/ronds.taurus
+    token: 8DeSeQxJmdKENxJim2HP
+  - name: lowcode-engine
+    web_url: http://172.16.0.9:30000/yinrenjie/lowcode-engine
+    token: MGKz6weFFziATCznjxiU
+  - name: ronds-biz-web
+    web_url: http://172.16.0.9:30000/softfrontend/ronds-biz-web
+    token: uiH2VUrXs5Bipp39cr-W
+  - name: ronds-os-frontend
+    web_url: http://172.16.0.9:30000/os/ronds-os-frontend
+    token: Dqxvv2LdK7XDb-u9YgGj
+  - name: ronds-web
+    web_url: http://172.16.0.9:30000/taurus/ronds-web
+    token: R-t-RW6q9xaU7VphM6Ls
+  - name: ronds.os.kernel
+    web_url: http://172.16.0.9:30000/os/ronds.os.kernel.git
+    token: nxYSzK_3dr-Ajc_2ktcu
+  - name: Ronds.Phm.Web
+    web_url: http://172.16.0.9:30000/ronds/phm/Ronds.Phm.Web.git
+    token: 8Az5WZEc_QxD-zuLxD9-
+  - name: ronds.supercare.backend
+    web_url: http://172.16.0.9:30000/comm-plat/ronds.supercare.backend.git
+    token: u_oFe-4wsfSBPs3W-LGy
+  - name: online
+    web_url: http://172.16.0.9:30000/comm-plat/online.git
+    token: u_oFe-4wsfSBPs3W-LGy
+  - name: handle-data
+    web_url: http://172.16.0.9:30000/comm-plat/handle-data.git
+    token: u_oFe-4wsfSBPs3W-LGy
+  - name: iot-platform
+    web_url: http://172.16.0.9:30000/comm-plat/iot-platform.git
+    token: u_oFe-4wsfSBPs3W-LGy
+  - name: ronds-gateway
+    web_url: http://172.16.0.9:30000/comm-plat/ronds-gateway.git
+    token: u_oFe-4wsfSBPs3W-LGy
+  - name: metrictrack
+    web_url: http://172.16.0.9:30000/ronds/bigdata/metrictrack.git
+    token: a_cM5zRuFUyBawFLmzvt
+  - name: Ronds.Docker.Deploy
+    web_url: http://172.16.0.9:30000/ronds/phm/Ronds.Docker.Deploy.git
+    token: X3vCzmk6GyjxwpbzMUW5
+  - name: Ronds.Phm.Calcplatform
+    web_url: http://172.16.0.9:30000/ronds/phm/Ronds.Phm.Calcplatform.git
+    token: X3vCzmk6GyjxwpbzMUW5
+  - name: Ronds.Phm.Server
+    web_url: http://172.16.0.9:30000/ronds/phm/Ronds.Phm.Server.git
+    token: X3vCzmk6GyjxwpbzMUW5
+  - name: rh570-zigbee-mcu-stable
+    web_url: http://172.16.0.13:30000/embeded/wireless/station/rh570/formal/zigbee/mcu/stable
+    token: ZXqinnb7M-UtvDf-8vs-
+
+downstream:
+  base_url: http://127.0.0.1:8100
+  ingest_path: /api/v1/commits/ingest
+  auth_token: null
+  timeout_seconds: 10
+
+logging:
+  level: DEBUG
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

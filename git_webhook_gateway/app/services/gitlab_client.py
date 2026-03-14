@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import logging
+from typing import Any
+from urllib.parse import quote_plus
+
+import gitlab
+
+logger = logging.getLogger(__name__)
+
+
+class GitLabService:
+    """基于 python-gitlab 的轻量封装。"""
+
+    def __init__(self, repo_web_url: str, token: str) -> None:
+        """初始化 GitLab 客户端，并记录当前命中的仓库配置。"""
+        self._repo_web_url = repo_web_url.rstrip("/")
+        base_url = self._build_base_url(repo_web_url)
+        project_path = self._build_project_path(repo_web_url)
+        logger.info(
+            "initialize gitlab client repo_web_url=%s base_url=%s project_path=%s token=%s",
+            self._repo_web_url,
+            base_url,
+            project_path,
+            self._mask_token(token),
+        )
+        self._client = gitlab.Gitlab(base_url, private_token=token)
+        self._project = self._client.projects.get(project_path, lazy=False)
+
+    @staticmethod
+    def _build_base_url(repo_web_url: str) -> str:
+        """从仓库地址提取 GitLab 站点地址。"""
+        marker = "/-/"
+        cleaned = repo_web_url.rstrip("/")
+        if marker in cleaned:
+            cleaned = cleaned.split(marker, 1)[0]
+        parts = cleaned.split("/")
+        return "/".join(parts[:3])
+
+    @staticmethod
+    def _build_project_path(repo_web_url: str) -> str:
+        """从仓库 URL 提取项目路径。"""
+        cleaned = repo_web_url.rstrip("/")
+        if cleaned.endswith(".git"):
+            cleaned = cleaned[:-4]
+        path = "/".join(cleaned.split("/")[3:])
+        return path
+
+    @staticmethod
+    def _mask_token(token: str) -> str:
+        """对 token 做脱敏，便于排查同时避免完整泄露。"""
+        if len(token) <= 8:
+            return "*" * len(token)
+        return f"{token[:4]}...{token[-4:]}"
+
+    def list_compare_commit_shas(self, before: str, after: str) -> list[str]:
+        """使用 compare API 补全被截断的提交列表。"""
+        compare = self._project.repository_compare(before, after)
+        commits = compare.get("commits") or []
+        return [item.get("id") for item in commits if item.get("id")]
+
+    def get_commit(self, commit_sha: str) -> Any:
+        """获取单个提交详情。"""
+        return self._project.commits.get(commit_sha)
+
+    def get_commit_diff(self, commit_sha: str) -> list[dict[str, Any]]:
+        """获取提交的 diff 明细。"""
+        commit = self._project.commits.get(commit_sha)
+        return commit.diff(get_all=True)

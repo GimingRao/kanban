@@ -1,7 +1,7 @@
-"""add skills and mcps tables
+"""新增技能与 MCP 相关表结构。
 
 Revision ID: 0006_add_skills_and_mcps
-Revises: 0005_add_patch_fingerprint
+Revises: 0001_initial_schema
 Create Date: 2026-02-26
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 
 revision = "0006_add_skills_and_mcps"
-down_revision = "0005_add_patch_fingerprint"
+down_revision = "0001_initial_schema"
 branch_labels = None
 depends_on = None
 
@@ -62,7 +62,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("skill_id", sa.Integer(), sa.ForeignKey("skills.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("proficiency_level", sa.Integer(), default=1, nullable=False),  # 1-5 scale
+        sa.Column("proficiency_level", sa.Integer(), default=1, nullable=False),
         sa.Column("years_of_experience", sa.Integer(), default=0, nullable=False),
         sa.Column("last_used_at", sa.DateTime(), nullable=True),
         sa.Column("created_at", sa.DateTime(), default=sa.func.utcnow(), nullable=False),
@@ -72,7 +72,7 @@ def upgrade() -> None:
     op.create_index("ix_user_skills_user_id", "user_skills", ["user_id"])
     op.create_index("ix_user_skills_skill_id", "user_skills", ["skill_id"])
 
-    # Create mcp_skills junction table (many-to-many relationship between MCPs and Skills)
+    # Create mcp_skills junction table
     op.create_table(
         "mcp_skills",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -86,7 +86,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Drop junction tables first (due to foreign key constraints)
+    # Drop junction tables first due to foreign key constraints.
     op.drop_index("ix_mcp_skills_skill_id", table_name="mcp_skills")
     op.drop_index("ix_mcp_skills_mcp_id", table_name="mcp_skills")
     op.drop_constraint("uq_mcp_skills_mcp_skill", "mcp_skills", type_="unique")
@@ -97,7 +97,7 @@ def downgrade() -> None:
     op.drop_constraint("uq_user_skills_user_skill", "user_skills", type_="unique")
     op.drop_table("user_skills")
 
-    # Drop main tables
+    # Drop main tables.
     op.drop_index("ix_mcps_is_active", table_name="mcps")
     op.drop_index("ix_mcps_slug", table_name="mcps")
     op.drop_table("mcps")

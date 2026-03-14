@@ -1,7 +1,6 @@
 """Commits domain models."""
 
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel
 
@@ -17,7 +16,7 @@ class CommitDetail(BaseModel):
     """Commit detail information."""
 
     id: int
-    sha: str
+    url: str
     message: str
     committed_at: datetime
 
@@ -27,7 +26,7 @@ class UserRef(BaseModel):
 
     id: int
     name: str
-    username: str
+    git_name: str | None
     department: DepartmentRef
 
 

@@ -1,0 +1,9 @@
+{
+  "topic": "code-changes",
+  "partition": 0,
+  "offset": 603,
+  "key": null,
+  "value": "{\"event_id\":\"bc5512cb-1bf7-44fe-95cd-3e5fced9eae9\",\"timestamp\":\"2026-03-13T06:12:07.245Z\",\"worker_id\":\"001332\",\"git\":{\"repo_name\":\"stable\"},\"file\":{\"path\":\"Product/rh570_station_ap4/applications/devm/devm_upgrade_app.c\",\"operation\":\"edit\"},\"changes\":{\"added_content\":\" * 4. [AI-Generated] 2026-03-13 优化 - 使用protobuf-c自动释放替代手动释放\\n    // 使用protobuf-c自动释放，自动处理所有嵌套消息和数组\\n    // 一行代码替代103行手动释放，提高可靠性和可维护性\\n    config_protobuf_space_free(CONFIG_PB_PACK_SENSOR_PARA, ptask_map);\",\"added\":4,\"removed\":99}}",
+  "error": "(psycopg2.errors.UndefinedColumn) column \"git_name\" of relation \"users\" does not exist\nLINE 1: INSERT INTO users (git_name, name, email, department_id, wor...\n                           ^\n\n[SQL: INSERT INTO users (git_name, name, email, department_id, worker_id) VALUES (%(git_name)s, %(name)s, %(email)s, %(department_id)s, %(worker_id)s) RETURNING users.id]\n[parameters: {'git_name': None, 'name': None, 'email': None, 'department_id': None, 'worker_id': None}]\n(Background on this error at: https://sqlalche.me/e/20/f405)",
+  "timestamp": "20260313_061207_079270"
+}

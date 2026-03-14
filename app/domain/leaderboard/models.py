@@ -23,9 +23,8 @@ class UserInfo(BaseModel):
     """User information."""
 
     id: int
-    gitlab_user_id: int
     name: str
-    username: str
+    git_name: str | None
     department: DepartmentRef
 
 

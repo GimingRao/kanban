@@ -1,8 +1,8 @@
-# Kanban Metrics 服务器升级指南
+# Kanban Metrics 服务器升级指引
 
 ## 快速升级
 
-登录 121 服务器，执行以下命令：
+登录服务器后执行：
 
 ```bash
 cd /opt/kanban
@@ -22,8 +22,8 @@ cd /opt/kanban
 
 升级完成后，访问 API 文档确认服务正常：
 
-```
-http://192.168.2.121:8000/docs
+```text
+http://192.168.2.121:8100/docs
 ```
 
 ## 故障排查
@@ -33,4 +33,4 @@ http://192.168.2.121:8000/docs
 | 查看容器状态 | `docker ps \| grep kanban` |
 | 查看容器日志 | `docker logs kanban` |
 | 检查数据库 | `docker ps \| grep postgres` |
-| 检查端口占用 | `sudo netstat -tlnp \| grep 8000` |
+| 检查端口占用 | `sudo netstat -tlnp \| grep 8100` |

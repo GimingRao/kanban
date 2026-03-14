@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from fastapi.testclient import TestClient
 import pytest
@@ -40,15 +40,13 @@ def _seed_users(db_session: Session) -> dict[str, int]:
     db_session.flush()
 
     email_user = User(
-        gitlab_user_id=1001,
-        username="raoyu",
+        git_name="raoyu",
         name="RaoYu",
         email="2425198313@qq.com",
         worker_id="email-owner",
     )
     worker_user = User(
-        gitlab_user_id=1002,
-        username="worker-owner",
+        git_name="worker-owner",
         name="Worker Owner",
         email="worker@example.com",
         worker_id="001508",
@@ -101,19 +99,19 @@ def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session
     assert record.ai_tool == "claude"
 
 
-def test_ingest_ai_code_event_falls_back_to_worker_id(client: TestClient, db_session: Session) -> None:
+def test_ingest_ai_code_event_falls_back_to_git_name(client: TestClient, db_session: Session) -> None:
     seeded = _seed_users(db_session)
     payload = _build_payload()
-    payload["event_id"] = "evt-worker-fallback"
+    payload["event_id"] = "evt-git-name-fallback"
     payload["git"]["user.email"] = "missing@example.com"
 
     response = client.post("/api/v1/ai-code-events", json=payload)
 
     assert response.status_code == 201
     data = response.json()
-    assert data["user_id"] == seeded["worker_user_id"]
+    assert data["user_id"] == seeded["email_user_id"]
 
     record = db_session.execute(
-        select(AICodeRecord).where(AICodeRecord.event_id == "evt-worker-fallback")
+        select(AICodeRecord).where(AICodeRecord.event_id == "evt-git-name-fallback")
     ).scalars().one()
-    assert record.user_id == seeded["worker_user_id"]
+    assert record.user_id == seeded["email_user_id"]

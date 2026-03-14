@@ -1,0 +1,9 @@
+{
+  "topic": "code-changes",
+  "partition": 0,
+  "offset": 604,
+  "key": null,
+  "value": "{\"event_id\":\"07b24f06-9cbd-487c-9c3e-a07be4e2d09d\",\"timestamp\":\"2026-03-13T06:13:15.663Z\",\"worker_id\":\"001332\",\"git\":{\"repo_name\":\"stable\"},\"file\":{\"path\":\"Product/rh570_station_ap4/applications/devm/devm_upgrade_app.c\",\"operation\":\"edit\"},\"changes\":{\"added_content\":\"#include \\\"config_protobuf.h\\\"         // [AI-Generated] Protobuf消息自动释放接口\",\"added\":1,\"removed\":0}}",
+  "error": "(psycopg2.errors.UndefinedColumn) column \"git_name\" of relation \"users\" does not exist\nLINE 1: INSERT INTO users (git_name, name, email, department_id, wor...\n                           ^\n\n[SQL: INSERT INTO users (git_name, name, email, department_id, worker_id) VALUES (%(git_name)s, %(name)s, %(email)s, %(department_id)s, %(worker_id)s) RETURNING users.id]\n[parameters: {'git_name': None, 'name': None, 'email': None, 'department_id': None, 'worker_id': None}]\n(Background on this error at: https://sqlalche.me/e/20/f405)",
+  "timestamp": "20260313_061315_453089"
+}

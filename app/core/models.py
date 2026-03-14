@@ -4,7 +4,6 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
-    BigInteger,
     Boolean,
     Column,
     Date,
@@ -61,8 +60,7 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True)
-    gitlab_user_id = Column(BigInteger, nullable=False, unique=True)
-    username = Column(String(255), nullable=False)
+    git_name = Column(String(255), nullable=True)
     name = Column(String(255))
     email = Column(String(255))
     department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
@@ -74,7 +72,8 @@ class User(Base):
     ai_code_records = relationship("AICodeRecord", back_populates="user")
 
     __table_args__ = (
-        Index("ix_users_gitlab_id", "gitlab_user_id"),
+        Index("ix_users_git_name", "git_name"),
+        Index("ix_users_email", "email"),
         Index("ix_users_department_id", "department_id"),
     )
 
@@ -85,7 +84,7 @@ class CommitStat(Base):
     id = Column(Integer, primary_key=True)
     repo_id = Column(Integer, ForeignKey("repos.id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    commit_sha = Column(String(64), nullable=False, unique=True)
+    commit_url = Column(String(1024), nullable=False, unique=True)
     patch_fingerprint = Column(String(64), nullable=False)
     committed_at = Column(DateTime, nullable=False)
     additions = Column(Integer, nullable=False, default=0)
@@ -131,7 +130,7 @@ class JobState(Base):
     id = Column(Integer, primary_key=True)
     repo_id = Column(Integer, ForeignKey("repos.id"), nullable=False)
     branch = Column(String(255), nullable=False)
-    last_commit_sha = Column(String(64))
+    last_commit_url = Column(String(1024))
     last_commit_time = Column(DateTime)
     updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
@@ -144,31 +143,23 @@ class JobState(Base):
 
 
 class AICodeRecord(Base):
-    """Model for tracking AI-generated code events.
-
-    This table records events from AI tools (Claude Code, Cursor) that generate
-    code changes. These events are later matched with actual commits to update
-    commit statistics with AI-generated line counts.
-    """
+    """Model for tracking AI-generated code events."""
 
     __tablename__ = "ai_code_records"
 
     id = Column(Integer, primary_key=True)
     event_id = Column(String(64), unique=True, nullable=False)
     worker_id = Column(String(255), nullable=False)
-    ai_tool = Column(String(50), nullable=False)  # 'claude-code', 'cursor'
+    ai_tool = Column(String(50), nullable=False)
     timestamp = Column(DateTime, nullable=False)
 
-    # Relationship information
     repo_id = Column(Integer, ForeignKey("repos.id"), nullable=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     file_path = Column(String(512), nullable=False)
 
-    # Diff information
     diff_content = Column(Text, nullable=False)
     lines_added_total = Column(Integer, default=0)
 
-    # Status: pending, partially_matched, fully_matched
     status = Column(String(20), default="pending")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -188,22 +179,16 @@ class AICodeRecord(Base):
 
 
 class AICodeLine(Base):
-    """Model for storing individual code lines from AI-generated diffs.
-
-    This table stores each added line from an AI-generated diff, enabling
-    precise matching with actual commits. The normalized content allows
-    for fuzzy matching (ignoring whitespace differences).
-    """
+    """Model for storing individual code lines from AI-generated diffs."""
 
     __tablename__ = "ai_code_lines"
 
     id = Column(Integer, primary_key=True)
     record_id = Column(Integer, ForeignKey("ai_code_records.id"), nullable=False)
     line_number = Column(Integer, nullable=False)
-    line_content = Column(Text, nullable=False)  # Original content
-    line_content_normalized = Column(Text, nullable=False)  # Normalized for matching
+    line_content = Column(Text, nullable=False)
+    line_content_normalized = Column(Text, nullable=False)
 
-    # Relationships
     record = relationship("AICodeRecord", back_populates="lines")
 
     __table_args__ = (
@@ -213,21 +198,17 @@ class AICodeLine(Base):
 
 
 class MCPService(Base):
-    """Model for MCP (Model Context Protocol) services.
-
-    This table stores configuration for MCP services that can be used
-    to extend AI assistant capabilities with external tools and resources.
-    """
+    """Model for MCP (Model Context Protocol) services."""
 
     __tablename__ = "mcp_services"
 
     id = Column(Integer, primary_key=True)
     name = Column(String(255), unique=True, nullable=False)
     description = Column(String(1000), nullable=True)
-    service_type = Column(String(50), nullable=False)  # 'stdio', 'sse', 'websocket'
-    command = Column(String(500), nullable=True)  # Command for stdio services
-    args = Column(Text, nullable=True)  # Arguments for the command (stored as JSON string)
-    url = Column(String(500), nullable=True)  # URL for SSE/WebSocket services
+    service_type = Column(String(50), nullable=False)
+    command = Column(String(500), nullable=True)
+    args = Column(Text, nullable=True)
+    url = Column(String(500), nullable=True)
     enabled = Column(Boolean, default=True, nullable=False)
     timeout = Column(Integer, default=30, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
@@ -244,11 +225,7 @@ class MCPService(Base):
 
 
 class MCPConfig(Base):
-    """Model for MCP service configuration entries.
-
-    This table stores key-value configuration pairs for MCP services,
-    allowing flexible configuration of service parameters.
-    """
+    """Model for MCP service configuration entries."""
 
     __tablename__ = "mcp_configs"
 
@@ -256,7 +233,7 @@ class MCPConfig(Base):
     service_id = Column(Integer, ForeignKey("mcp_services.id"), nullable=False)
     key = Column(String(255), nullable=False)
     value = Column(Text, nullable=False)
-    value_type = Column(String(20), default="string", nullable=False)  # 'string', 'int', 'bool', 'json'
+    value_type = Column(String(20), default="string", nullable=False)
     description = Column(String(500), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
@@ -271,11 +248,7 @@ class MCPConfig(Base):
 
 
 class Skill(Base):
-    """Model for representing a skill or technology.
-
-    Skills represent technical capabilities, programming languages,
-    frameworks, tools, or other competencies that users may have.
-    """
+    """Model for representing a skill or technology."""
 
     __tablename__ = "skills"
 
@@ -291,7 +264,6 @@ class Skill(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
-    # Relationships
     user_skills = relationship("UserSkill", back_populates="skill", cascade="all, delete-orphan")
     mcp_skills = relationship("McpSkill", back_populates="skill", cascade="all, delete-orphan")
 
@@ -303,11 +275,7 @@ class Skill(Base):
 
 
 class Mcp(Base):
-    """Model for representing an MCP (Model Context Protocol) catalog entry.
-
-    Mcp represents a tool/server available in the MCP catalog that can be
-    used with AI assistants to provide additional capabilities.
-    """
+    """Model for representing an MCP (Model Context Protocol) catalog entry."""
 
     __tablename__ = "mcps"
 
@@ -325,7 +293,6 @@ class Mcp(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
-    # Relationships
     mcp_skills = relationship("McpSkill", back_populates="mcp", cascade="all, delete-orphan")
 
     __table_args__ = (
@@ -335,24 +302,19 @@ class Mcp(Base):
 
 
 class UserSkill(Base):
-    """Junction model for user-skill relationships.
-
-    Represents a user's proficiency with a particular skill,
-    including proficiency level, years of experience, and last used date.
-    """
+    """Junction model for user-skill relationships."""
 
     __tablename__ = "user_skills"
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
-    proficiency_level = Column(Integer, default=1, nullable=False)  # 1-5 scale
+    proficiency_level = Column(Integer, default=1, nullable=False)
     years_of_experience = Column(Integer, default=0, nullable=False)
     last_used_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
-    # Relationships
     user = relationship("User", backref="user_skills")
     skill = relationship("Skill", back_populates="user_skills")
 
@@ -364,11 +326,7 @@ class UserSkill(Base):
 
 
 class McpSkill(Base):
-    """Junction model for MCP-skill relationships.
-
-    Represents the skills that are associated with or required
-    for using a particular MCP tool/server from the catalog.
-    """
+    """Junction model for MCP-skill relationships."""
 
     __tablename__ = "mcp_skills"
 
@@ -377,7 +335,6 @@ class McpSkill(Base):
     skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    # Relationships
     mcp = relationship("Mcp", back_populates="mcp_skills")
     skill = relationship("Skill", back_populates="mcp_skills")
 

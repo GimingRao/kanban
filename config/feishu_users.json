@@ -1,0 +1,1579 @@
+{
+  "000002": {
+    "name": "贾维银",
+    "department_path": [
+      "研发中心"
+    ]
+  },
+  "000004": {
+    "name": "刘兴瑞",
+    "department_path": [
+      "系统架构设计部"
+    ]
+  },
+  "000012": {
+    "name": "吴玉芳",
+    "department_path": [
+      "硬件产品部"
+    ]
+  },
+  "000013": {
+    "name": "魏建国",
+    "department_path": [
+      "应用软件开发部"
+    ]
+  },
+  "000014": {
+    "name": "刘刚",
+    "department_path": [
+      "风光产品线"
+    ]
+  },
+  "000031": {
+    "name": "王之剑",
+    "department_path": [
+      "硬件产品部"
+    ]
+  },
+  "000038": {
+    "name": "王媛媛",
+    "department_path": [
+      "软件平台产品组"
+    ]
+  },
+  "000049": {
+    "name": "徐乾坤",
+    "department_path": [
+      "应用软件开发部"
+    ]
+  },
+  "000055": {
+    "name": "孙彬彬",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000073": {
+    "name": "许凌波",
+    "department_path": [
+      "硬件产品开发部"
+    ]
+  },
+  "000077": {
+    "name": "李学琪",
+    "department_path": [
+      "风光产品线"
+    ]
+  },
+  "000078": {
+    "name": "汪湘湘",
+    "department_path": [
+      "智能算法部"
+    ]
+  },
+  "000082": {
+    "name": "钱树清",
+    "department_path": [
+      "智慧输送系统重量级团队"
+    ]
+  },
+  "000089": {
+    "name": "许廷超",
+    "department_path": [
+      "测试与集成验证部"
+    ]
+  },
+  "000107": {
+    "name": "胡丽淑",
+    "department_path": [
+      "石化风电开发组"
+    ]
+  },
+  "000122": {
+    "name": "何鹏坤",
+    "department_path": [
+      "工艺开发组"
+    ]
+  },
+  "000148": {
+    "name": "杨鹏海",
+    "department_path": [
+      "PHM振温算法研发部"
+    ]
+  },
+  "000170": {
+    "name": "朱非白",
+    "department_path": [
+      "算法Lab组"
+    ]
+  },
+  "000195": {
+    "name": "刘文俊",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "000205": {
+    "name": "方亚林",
+    "department_path": [
+      "油液产品重量级团队",
+      "传感器产品组"
+    ]
+  },
+  "000210": {
+    "name": "张子波",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "000212": {
+    "name": "方世康",
+    "department_path": [
+      "系统架构设计部"
+    ]
+  },
+  "000217": {
+    "name": "朱克兴",
+    "department_path": [
+      "硬件产品开发部"
+    ]
+  },
+  "000258": {
+    "name": "付真余",
+    "department_path": [
+      "系统架构设计部",
+      "风光产品线"
+    ]
+  },
+  "000261": {
+    "name": "方小芹",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "000276": {
+    "name": "尹仁杰",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000280": {
+    "name": "徐杨",
+    "department_path": [
+      "传感器产品组"
+    ]
+  },
+  "000286": {
+    "name": "丁涛涛",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "000290": {
+    "name": "陈天翔",
+    "department_path": [
+      "PHM振温算法研发部"
+    ]
+  },
+  "000307": {
+    "name": "吴建立",
+    "department_path": [
+      "石化风电开发组"
+    ]
+  },
+  "000309": {
+    "name": "魏倩倩",
+    "department_path": [
+      "应用软件测试组"
+    ]
+  },
+  "000313": {
+    "name": "刘生强",
+    "department_path": [
+      "通用设备开发组"
+    ]
+  },
+  "000315": {
+    "name": "陈默",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "000316": {
+    "name": "王怀",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "000318": {
+    "name": "吴方贵",
+    "department_path": [
+      "数据中心开发组"
+    ]
+  },
+  "000326": {
+    "name": "谢文奋",
+    "department_path": [
+      "系统架构设计部"
+    ]
+  },
+  "000341": {
+    "name": "牛玉浩",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "000353": {
+    "name": "孔令妹",
+    "department_path": [
+      "产品认证组"
+    ]
+  },
+  "000377": {
+    "name": "程石",
+    "department_path": [
+      "软件设计组"
+    ]
+  },
+  "000384": {
+    "name": "王安",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000389": {
+    "name": "马中金",
+    "department_path": [
+      "项目管理部"
+    ]
+  },
+  "000390": {
+    "name": "吕玄玄",
+    "department_path": [
+      "关键设备开发组"
+    ]
+  },
+  "000405": {
+    "name": "殷允杰",
+    "department_path": [
+      "软件平台产品组"
+    ]
+  },
+  "000406": {
+    "name": "汤洲",
+    "department_path": [
+      "软件产品运维组"
+    ]
+  },
+  "000408": {
+    "name": "刘晓艳",
+    "department_path": [
+      "应用软件测试组"
+    ]
+  },
+  "000410": {
+    "name": "王勇",
+    "department_path": [
+      "PHM振温算法研发部"
+    ]
+  },
+  "000415": {
+    "name": "张神林",
+    "department_path": [
+      "通用设备开发组"
+    ]
+  },
+  "000416": {
+    "name": "戎传林",
+    "department_path": [
+      "智慧输送系统重量级团队"
+    ]
+  },
+  "000468": {
+    "name": "张婷",
+    "department_path": [
+      "硬件产品开发部"
+    ]
+  },
+  "000476": {
+    "name": "刘云生",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "000479": {
+    "name": "邵艾晨",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "000481": {
+    "name": "胡挺然",
+    "department_path": [
+      "石化风电开发组"
+    ]
+  },
+  "000489": {
+    "name": "贾书东",
+    "department_path": [
+      "数据中心开发组"
+    ]
+  },
+  "000494": {
+    "name": "何梦蝶",
+    "department_path": [
+      "项目管理部"
+    ]
+  },
+  "000495": {
+    "name": "高田田",
+    "department_path": [
+      "软件设计组"
+    ]
+  },
+  "000496": {
+    "name": "薛情",
+    "department_path": [
+      "产品测试组",
+      "测试组"
+    ]
+  },
+  "000497": {
+    "name": "伍火艳",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "000512": {
+    "name": "熊增",
+    "department_path": [
+      "关键设备开发组"
+    ]
+  },
+  "000532": {
+    "name": "吴亚会",
+    "department_path": [
+      "硬件组",
+      "有线监测产品组"
+    ]
+  },
+  "000546": {
+    "name": "徐峰",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000548": {
+    "name": "蒋连杰",
+    "department_path": [
+      "软件产品运维组"
+    ]
+  },
+  "000550": {
+    "name": "吴汉杰",
+    "department_path": [
+      "自动化测试组"
+    ]
+  },
+  "000570": {
+    "name": "张俊杰",
+    "department_path": [
+      "软件设计组"
+    ]
+  },
+  "000571": {
+    "name": "周金锁",
+    "department_path": [
+      "通用设备开发组"
+    ]
+  },
+  "000572": {
+    "name": "祝雷",
+    "department_path": [
+      "风光产品线",
+      "物联网平台开发组"
+    ]
+  },
+  "000576": {
+    "name": "刘晨",
+    "department_path": [
+      "应用软件开发部"
+    ]
+  },
+  "000599": {
+    "name": "史权",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000600": {
+    "name": "范俊杰",
+    "department_path": [
+      "石化风电开发组"
+    ]
+  },
+  "000606": {
+    "name": "蒋全全",
+    "department_path": [
+      "风光产品线",
+      "硬件测试组"
+    ]
+  },
+  "000611": {
+    "name": "王袁翔",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000616": {
+    "name": "熊才俊",
+    "department_path": [
+      "风光产品线"
+    ]
+  },
+  "000620": {
+    "name": "彭阿英",
+    "department_path": [
+      "软件设计组"
+    ]
+  },
+  "000626": {
+    "name": "洪升",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "000633": {
+    "name": "王雷",
+    "department_path": [
+      "BSP开发组"
+    ]
+  },
+  "000637": {
+    "name": "张兴局",
+    "department_path": [
+      "通用设备开发组"
+    ]
+  },
+  "000641": {
+    "name": "邓鸿坤",
+    "department_path": [
+      "系统架构设计部"
+    ]
+  },
+  "000644": {
+    "name": "刘立焕",
+    "department_path": [
+      "数据中心开发组"
+    ]
+  },
+  "000647": {
+    "name": "陈思伟",
+    "department_path": [
+      "业务软件开发部"
+    ]
+  },
+  "000648": {
+    "name": "龚家凤",
+    "department_path": [
+      "软件产品运维组"
+    ]
+  },
+  "000650": {
+    "name": "张云霏",
+    "department_path": [
+      "软件平台测试组"
+    ]
+  },
+  "000654": {
+    "name": "张莹",
+    "department_path": [
+      "硬件产品开发部"
+    ]
+  },
+  "000673": {
+    "name": "骆皓月",
+    "department_path": [
+      "硬件组",
+      "无线监测产品组"
+    ]
+  },
+  "000682": {
+    "name": "王宪",
+    "department_path": [
+      "PHM开发组"
+    ]
+  },
+  "000711": {
+    "name": "王建正",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000712": {
+    "name": "朱家生",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "000713": {
+    "name": "朱庆龙",
+    "department_path": [
+      "硬件组",
+      "有线监测产品组"
+    ]
+  },
+  "000714": {
+    "name": "魏民",
+    "department_path": [
+      "智能算法部"
+    ]
+  },
+  "000725": {
+    "name": "陶孟伟",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "000726": {
+    "name": "刘珂",
+    "department_path": [
+      "软件平台测试组"
+    ]
+  },
+  "000732": {
+    "name": "费文华",
+    "department_path": [
+      "智能算法部",
+      "AI运营组"
+    ]
+  },
+  "000742": {
+    "name": "谢跃兵",
+    "department_path": [
+      "传感器产品组"
+    ]
+  },
+  "000775": {
+    "name": "高鹏飞",
+    "department_path": [
+      "硬件测试组"
+    ]
+  },
+  "000790": {
+    "name": "顾雪峰",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "000801": {
+    "name": "方敏",
+    "department_path": [
+      "传感器产品组"
+    ]
+  },
+  "000808": {
+    "name": "施小东",
+    "department_path": [
+      "有线监测产品组"
+    ]
+  },
+  "000810": {
+    "name": "饶金强",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "000814": {
+    "name": "柯军",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "000831": {
+    "name": "汪双顶",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "000834": {
+    "name": "吴钢",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "000836": {
+    "name": "周泉",
+    "department_path": [
+      "算法Lab组"
+    ]
+  },
+  "000840": {
+    "name": "王万喜",
+    "department_path": [
+      "算法组",
+      "关键设备开发组"
+    ]
+  },
+  "000841": {
+    "name": "赵士豪",
+    "department_path": [
+      "软件平台开发部"
+    ]
+  },
+  "000844": {
+    "name": "杨杰",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "000845": {
+    "name": "刘庆",
+    "department_path": [
+      "应用软件测试组"
+    ]
+  },
+  "000848": {
+    "name": "周晶晶",
+    "department_path": [
+      "项目管理部"
+    ]
+  },
+  "000850": {
+    "name": "叶健平",
+    "department_path": [
+      "通用设备开发组"
+    ]
+  },
+  "000854": {
+    "name": "杨佳佳",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "000863": {
+    "name": "孙乙恒",
+    "department_path": [
+      "巡检监测产品组"
+    ]
+  },
+  "000865": {
+    "name": "方勇",
+    "department_path": [
+      "关键设备开发组"
+    ]
+  },
+  "000883": {
+    "name": "沙思宇",
+    "department_path": [
+      "PHM开发组"
+    ]
+  },
+  "000885": {
+    "name": "黄黎明",
+    "department_path": [
+      "软件规划&视觉设计组"
+    ]
+  },
+  "000905": {
+    "name": "葛洋洋",
+    "department_path": [
+      "硬件测试组"
+    ]
+  },
+  "000906": {
+    "name": "朱国军",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "000914": {
+    "name": "许凯",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "000917": {
+    "name": "高荣杏",
+    "department_path": [
+      "硬件测试组"
+    ]
+  },
+  "000920": {
+    "name": "于广博",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "000944": {
+    "name": "胡杨",
+    "department_path": [
+      "风光产品线",
+      "PHM振温算法研发部"
+    ]
+  },
+  "000952": {
+    "name": "周攀",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "000992": {
+    "name": "俞宙翔",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "001020": {
+    "name": "郭力",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "001025": {
+    "name": "谭志兰",
+    "department_path": [
+      "算法组",
+      "关键设备开发组"
+    ]
+  },
+  "001027": {
+    "name": "宗承治",
+    "department_path": [
+      "智能算法部"
+    ]
+  },
+  "001028": {
+    "name": "黄俊",
+    "department_path": [
+      "软件产品运维组"
+    ]
+  },
+  "001035": {
+    "name": "张永生",
+    "department_path": [
+      "传感器产品组"
+    ]
+  },
+  "001042": {
+    "name": "周俊",
+    "department_path": [
+      "自动化测试组"
+    ]
+  },
+  "001046": {
+    "name": "邱子旋",
+    "department_path": [
+      "软件平台测试组"
+    ]
+  },
+  "001052": {
+    "name": "张培",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001057": {
+    "name": "郑永",
+    "department_path": [
+      "测试与集成验证部"
+    ]
+  },
+  "001061": {
+    "name": "薛远",
+    "department_path": [
+      "智慧输送系统重量级团队",
+      "算法AI组"
+    ]
+  },
+  "001065": {
+    "name": "桑伟",
+    "department_path": [
+      "项目管理部",
+      "风光产品线"
+    ]
+  },
+  "001075": {
+    "name": "王亚运",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001084": {
+    "name": "郜雄",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "001086": {
+    "name": "马昕",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "001087": {
+    "name": "戴含芳",
+    "department_path": [
+      "产品测试组",
+      "测试组"
+    ]
+  },
+  "001089": {
+    "name": "程真",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001090": {
+    "name": "段安东哲",
+    "department_path": [
+      "业务软件开发部"
+    ]
+  },
+  "001099": {
+    "name": "程启亮",
+    "department_path": [
+      "算法Lab组"
+    ]
+  },
+  "001107": {
+    "name": "丁锋",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "001117": {
+    "name": "陈升明",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "001132": {
+    "name": "李健",
+    "department_path": [
+      "有线&巡检产品组"
+    ]
+  },
+  "001136": {
+    "name": "徐爽",
+    "department_path": [
+      "产品解决方案开发部"
+    ]
+  },
+  "001143": {
+    "name": "张滔",
+    "department_path": [
+      "算法Lab组"
+    ]
+  },
+  "001148": {
+    "name": "鲁超军",
+    "department_path": [
+      "业务软件开发部"
+    ]
+  },
+  "001149": {
+    "name": "章东润",
+    "department_path": [
+      "项目管理部"
+    ]
+  },
+  "001154": {
+    "name": "许孝先",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001162": {
+    "name": "代云启",
+    "department_path": [
+      "硬件产品开发部"
+    ]
+  },
+  "001169": {
+    "name": "王刚",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "001170": {
+    "name": "韩大鹏",
+    "department_path": [
+      "产品认证组"
+    ]
+  },
+  "001187": {
+    "name": "张维新",
+    "department_path": [
+      "PHM开发组"
+    ]
+  },
+  "001208": {
+    "name": "吕远",
+    "department_path": [
+      "项目管理部",
+      "智慧输送系统重量级团队"
+    ]
+  },
+  "001220": {
+    "name": "黄丽标",
+    "department_path": [
+      "系统架构设计部"
+    ]
+  },
+  "001231": {
+    "name": "穆昊",
+    "department_path": [
+      "风光产品线"
+    ]
+  },
+  "001244": {
+    "name": "桂新全",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "001270": {
+    "name": "阳玉",
+    "department_path": [
+      "软件设计组"
+    ]
+  },
+  "001276": {
+    "name": "黄予",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "001291": {
+    "name": "朱亚伟",
+    "department_path": [
+      "智能策略开发组"
+    ]
+  },
+  "001292": {
+    "name": "施绍鲁",
+    "department_path": [
+      "项目管理部"
+    ]
+  },
+  "001295": {
+    "name": "贾光辉",
+    "department_path": [
+      "智能策略开发组"
+    ]
+  },
+  "001300": {
+    "name": "洪洋",
+    "department_path": [
+      "硬件测试组"
+    ]
+  },
+  "001302": {
+    "name": "石青钢",
+    "department_path": [
+      "有线产品开发组",
+      "嵌入式组"
+    ]
+  },
+  "001312": {
+    "name": "卢杰",
+    "department_path": [
+      "智能策略开发组"
+    ]
+  },
+  "001314": {
+    "name": "李海涛",
+    "department_path": [
+      "软件平台测试组"
+    ]
+  },
+  "001325": {
+    "name": "吕晶",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "001329": {
+    "name": "高兴俊",
+    "department_path": [
+      "产品认证组"
+    ]
+  },
+  "001330": {
+    "name": "周书楷",
+    "department_path": [
+      "研发中心"
+    ]
+  },
+  "001332": {
+    "name": "熊树海",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "001333": {
+    "name": "祁鹏",
+    "department_path": [
+      "算法Lab组"
+    ]
+  },
+  "001337": {
+    "name": "易岭",
+    "department_path": [
+      "产品认证组"
+    ]
+  },
+  "001340": {
+    "name": "杨蒙蒙",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "001342": {
+    "name": "许梦强",
+    "department_path": [
+      "关键设备开发组"
+    ]
+  },
+  "001350": {
+    "name": "张晋",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "001351": {
+    "name": "李非凡",
+    "department_path": [
+      "有线产品开发组"
+    ]
+  },
+  "001352": {
+    "name": "汪冬枝",
+    "department_path": [
+      "巡检监测产品组"
+    ]
+  },
+  "001359": {
+    "name": "王宝喜",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "001360": {
+    "name": "王聪",
+    "department_path": [
+      "无线监测产品组"
+    ]
+  },
+  "001366": {
+    "name": "张涛",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "001367": {
+    "name": "夏旭",
+    "department_path": [
+      "传感器产品组"
+    ]
+  },
+  "001368": {
+    "name": "孟源",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001374": {
+    "name": "蒋福临",
+    "department_path": [
+      "PHM开发组"
+    ]
+  },
+  "001375": {
+    "name": "王志成",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "001376": {
+    "name": "袁礼朝",
+    "department_path": [
+      "硬件测试组"
+    ]
+  },
+  "001382": {
+    "name": "刘金宇",
+    "department_path": [
+      "无线产品组"
+    ]
+  },
+  "001383": {
+    "name": "詹晨",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "001384": {
+    "name": "朱梦雨",
+    "department_path": [
+      "巡检产品开发组"
+    ]
+  },
+  "001385": {
+    "name": "孙福彪",
+    "department_path": [
+      "关键设备开发组"
+    ]
+  },
+  "001393": {
+    "name": "权家友",
+    "department_path": [
+      "巡检产品开发组"
+    ]
+  },
+  "001398": {
+    "name": "徐海",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "001399": {
+    "name": "王森",
+    "department_path": [
+      "无线监测产品组"
+    ]
+  },
+  "001405": {
+    "name": "史俊彪",
+    "department_path": [
+      "数据中心开发组"
+    ]
+  },
+  "001406": {
+    "name": "周宗财",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "001407": {
+    "name": "周飞",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001416": {
+    "name": "吴群群",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "001417": {
+    "name": "李志远",
+    "department_path": [
+      "算法Lab组"
+    ]
+  },
+  "001423": {
+    "name": "刘奎响",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001425": {
+    "name": "丁锐",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001434": {
+    "name": "张超",
+    "department_path": [
+      "工艺开发组"
+    ]
+  },
+  "001441": {
+    "name": "方逸群",
+    "department_path": [
+      "智能策略开发组"
+    ]
+  },
+  "001449": {
+    "name": "王帅",
+    "department_path": [
+      "软件设计组"
+    ]
+  },
+  "001463": {
+    "name": "周勇",
+    "department_path": [
+      "软件产品运维组"
+    ]
+  },
+  "001466": {
+    "name": "商隽永",
+    "department_path": [
+      "巡检产品开发组"
+    ]
+  },
+  "001480": {
+    "name": "黄伟胜",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "001481": {
+    "name": "杨劲寒",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "001482": {
+    "name": "董瑞峰",
+    "department_path": [
+      "软件规划&视觉设计组"
+    ]
+  },
+  "001490": {
+    "name": "徐洋",
+    "department_path": [
+      "巡检产品开发组"
+    ]
+  },
+  "001499": {
+    "name": "张义方",
+    "department_path": [
+      "有线产品开发组"
+    ]
+  },
+  "001501": {
+    "name": "王逸飞",
+    "department_path": [
+      "算法AI组"
+    ]
+  },
+  "001502": {
+    "name": "张天哲",
+    "department_path": [
+      "有线产品开发组",
+      "嵌入式组"
+    ]
+  },
+  "001504": {
+    "name": "刘海洋",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "001505": {
+    "name": "李志翔",
+    "department_path": [
+      "软件产品开发组"
+    ]
+  },
+  "001506": {
+    "name": "王磊",
+    "department_path": [
+      "物联网平台开发组"
+    ]
+  },
+  "001507": {
+    "name": "宗紫琪",
+    "department_path": [
+      "通用设备开发组"
+    ]
+  },
+  "001508": {
+    "name": "饶宇",
+    "department_path": [
+      "AI运营组",
+      "软件产品开发组"
+    ]
+  },
+  "001509": {
+    "name": "汪宇虹",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "001514": {
+    "name": "常鑫",
+    "department_path": [
+      "智慧输送系统重量级团队"
+    ]
+  },
+  "001551": {
+    "name": "刘骏",
+    "department_path": [
+      "应用软件测试组"
+    ]
+  },
+  "001556": {
+    "name": "陈鹏",
+    "department_path": [
+      "智能策略开发组"
+    ]
+  },
+  "001557": {
+    "name": "王广",
+    "department_path": [
+      "智能策略开发组"
+    ]
+  },
+  "001559": {
+    "name": "李艳庆",
+    "department_path": [
+      "有线产品开发组"
+    ]
+  },
+  "001560": {
+    "name": "王子强",
+    "department_path": [
+      "无线产品开发组"
+    ]
+  },
+  "001564": {
+    "name": "曾昱",
+    "department_path": [
+      "软件产品部"
+    ]
+  },
+  "001565": {
+    "name": "蔡传东",
+    "department_path": [
+      "有线产品开发组",
+      "嵌入式组"
+    ]
+  },
+  "001566": {
+    "name": "黄继源",
+    "department_path": [
+      "智慧输送系统重量级团队"
+    ]
+  },
+  "001568": {
+    "name": "刘天浩",
+    "department_path": [
+      "巡检产品开发组"
+    ]
+  },
+  "001569": {
+    "name": "王睿康",
+    "department_path": [
+      "算法组",
+      "关键设备开发组"
+    ]
+  },
+  "001582": {
+    "name": "沈坤",
+    "department_path": [
+      "有线产品开发组",
+      "嵌入式组"
+    ]
+  },
+  "001585": {
+    "name": "王佳东",
+    "department_path": [
+      "软件产品部"
+    ]
+  },
+  "001587": {
+    "name": "高彬",
+    "department_path": [
+      "有线产品开发组",
+      "嵌入式组"
+    ]
+  },
+  "001592": {
+    "name": "张诗洁",
+    "department_path": [
+      "软件产品部"
+    ]
+  },
+  "001595": {
+    "name": "仝磊",
+    "department_path": [
+      "石化风电开发组"
+    ]
+  },
+  "001599": {
+    "name": "徐祥",
+    "department_path": [
+      "机械结构开发组"
+    ]
+  },
+  "001604": {
+    "name": "徐鹏",
+    "department_path": [
+      "硬件测试组"
+    ]
+  },
+  "001622": {
+    "name": "周成",
+    "department_path": [
+      "产品测试组"
+    ]
+  },
+  "001625": {
+    "name": "刘振",
+    "department_path": [
+      "工艺开发组"
+    ]
+  },
+  "001626": {
+    "name": "张世保",
+    "department_path": [
+      "产品解决方案开发部"
+    ]
+  },
+  "001628": {
+    "name": "张华健",
+    "department_path": [
+      "BSP开发组"
+    ]
+  },
+  "800000211": {
+    "name": "范俊",
+    "department_path": [
+      "硬件产品部"
+    ]
+  },
+  "900009335": {
+    "name": "汪继文",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "900009344": {
+    "name": "李嘉鹏",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "900009397": {
+    "name": "李佳栋",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "900009450": {
+    "name": "丁聪聪",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "900009455": {
+    "name": "王浩杰",
+    "department_path": [
+      "煤炭轨交有色开发组"
+    ]
+  },
+  "900009462": {
+    "name": "戚敬锐",
+    "department_path": [
+      "软件产品运维组"
+    ]
+  },
+  "900009467": {
+    "name": "王泽",
+    "department_path": [
+      "软件规划&视觉设计组"
+    ]
+  },
+  "900009625": {
+    "name": "王子铭",
+    "department_path": [
+      "软件平台开发部"
+    ]
+  },
+  "900009632": {
+    "name": "唐有慧",
+    "department_path": [
+      "智能算法部"
+    ]
+  },
+  "900009633": {
+    "name": "任玉婷",
+    "department_path": [
+      "智能算法部"
+    ]
+  },
+  "900009646": {
+    "name": "赵奇",
+    "department_path": [
+      "智能算法部"
+    ]
+  },
+  "900009647": {
+    "name": "汪龙凡",
+    "department_path": [
+      "钢铁水泥开发组"
+    ]
+  },
+  "900009651": {
+    "name": "张扬",
+    "department_path": [
+      "应用软件开发部"
+    ]
+  },
+  "900009653": {
+    "name": "胡志斌",
+    "department_path": [
+      "测试与集成验证部"
+    ]
+  },
+  "900009656": {
+    "name": "王开源",
+    "department_path": [
+      "软件产品部"
+    ]
+  },
+  "900009659": {
+    "name": "吴世宁",
+    "department_path": [
+      "算法Lab组"
+    ]
+  },
+  "900009660": {
+    "name": "王先觉",
+    "department_path": [
+      "PHM振温算法研发部"
+    ]
+  },
+  "900009661": {
+    "name": "葛孝凯",
+    "department_path": [
+      "数据中心开发组"
+    ]
+  },
+  "900009663": {
+    "name": "闫永友",
+    "department_path": [
+      "石化风电开发组"
+    ]
+  },
+  "900009664": {
+    "name": "刘九章",
+    "department_path": [
+      "测试与集成验证部"
+    ]
+  },
+  "900009666": {
+    "name": "王宁可",
+    "department_path": [
+      "测试与集成验证部"
+    ]
+  },
+  "900009667": {
+    "name": "涂恒睿",
+    "department_path": [
+      "测试与集成验证部"
+    ]
+  },
+  "900009668": {
+    "name": "孙佳澍",
+    "department_path": [
+      "智能算法部"
+    ]
+  }
+}

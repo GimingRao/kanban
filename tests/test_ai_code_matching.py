@@ -25,7 +25,7 @@ def test_extract_added_lines_from_diff_ignores_headers_and_blanks() -> None:
 
 
 def test_match_commit_lines_with_ai_matches_tab_space_equivalent_line() -> None:
-    commit = SimpleNamespace(commit_sha="abc12345")
+    commit = SimpleNamespace(commit_url="abc12345")
     commit_diff = "@@ -1,0 +1,1\n+\tfoo()"
     ai_lines = [
         AICodeLine(
@@ -40,7 +40,7 @@ def test_match_commit_lines_with_ai_matches_tab_space_equivalent_line() -> None:
 
 
 def test_match_commit_lines_with_ai_does_not_double_count_same_ai_line() -> None:
-    commit = SimpleNamespace(commit_sha="def67890")
+    commit = SimpleNamespace(commit_url="def67890")
     commit_diff = "@@ -1,0 +1,2\n+foo\n+foo"
     ai_lines = [
         AICodeLine(

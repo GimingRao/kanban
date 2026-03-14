@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import Any
 
@@ -7,13 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
-from app.domain.ai_code_consumer.parser import MessageParser
-from app.domain.ai_code_consumer.storage import Storage
+from app.domain.ai_code_events import AICodeEventParser, AICodeEventStorage
 
 router = APIRouter(prefix="/api/v1/ai-code-events", tags=["ai-code-events"])
 
 
 class GitPayload(BaseModel):
+    """AI 代码事件中的 Git 上下文字段。"""
+
     model_config = ConfigDict(populate_by_name=True)
 
     repo_name: str
@@ -22,17 +23,23 @@ class GitPayload(BaseModel):
 
 
 class FilePayload(BaseModel):
+    """AI 代码事件中的文件变更字段。"""
+
     path: str
     operation: str | None = None
 
 
 class ChangesPayload(BaseModel):
+    """AI 代码事件中的代码变更字段。"""
+
     added_content: str
     added: int | None = None
     removed: int | None = None
 
 
 class AICodeEventPayload(BaseModel):
+    """AI 代码事件 HTTP 入库接口的请求体。"""
+
     model_config = ConfigDict(populate_by_name=True)
 
     event_id: str
@@ -47,8 +54,8 @@ class AICodeEventPayload(BaseModel):
 
 
 def _payload_to_parser_dict(payload: AICodeEventPayload) -> dict[str, Any]:
-    data = payload.model_dump(mode="python", by_alias=True)
-    return data
+    """将 Pydantic 请求对象转换为解析器可消费的字典。"""
+    return payload.model_dump(mode="python", by_alias=True)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -57,7 +64,8 @@ def ingest_ai_code_event(
     response: Response,
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    parser = MessageParser()
+    """接收单条 AI 代码事件并落库。"""
+    parser = AICodeEventParser()
     parsed = parser.parse_payload(_payload_to_parser_dict(payload))
 
     if parsed.is_discarded:
@@ -78,7 +86,7 @@ def ingest_ai_code_event(
             },
         )
 
-    storage = Storage()
+    storage = AICodeEventStorage()
     record = storage.store_ai_code_event(session, parsed)
     if record is None:
         session.rollback()

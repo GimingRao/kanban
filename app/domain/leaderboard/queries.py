@@ -10,12 +10,8 @@ from app.core.models import CommitStat, DailyStat, Department, User
 
 
 def _month_range_filter(column: Any, start_date: date, end_date: date) -> Any:
-    """Build year/month range filter compatible with current logic."""
-    return and_(
-        func.extract("year", column) == start_date.year,
-        func.extract("month", column) >= start_date.month,
-        func.extract("month", column) <= end_date.month,
-    )
+    """统一使用左闭右开的时间窗口，避免月末聚合越界。"""
+    return and_(column >= start_date, column < end_date)
 
 
 def get_department_leaderboard_data(
@@ -29,7 +25,7 @@ def get_department_leaderboard_data(
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    """Query department leaderboard data with total count and paging."""
+    """查询部门排行榜数据。"""
     dept_query = select(Department.id)
 
     if parent_id is not None:
@@ -38,9 +34,7 @@ def get_department_leaderboard_data(
     if level is not None:
         if level == 2:
             parent = aliased(Department)
-            dept_query = dept_query.join(parent, Department.parent_id == parent.id).where(
-                parent.parent_id.is_(None)
-            )
+            dept_query = dept_query.join(parent, Department.parent_id == parent.id).where(parent.parent_id.is_(None))
         elif level == 3:
             parent = aliased(Department)
             grandparent = aliased(Department)
@@ -52,16 +46,12 @@ def get_department_leaderboard_data(
         else:
             return {"total": 0, "rows": []}
 
-
     dept_ids = session.execute(dept_query).scalars().all()
     if not dept_ids:
         return {"total": 0, "rows": []}
 
     total_lines_subq = (
-        select(
-            DailyStat.user_id,
-            func.sum(DailyStat.added).label("total_lines"),
-        )
+        select(DailyStat.user_id, func.sum(DailyStat.added).label("total_lines"))
         .where(_month_range_filter(DailyStat.day, start_date, end_date))
     )
     if repo_id is not None:
@@ -69,10 +59,7 @@ def get_department_leaderboard_data(
     total_lines_cte = total_lines_subq.group_by(DailyStat.user_id).subquery()
 
     ai_lines_subq = (
-        select(
-            CommitStat.user_id,
-            func.sum(CommitStat.ai_generated_lines).label("ai_lines"),
-        )
+        select(CommitStat.user_id, func.sum(CommitStat.ai_generated_lines).label("ai_lines"))
         .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
     )
     if repo_id is not None:
@@ -104,10 +91,7 @@ def get_department_leaderboard_data(
         .select_from(target_dept)
         .outerjoin(
             descendant_dept,
-            or_(
-                descendant_dept.id == target_dept.id,
-                descendant_dept.parent_id == target_dept.id,
-            ),
+            or_(descendant_dept.id == target_dept.id, descendant_dept.parent_id == target_dept.id),
         )
         .outerjoin(User, User.department_id == descendant_dept.id)
         .outerjoin(total_lines_cte, total_lines_cte.c.user_id == User.id)
@@ -157,7 +141,7 @@ def get_user_leaderboard_data(
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    """Query user leaderboard data with search, total count and paging."""
+    """查询用户排行榜数据。"""
     user_query = select(User.id)
 
     if department_id is not None:
@@ -169,9 +153,7 @@ def get_user_leaderboard_data(
 
     if search is not None:
         like_pattern = f"%{search}%"
-        user_query = user_query.where(
-            or_(User.name.ilike(like_pattern), User.username.ilike(like_pattern))
-        )
+        user_query = user_query.where(or_(User.name.ilike(like_pattern), User.git_name.ilike(like_pattern)))
 
     user_ids = session.execute(user_query).scalars().all()
     if not user_ids:
@@ -215,9 +197,8 @@ def get_user_leaderboard_data(
     base_query = (
         select(
             User.id,
-            User.gitlab_user_id,
             User.name,
-            User.username,
+            User.git_name,
             Department.id.label("dept_id"),
             Department.name.label("dept_name"),
             total_expr.label("total_lines"),
@@ -248,9 +229,8 @@ def get_user_leaderboard_data(
     formatted_rows = [
         {
             "user_id": row.id,
-            "gitlab_user_id": row.gitlab_user_id,
             "name": row.name,
-            "username": row.username,
+            "git_name": row.git_name,
             "dept_id": row.dept_id,
             "dept_name": row.dept_name,
             "total_lines": int(row.total_lines or 0),

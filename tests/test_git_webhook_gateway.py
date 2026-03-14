@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from git_webhook_gateway.app.services.event_builder import build_commit_events, extract_push_context
+
+
+class _FakeCommit:
+    def __init__(self) -> None:
+        self.message = "feat: add api"
+        self.author_name = "Alice"
+        self.author_email = "alice@example.com"
+        self.committed_date = "2026-03-12T10:00:00+08:00"
+        self.web_url = "https://gitlab.example.com/group/project/-/commit/abc123"
+
+
+class _FakeGitLabService:
+    def get_commit(self, commit_sha: str) -> _FakeCommit:
+        assert commit_sha == "abc123"
+        return _FakeCommit()
+
+    def get_commit_diff(self, commit_sha: str) -> list[dict[str, object]]:
+        assert commit_sha == "abc123"
+        return [
+            {
+                "old_path": "app/main.py",
+                "new_path": "app/main.py",
+                "diff": "@@ -1 +1 @@\n-print(1)\n+print(2)",
+            }
+        ]
+
+
+def test_extract_push_context_builds_delivery_and_commit_shas() -> None:
+    headers = {"X-Gitlab-Event": "Push Hook", "X-Gitlab-Event-UUID": "evt-1"}
+    payload = {
+        "project": {"web_url": "https://gitlab.example.com/group/project"},
+        "ref": "refs/heads/main",
+        "before": "old",
+        "after": "new",
+        "total_commits_count": 1,
+        "commits": [{"id": "abc123"}],
+    }
+
+    context = extract_push_context(headers, payload)
+
+    assert context.delivery_id == "evt-1"
+    assert context.branch == "main"
+    assert context.commit_shas == ["abc123"]
+
+
+def test_build_commit_events_outputs_new_structure() -> None:
+    events = build_commit_events(
+        repo_name="demo",
+        repo_url="https://gitlab.example.com/group/project",
+        delivery_id="evt-1",
+        commit_shas=["abc123"],
+        gitlab_service=_FakeGitLabService(),
+    )
+
+    assert len(events) == 1
+    event = events[0]
+    assert event.event_id == "evt-1:1"
+    assert event.repo.name == "demo"
+    assert event.commit.url.endswith("/commit/abc123")
+    assert event.author.email == "alice@example.com"
+    assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
+    assert event.diffs[0].file_path == "app/main.py"

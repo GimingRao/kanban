@@ -1,4 +1,4 @@
-"""Commits domain queries."""
+﻿"""Commits domain queries."""
 
 from datetime import date
 from typing import Any
@@ -68,14 +68,14 @@ def get_commits_by_department(
     base_query = (
         select(
             CommitStat.id.label("commit_id"),
-            CommitStat.commit_sha,
+            CommitStat.commit_url,
             CommitStat.message,
             CommitStat.committed_at,
             CommitStat.additions,
             CommitStat.files_changed,
             CommitStat.ai_generated_lines,
             User.id.label("user_id"),
-            User.username,
+            User.git_name,
             User.name.label("user_name"),
             Department.id.label("dept_id"),
             Department.name.label("dept_name"),
@@ -119,14 +119,14 @@ def get_commits_by_department(
             {
                 "commit": {
                     "id": int(row.commit_id),
-                    "sha": row.commit_sha,
+                    "url": row.commit_url,
                     "message": row.message or "",
                     "committed_at": row.committed_at,
                 },
                 "user": {
                     "id": int(row.user_id),
                     "name": row.user_name or "",
-                    "username": row.username,
+                    "git_name": row.git_name,
                     "department": {
                         "id": int(row.dept_id) if row.dept_id is not None else -1,
                         "name": row.dept_name or "未分配部门",
@@ -212,14 +212,14 @@ def get_commits_by_repo(
     base_query = (
         select(
             CommitStat.id.label("commit_id"),
-            CommitStat.commit_sha,
+            CommitStat.commit_url,
             CommitStat.message,
             CommitStat.committed_at,
             CommitStat.additions,
             CommitStat.files_changed,
             CommitStat.ai_generated_lines,
             User.id.label("user_id"),
-            User.username,
+            User.git_name,
             User.name.label("user_name"),
             Department.id.label("dept_id"),
             Department.name.label("dept_name"),
@@ -263,14 +263,14 @@ def get_commits_by_repo(
             {
                 "commit": {
                     "id": int(row.commit_id),
-                    "sha": row.commit_sha,
+                    "url": row.commit_url,
                     "message": row.message or "",
                     "committed_at": row.committed_at,
                 },
                 "user": {
                     "id": int(row.user_id),
                     "name": row.user_name or "",
-                    "username": row.username,
+                    "git_name": row.git_name,
                     "department": {
                         "id": int(row.dept_id) if row.dept_id is not None else -1,
                         "name": row.dept_name or "未分配部门",
@@ -347,14 +347,14 @@ def get_commits_by_user(
     base_query = (
         select(
             CommitStat.id.label("commit_id"),
-            CommitStat.commit_sha,
+            CommitStat.commit_url,
             CommitStat.message,
             CommitStat.committed_at,
             CommitStat.additions,
             CommitStat.files_changed,
             CommitStat.ai_generated_lines,
             User.id.label("user_id"),
-            User.username,
+            User.git_name,
             User.name.label("user_name"),
             Department.id.label("dept_id"),
             Department.name.label("dept_name"),
@@ -398,14 +398,14 @@ def get_commits_by_user(
             {
                 "commit": {
                     "id": int(row.commit_id),
-                    "sha": row.commit_sha,
+                    "url": row.commit_url,
                     "message": row.message or "",
                     "committed_at": row.committed_at,
                 },
                 "user": {
                     "id": int(row.user_id),
                     "name": row.user_name or "",
-                    "username": row.username,
+                    "git_name": row.git_name,
                     "department": {
                         "id": int(row.dept_id) if row.dept_id is not None else -1,
                         "name": row.dept_name or "未分配部门",
