@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
 
@@ -11,9 +11,17 @@ from git_webhook_gateway.app.services.gitlab_client import GitLabService
 router = APIRouter(prefix="/webhooks/gitlab", tags=["gitlab-webhook-gateway"])
 
 
+def _normalize_repo_url(url: str) -> str:
+    """标准化仓库 URL，兼容尾部斜杠与 .git 后缀。"""
+    normalized = (url or "").strip().rstrip("/")
+    if normalized.endswith(".git"):
+        normalized = normalized[:-4]
+    return normalized
+
+
 def build_router(settings: GatewaySettings) -> APIRouter:
     """根据配置构建路由。"""
-    repo_by_url = {item.web_url.rstrip("/"): item for item in settings.repos}
+    repo_by_url = {_normalize_repo_url(item.web_url): item for item in settings.repos}
     downstream = DownstreamClient(
         base_url=settings.downstream.base_url,
         ingest_path=settings.downstream.ingest_path,
@@ -39,7 +47,7 @@ def build_router(settings: GatewaySettings) -> APIRouter:
 
         headers = {key: value for key, value in request.headers.items()}
         context = extract_push_context(headers, payload)
-        repo_settings = repo_by_url.get(context.project_web_url.rstrip("/"))
+        repo_settings = repo_by_url.get(_normalize_repo_url(context.project_web_url))
         if repo_settings is None:
             raise HTTPException(status_code=404, detail="Repo not configured")
 

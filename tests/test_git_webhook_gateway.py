@@ -1,7 +1,8 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from datetime import datetime
 
+from git_webhook_gateway.app.api.webhooks import _normalize_repo_url
 from git_webhook_gateway.app.services.event_builder import build_commit_events, extract_push_context
 
 
@@ -65,3 +66,9 @@ def test_build_commit_events_outputs_new_structure() -> None:
     assert event.author.email == "alice@example.com"
     assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
     assert event.diffs[0].file_path == "app/main.py"
+
+
+def test_normalize_repo_url_handles_git_suffix_and_trailing_slash() -> None:
+    """验证仓库 URL 归一化可兼容 .git 和尾部斜杠。"""
+    assert _normalize_repo_url("http://172.16.0.9:30000/comm-plat/handle-data.git") == "http://172.16.0.9:30000/comm-plat/handle-data"
+    assert _normalize_repo_url("http://172.16.0.9:30000/comm-plat/handle-data/") == "http://172.16.0.9:30000/comm-plat/handle-data"
