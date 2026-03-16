@@ -1,6 +1,6 @@
 """将 AI 代码记录的仓库关联从 repo_id 切换为 repo_name。
 
-Revision ID: 0008_ai_code_records_use_repo_name
+Revision ID: 0008_ai_code_repo_name
 Revises: 0007_add_mcp_services
 Create Date: 2026-03-16
 """
@@ -10,7 +10,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0008_ai_code_records_use_repo_name"
+revision = "0008_ai_code_repo_name"
 down_revision = "0007_add_mcp_services"
 branch_labels = None
 depends_on = None
