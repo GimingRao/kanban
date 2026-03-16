@@ -14,6 +14,13 @@ class _FakeCommit:
         self.author_email = "alice@example.com"
         self.committed_date = "2026-03-12T10:00:00+08:00"
         self.web_url = "https://gitlab.example.com/group/project/-/commit/abc123"
+        self.parent_ids = ["parent-1"]
+
+
+class _FakeMergeCommit(_FakeCommit):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parent_ids = ["parent-1", "parent-2"]
 
 
 class _FakeGitLabService:
@@ -40,6 +47,15 @@ class _FakeGitLabServiceWithEmptyDiff:
     def get_commit_diff(self, commit_sha: str) -> list[dict[str, object]]:
         assert commit_sha == "abc123"
         return []
+
+
+class _FakeGitLabServiceWithMergeCommit:
+    def get_commit(self, commit_sha: str) -> _FakeMergeCommit:
+        assert commit_sha == "abc123"
+        return _FakeMergeCommit()
+
+    def get_commit_diff(self, commit_sha: str) -> list[dict[str, object]]:
+        raise AssertionError("merge commit should be skipped before diff is fetched")
 
 
 class _FakeCompareService:
@@ -97,6 +113,19 @@ def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithEmptyDiff(),
+    )
+
+    assert events == []
+
+
+def test_build_commit_events_skips_merge_commit() -> None:
+    """验证 merge commit 不会被下发到中心服务。"""
+    events = build_commit_events(
+        repo_name="demo",
+        repo_url="https://gitlab.example.com/group/project",
+        delivery_id="evt-1",
+        commit_shas=["abc123"],
+        gitlab_service=_FakeGitLabServiceWithMergeCommit(),
     )
 
     assert events == []

@@ -52,6 +52,12 @@ def resolve_commit_shas(context: GitLabPushContext, gitlab_service: GitLabServic
     return compared_shas or commit_shas
 
 
+def _is_merge_commit(commit: object) -> bool:
+    """判断当前提交是否为 merge commit。"""
+    parent_ids = getattr(commit, "parent_ids", None) or []
+    return len(parent_ids) > 1
+
+
 def build_commit_events(
     *,
     repo_name: str,
@@ -64,6 +70,9 @@ def build_commit_events(
     events: list[CommitEvent] = []
     for commit_sha in commit_shas:
         commit = gitlab_service.get_commit(commit_sha)
+        # merge commit 不下发到中心，避免把合并提交当成普通代码提交统计。
+        if _is_merge_commit(commit):
+            continue
         diff_items = gitlab_service.get_commit_diff(commit_sha)
         # 空 diff 提交直接跳过，避免触发 CommitEvent 对 diffs 的非空校验导致 500。
         commit_diffs = [
