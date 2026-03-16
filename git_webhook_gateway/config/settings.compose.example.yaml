@@ -9,5 +9,6 @@ repos:
 downstream:
   base_url: http://kanban:8100
   ingest_path: /api/v1/commits/ingest
+  exists_path: /api/v1/commits/exists
   auth_token: null
   timeout_seconds: 10

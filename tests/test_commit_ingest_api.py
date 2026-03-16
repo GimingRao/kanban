@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.api import create_app
+from app.core.db import Base
+from app.core.models import CommitStat, Repo, User
+
+TEST_DATABASE_URL = "sqlite:///./test_commit_ingest_api.db"
+engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@pytest.fixture
+def db_session() -> Session:
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture
+def client(db_session: Session) -> TestClient:
+    from app.api.dependencies import get_db_session
+
+    app = create_app()
+    app.dependency_overrides[get_db_session] = lambda: db_session
+    return TestClient(app)
+
+
+def _seed_commit(db_session: Session, commit_url: str) -> None:
+    """写入一条 commit 记录，供 exists 接口测试使用。"""
+    repo = Repo(repo_key="gateway-demo", name="Gateway Demo", web_url="https://gitlab.example.com/group/project")
+    user = User(git_name="alice", name="Alice", email="alice@example.com", worker_id="worker-alice")
+    db_session.add_all([repo, user])
+    db_session.flush()
+    db_session.add(
+        CommitStat(
+            repo_id=repo.id,
+            user_id=user.id,
+            commit_url=commit_url,
+            patch_fingerprint="fp-1",
+            committed_at=datetime(2026, 3, 16, 10, 0, 0),
+            additions=10,
+            files_changed=1,
+            message="feat: seed commit",
+        )
+    )
+    db_session.commit()
+
+
+def test_check_commits_exist_returns_existing_commit_urls(client: TestClient, db_session: Session) -> None:
+    """验证 exists 接口只返回数据库中已存在的 commit_url。"""
+    existing_url = "https://gitlab.example.com/group/project/-/commit/abc123"
+    missing_url = "https://gitlab.example.com/group/project/-/commit/def456"
+    _seed_commit(db_session, existing_url)
+
+    response = client.post(
+        "/api/v1/commits/exists",
+        json={"commit_urls": [existing_url, missing_url]},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"existing_commit_urls": [existing_url]}
+
+
+def test_check_commits_exist_rejects_empty_commit_urls(client: TestClient) -> None:
+    """验证 exists 接口会拒绝空的 commit_url 列表。"""
+    response = client.post("/api/v1/commits/exists", json={"commit_urls": ["", "   "]})
+
+    assert response.status_code == 422

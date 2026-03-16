@@ -4,7 +4,13 @@ from datetime import datetime
 
 from git_webhook_gateway.app.api.webhooks import _normalize_repo_url
 from git_webhook_gateway.app.schemas import GitLabPushContext
-from git_webhook_gateway.app.services.event_builder import build_commit_events, extract_push_context, resolve_commit_shas
+from git_webhook_gateway.app.services.event_builder import (
+    build_commit_events,
+    build_commit_url,
+    extract_push_context,
+    filter_existing_commit_shas,
+    resolve_commit_shas,
+)
 
 
 class _FakeCommit:
@@ -103,6 +109,22 @@ def test_build_commit_events_outputs_new_structure() -> None:
     assert event.author.email == "alice@example.com"
     assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
     assert event.diffs[0].file_path == "app/main.py"
+
+
+def test_build_commit_url_strips_git_suffix() -> None:
+    """验证预过滤阶段生成的 commit URL 与主服务入库值一致。"""
+    assert build_commit_url("https://gitlab.example.com/group/project.git", "abc123") == "https://gitlab.example.com/group/project/-/commit/abc123"
+
+
+def test_filter_existing_commit_shas_skips_commits_already_in_main_service() -> None:
+    """验证 gateway 会在构建事件前过滤主服务中已存在的提交。"""
+    filtered = filter_existing_commit_shas(
+        repo_url="https://gitlab.example.com/group/project.git",
+        commit_shas=["abc123", "def456"],
+        existing_commit_urls={"https://gitlab.example.com/group/project/-/commit/abc123"},
+    )
+
+    assert filtered == ["def456"]
 
 
 def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:

@@ -27,6 +27,7 @@ class DownstreamSettings(BaseModel):
 
     base_url: str = "http://localhost:8100"
     ingest_path: str = "/api/v1/commits/ingest"
+    exists_path: str = "/api/v1/commits/exists"
     auth_token: str | None = None
     timeout_seconds: float = 10.0
 

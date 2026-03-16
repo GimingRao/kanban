@@ -58,6 +58,30 @@ def _is_merge_commit(commit: object) -> bool:
     return len(parent_ids) > 1
 
 
+def build_commit_url(repo_url: str, commit_sha: str) -> str:
+    """根据仓库地址和 commit SHA 生成主服务侧使用的 commit URL。"""
+    normalized_repo_url = repo_url.strip().rstrip("/")
+    if normalized_repo_url.endswith(".git"):
+        normalized_repo_url = normalized_repo_url[:-4]
+    return f"{normalized_repo_url}/-/commit/{commit_sha}"
+
+
+def filter_existing_commit_shas(
+    *,
+    repo_url: str,
+    commit_shas: Iterable[str],
+    existing_commit_urls: set[str],
+) -> list[str]:
+    """根据主服务返回的已存在 commit_url 过滤掉重复提交。"""
+    filtered_commit_shas: list[str] = []
+    for commit_sha in commit_shas:
+        commit_url = build_commit_url(repo_url, commit_sha)
+        if commit_url in existing_commit_urls:
+            continue
+        filtered_commit_shas.append(commit_sha)
+    return filtered_commit_shas
+
+
 def build_commit_events(
     *,
     repo_name: str,
@@ -93,7 +117,7 @@ def build_commit_events(
             or getattr(commit, "committed_date", None)
             or getattr(commit, "created_at", None)
         )
-        commit_url = str(getattr(commit, "web_url", "") or f"{repo_url.rstrip('/')}/-/commit/{commit_sha}")
+        commit_url = str(getattr(commit, "web_url", "") or build_commit_url(repo_url, commit_sha))
         events.append(
             CommitEvent(
                 event_id=f"{delivery_id}:{len(events) + 1}",
