@@ -101,6 +101,6 @@ def ingest_ai_code_event(
         "event_id": record.event_id,
         "record_id": record.id,
         "user_id": record.user_id,
-        "repo_id": record.repo_id,
+        "repo_name": record.repo_name,
         "lines_added_total": record.lines_added_total,
     }

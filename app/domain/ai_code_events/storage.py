@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.models import AICodeLine, AICodeRecord
 from app.domain.ai_code_events.line_extractor import extract_added_lines
 from app.domain.ai_code_events.parser import ParsedAICodeEvent
-from app.domain.users import resolve_repo, resolve_user
+from app.domain.users import resolve_user
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,6 @@ class AICodeEventStorage:
                 logger.info("Duplicate event_id skipped: %s", parsed.event_id)
                 return None
 
-            repo = resolve_repo(session, repo_name=parsed.repo_name)
             user = resolve_user(
                 session,
                 git_name=parsed.user_name,
@@ -64,7 +63,7 @@ class AICodeEventStorage:
                 worker_id=parsed.worker_id,
                 ai_tool=parsed.ai_tool,
                 timestamp=parsed.timestamp,
-                repo_id=repo.id if repo else None,
+                repo_name=parsed.repo_name,
                 user_id=user.id,
                 file_path=parsed.file_path,
                 diff_content=parsed.diff_content,
@@ -78,9 +77,9 @@ class AICodeEventStorage:
 
             self._records_stored += 1
             logger.info(
-                "Stored AI code record %s (repo_id: %s, user_id: %s, lines: %s)",
+                "Stored AI code record %s (repo_name: %s, user_id: %s, lines: %s)",
                 record.event_id,
-                record.repo_id,
+                record.repo_name,
                 record.user_id,
                 len(added_lines),
             )

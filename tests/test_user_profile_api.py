@@ -65,9 +65,9 @@ def _seed_profile_data(db_session: Session) -> dict[str, int]:
 
     db_session.add_all(
         [
-            AICodeRecord(event_id="evt-1", worker_id="worker-1", ai_tool="claude-code", timestamp=datetime(2026, 2, 13, 9, 0, 0), repo_id=repo_1.id, user_id=user.id, file_path="app/main.py", diff_content=long_diff, lines_added_total=120, status="partially_matched"),
-            AICodeRecord(event_id="evt-2", worker_id="worker-1", ai_tool="cursor", timestamp=datetime(2026, 2, 12, 8, 30, 0), repo_id=repo_1.id, user_id=user.id, file_path="app/api/routes.py", diff_content="+short line", lines_added_total=1, status="fully_matched"),
-            AICodeRecord(event_id="evt-3", worker_id="worker-2", ai_tool="claude-code", timestamp=datetime(2026, 2, 11, 7, 0, 0), repo_id=repo_2.id, user_id=user.id, file_path="worker/task.py", diff_content="+repo2 line", lines_added_total=1, status="pending"),
+            AICodeRecord(event_id="evt-1", worker_id="worker-1", ai_tool="claude-code", timestamp=datetime(2026, 2, 13, 9, 0, 0), repo_name="Repo One", user_id=user.id, file_path="app/main.py", diff_content=long_diff, lines_added_total=120, status="partially_matched"),
+            AICodeRecord(event_id="evt-2", worker_id="worker-1", ai_tool="cursor", timestamp=datetime(2026, 2, 12, 8, 30, 0), repo_name="Repo One", user_id=user.id, file_path="app/api/routes.py", diff_content="+short line", lines_added_total=1, status="fully_matched"),
+            AICodeRecord(event_id="evt-3", worker_id="worker-2", ai_tool="claude-code", timestamp=datetime(2026, 2, 11, 7, 0, 0), repo_name="Repo Two", user_id=user.id, file_path="worker/task.py", diff_content="+repo2 line", lines_added_total=1, status="pending"),
         ]
     )
 
@@ -88,8 +88,8 @@ def test_user_profile_repo_scoped(client: TestClient, db_session: Session) -> No
     assert data["summary"]["human_lines"] == 100
     assert data["summary"]["ai_ratio"] == pytest.approx(33.33, 0.01)
     assert len(data["recent_commits"]) == 2
-    assert data["ai_records_pagination"]["total"] == 2
-    assert len(data["recent_ai_records"]) == 2
+    assert data["ai_records_pagination"]["total"] == 3
+    assert len(data["recent_ai_records"]) == 3
 
 
 def test_user_profile_all_repos(client: TestClient, db_session: Session) -> None:

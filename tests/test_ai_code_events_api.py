@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import create_app
 from app.core.db import Base
-from app.core.models import AICodeRecord, Repo, User
+from app.core.models import AICodeRecord, User
 
 TEST_DATABASE_URL = "sqlite:///./test_ai_code_events.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
@@ -35,10 +35,6 @@ def client(db_session: Session) -> TestClient:
 
 
 def _seed_users(db_session: Session) -> dict[str, int]:
-    repo = Repo(repo_key="ronds.supercare.backend", name="SuperCare Backend")
-    db_session.add(repo)
-    db_session.flush()
-
     email_user = User(
         git_name="raoyu",
         name="RaoYu",
@@ -53,7 +49,7 @@ def _seed_users(db_session: Session) -> dict[str, int]:
     )
     db_session.add_all([email_user, worker_user])
     db_session.commit()
-    return {"repo_id": repo.id, "email_user_id": email_user.id, "worker_user_id": worker_user.id}
+    return {"email_user_id": email_user.id, "worker_user_id": worker_user.id}
 
 
 def _build_payload() -> dict[str, object]:
@@ -87,7 +83,7 @@ def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session
     assert response.status_code == 201
     data = response.json()
     assert data["status"] == "stored"
-    assert data["repo_id"] == seeded["repo_id"]
+    assert data["repo_name"] == "ronds.supercare.backend"
     assert data["user_id"] == seeded["email_user_id"]
 
     record = db_session.execute(
@@ -95,6 +91,7 @@ def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session
     ).scalars().one()
     assert record.user_id == seeded["email_user_id"]
     assert record.user_id != seeded["worker_user_id"]
+    assert record.repo_name == "ronds.supercare.backend"
     assert record.worker_id == "001508"
     assert record.ai_tool == "claude"
 

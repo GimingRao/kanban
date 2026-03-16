@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.models import AICodeLine, AICodeRecord, CommitStat, User
+from app.core.models import AICodeLine, AICodeRecord, CommitStat, Repo, User
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,44 @@ def _normalize_file_path(path: str) -> str:
     return path.replace("\\", "/").strip()
 
 
+def _normalize_repo_name(repo_name: str) -> str:
+    """标准化仓库名称，统一大小写并提取末级名称。"""
+    normalized = (repo_name or "").replace("\\", "/").strip().strip("/")
+    if not normalized:
+        return ""
+    return normalized.rsplit("/", 1)[-1].lower()
+
+
+def _resolve_commit_repo_name(repo: Repo | None) -> str:
+    """为提交所属仓库提取用于匹配的标准 repo_name。"""
+    if repo is None:
+        return ""
+    for raw_name in (repo.name, repo.repo_key, repo.web_url):
+        normalized_name = _normalize_repo_name(raw_name or "")
+        if normalized_name:
+            return normalized_name
+    return ""
+
+
+def _build_commit_repo_name_map(
+    session: Session,
+    commits: list[CommitStat],
+) -> dict[int, set[str]]:
+    """为每个提交构建可匹配的标准 repo_name。"""
+    repo_ids = {commit.repo_id for commit in commits}
+    repo_map: dict[int, Repo] = {}
+    if repo_ids:
+        stmt = select(Repo).where(Repo.id.in_(repo_ids))
+        for repo in session.execute(stmt).scalars():
+            repo_map[repo.id] = repo
+
+    commit_repo_names: dict[int, set[str]] = {}
+    for commit in commits:
+        normalized_name = _resolve_commit_repo_name(repo_map.get(commit.repo_id))
+        commit_repo_names[commit.id] = {normalized_name} if normalized_name else set()
+    return commit_repo_names
+
+
 def _file_path_matches(git_file_path: str, ai_file_path: str) -> bool:
     """Return True when git relative path can match stored AI path.
 
@@ -48,24 +86,17 @@ def _file_path_matches(git_file_path: str, ai_file_path: str) -> bool:
     return normalized_git_path.endswith(normalized_ai_path)
 
 
-def _group_commits_by_user_repo(
+def _group_commits_by_worker_repo_name(
     session: Session,
     commits: list[CommitStat],
-) -> dict[tuple[str | None, int], list[CommitStat]]:
-    """Group commits by (worker_id, repo_id) for batch processing.
+) -> dict[tuple[str | None, str], list[CommitStat]]:
+    """按 `(worker_id, repo_name)` 对提交分组，供 AI 记录批量匹配使用。
 
-    This grouping allows efficient batch queries of AI records, reducing
-    database round trips.
-
-    Args:
-        session: Database session
-        commits: List of CommitStat objects to group
-
-    Returns:
-        Dictionary where key is (worker_id, repo_id) tuple and value is
-        the list of commits for that combination.
+    这样可以保持与原先 `(worker_id, repo_id)` 分组相近的收敛效果，
+    只是把仓库维度替换为 AI 侧可提供的 repo_name。
     """
-    groups: dict[tuple[str | None, int], list[CommitStat]] = defaultdict(list)
+    groups: dict[tuple[str | None, str], list[CommitStat]] = defaultdict(list)
+    commit_repo_names = _build_commit_repo_name_map(session, commits)
 
     commit_user_ids = {commit.user_id for commit in commits}
     users: dict[int, User] = {}
@@ -77,15 +108,26 @@ def _group_commits_by_user_repo(
     for commit in commits:
         user = users.get(commit.user_id)
         worker_id = user.worker_id if user else None
-        key = (worker_id, commit.repo_id)
-        groups[key].append(commit)
+        repo_names = commit_repo_names.get(commit.id, set())
+        if not repo_names:
+            continue
+        normalized_repo_name = next(iter(repo_names))
+        groups[(worker_id, normalized_repo_name)].append(commit)
 
     logger.debug(
         f"Grouped {len(commits)} commits into {len(groups)} "
-        f"(worker_id, repo_id) groups"
+        f"(worker_id, repo_name) groups"
     )
 
     return dict(groups)
+
+
+def _group_commits_by_user_repo(
+    session: Session,
+    commits: list[CommitStat],
+) -> dict[tuple[str | None, str], list[CommitStat]]:
+    """兼容旧导出名称，实际按 `(worker_id, repo_name)` 分组。"""
+    return _group_commits_by_worker_repo_name(session, commits)
 
 
 def _extract_added_lines_from_diff(diff: str) -> list[str]:
@@ -131,26 +173,12 @@ def _extract_added_lines_from_diff(diff: str) -> list[str]:
 def _batch_query_ai_lines(
     session: Session,
     worker_id: str,
-    repo_id: int,
+    repo_name: str,
     file_paths: set[str],
     days_window: int = 30,
 ) -> list[AICodeLine]:
-    """Batch query AI code lines for specified worker, repo, and files.
-
-    Queries AI records within the time window and matching the specified
-    file paths, returning all associated AI code lines.
-
-    Args:
-        session: Database session
-        worker_id: Worker/user identifier to match
-        repo_id: Repository ID to match
-        file_paths: Set of file paths to filter by
-        days_window: Number of days to look back for AI records
-
-    Returns:
-        List of AICodeLine objects matching the criteria
-    """
-    if not file_paths:
+    """按用户、时间窗口和文件路径查询可参与匹配的 AI 代码行。"""
+    if not file_paths or not repo_name:
         return []
 
     cutoff_time = datetime.utcnow() - timedelta(days=days_window)
@@ -161,7 +189,7 @@ def _batch_query_ai_lines(
         .options(joinedload(AICodeLine.record))
         .where(
             AICodeRecord.worker_id == worker_id,
-            AICodeRecord.repo_id == repo_id,
+            AICodeRecord.repo_name.is_not(None),
             AICodeRecord.timestamp >= cutoff_time,
             AICodeRecord.status.in_([STATUS_PENDING, STATUS_PARTIALLY_MATCHED]),
         )
@@ -172,12 +200,13 @@ def _batch_query_ai_lines(
         ai_line
         for ai_line in candidate_ai_lines
         if ai_line.record
+        and _normalize_repo_name(ai_line.record.repo_name or "") == repo_name
         and any(_file_path_matches(git_file_path, ai_line.record.file_path) for git_file_path in file_paths)
     ]
 
     logger.debug(
         f"Found {len(ai_lines)} AI lines for worker_id={worker_id}, "
-        f"repo_id={repo_id}, files={len(file_paths)}, window={days_window} days"
+        f"repo_name={repo_name}, files={len(file_paths)}, window={days_window} days"
     )
 
     return ai_lines
@@ -337,7 +366,7 @@ def batch_match_and_mark_ai_lines(
 
     This is the main entry point for AI code matching. It processes multiple
     commits efficiently by:
-    1. Grouping commits by (worker_id, repo_id)
+    1. Grouping commits by worker_id
     2. Batch querying AI records for each group
     3. Matching commit diff lines with AI lines
     4. Deleting matched lines in batch
@@ -366,14 +395,15 @@ def batch_match_and_mark_ai_lines(
         )
 
     commits = [commit for commit, _ in commits_with_diffs]
+    commit_repo_names = _build_commit_repo_name_map(session, commits)
 
-    groups = _group_commits_by_user_repo(session, commits)
+    groups = _group_commits_by_worker_repo_name(session, commits)
 
     all_matched_line_ids: set[int] = set()
     commit_match_counts: dict[int, int] = {}
     affected_record_ids: set[int] = set()
 
-    for (worker_id, repo_id), group_commits in groups.items():
+    for (worker_id, repo_name), group_commits in groups.items():
         if worker_id is None:
             logger.debug(
                 f"Skipping {len(group_commits)} commits with no worker_id"
@@ -396,19 +426,18 @@ def batch_match_and_mark_ai_lines(
 
         if not file_paths:
             logger.debug(
-                f"No file paths found for worker_id={worker_id}, "
-                f"repo_id={repo_id}"
+                f"No file paths found for worker_id={worker_id}"
             )
             continue
 
         ai_lines = _batch_query_ai_lines(
-            session, worker_id, repo_id, file_paths, days_window
+            session, worker_id, repo_name, file_paths, days_window
         )
 
         if not ai_lines:
             logger.debug(
                 f"No AI lines found for worker_id={worker_id}, "
-                f"repo_id={repo_id}, files={len(file_paths)}"
+                f"files={len(file_paths)}"
             )
             continue
 

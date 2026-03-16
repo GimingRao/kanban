@@ -127,7 +127,6 @@ def api_user_profile(
     query_year, query_month, start_date, end_date = _resolve_period(year, month)
     offset = (page - 1) * page_size
     commit_repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
-    ai_repo_filter = True if repo_id == -1 else AICodeRecord.repo_id == repo_id
 
     total_stmt = (
         select(
@@ -152,7 +151,6 @@ def api_user_profile(
         .where(AICodeRecord.user_id == user_id)
         .where(AICodeRecord.timestamp >= start_date)
         .where(AICodeRecord.timestamp < end_date)
-        .where(ai_repo_filter)
     )
     total_ai_records = int(session.execute(ai_total_stmt).scalar() or 0)
 
@@ -170,7 +168,6 @@ def api_user_profile(
         .where(AICodeRecord.user_id == user_id)
         .where(AICodeRecord.timestamp >= start_date)
         .where(AICodeRecord.timestamp < end_date)
-        .where(ai_repo_filter)
         .order_by(AICodeRecord.timestamp.desc())
         .offset(offset)
         .limit(page_size)
