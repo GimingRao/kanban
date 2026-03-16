@@ -1,18 +1,17 @@
 ﻿# 仓库指南（Repository Guidelines）
 
 ## 项目结构与模块组织
-- `app/` 存放 FastAPI 服务与核心逻辑（API 路由、GitLab 客户端、采集器、调度器、数据库模型）。
+- `app/` 存放 FastAPI 服务与核心逻辑（API 路由、提交入库、统计、数据库模型）。
 - `tests/` 放置 pytest 测试模块（如 `tests/test_filters.py`）。
 - `alembic/` 与 `alembic.ini` 管理数据库迁移。
-- `config/` 存放运行时配置（例如 `config/repos.yaml`）。
-- `scripts/` 为一次性工具脚本（如回填 `scripts/init.py`）。
+- `config/` 存放运行时配置（例如 `config/settings.yaml`）。
+- `scripts/` 为一次性工具脚本。
 - `docs/` 保留用于项目文档。
 
 ## 构建、测试与本地运行命令
 - `pip install -r requirements.txt` 安装运行与测试依赖。
 - `alembic upgrade head` 迁移数据库到最新版本。
 - `uvicorn app.main:app --host localhost --port 8000` 本地启动 API。
-- `python -m scripts.init` 使用已配置的仓库执行一次性回填。
 
 ## 编码风格与命名规范
 - 遵循 PEP 8，4 空格缩进，尽量使用类型标注。

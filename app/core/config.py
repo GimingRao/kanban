@@ -65,15 +65,6 @@ class LoggingSettings(BaseModel):
     )
 
 
-class RepoConfig(BaseModel):
-    """单仓库采集配置。"""
-
-    name: str
-    web_url: str
-    token: str
-    blacklisted_branches: list[str] | None = None
-
-
 class FeishuSettings(BaseModel):
     """飞书通讯录导入配置。"""
 
@@ -89,7 +80,6 @@ class Settings(BaseModel):
     database: DatabaseSettings
     app: AppSettings
     logging: LoggingSettings
-    repos: list[RepoConfig] = []
     ai_code_cleanup: AICodeCleanupConfig | None = None
     feishu: FeishuSettings | None = None
 
@@ -107,7 +97,6 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
         database=DatabaseSettings(**config_data.get("database", {})),
         app=AppSettings(**config_data.get("app", {})),
         logging=LoggingSettings(**config_data.get("logging", {})),
-        repos=[RepoConfig(**repo) for repo in config_data.get("repos", [])],
         ai_code_cleanup=_load_ai_code_cleanup_config(config_data),
         feishu=_load_feishu_config(config_data),
     )

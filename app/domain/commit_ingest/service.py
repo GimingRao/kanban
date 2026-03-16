@@ -7,17 +7,18 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.domain.collector.filters import DiffContext, FilterProcessor
-from app.domain.collector.service import (
-    _build_added_content,
-    _build_diff_patch_signature,
-    _build_patch_fingerprint,
-    _count_effective_added_lines,
-    _count_normalized_added_lines,
-    _extract_added_lines,
-    _extract_deleted_lines,
+from app.domain.commit_ingest.diff_processing import (
+    DiffContext,
+    build_added_content,
+    build_diff_patch_signature,
+    build_moved_files_index,
+    build_patch_fingerprint,
+    count_effective_added_lines,
+    count_normalized_added_lines,
+    extract_added_lines,
+    extract_deleted_lines,
+    should_skip_diff,
 )
-from app.domain.collector.utils import build_moved_files_index
 from app.domain.processor.service import process_commit_stats
 from app.domain.users import resolve_repo, resolve_user
 
@@ -54,7 +55,7 @@ class CommitEventPayload:
 
 
 def ingest_commit_events(session: Session, events: list[CommitEventPayload]) -> IngestResult:
-    """接收外部标准化 commit 事件并写入当前统计链路。"""
+    """接收标准化 commit 事件并写入当前统计链路。"""
     stats: list[dict[str, Any]] = []
     failed = 0
 
@@ -112,7 +113,6 @@ def _build_commit_stat_from_event(
 
     moved_new_paths, moved_old_paths = build_moved_files_index(diff_items)
     diff_ctx = DiffContext(moved_new_paths, moved_old_paths)
-    processor = FilterProcessor()
 
     additions = 0
     files_changed = 0
@@ -123,25 +123,25 @@ def _build_commit_stat_from_event(
         new_path = diff.get("new_path") or diff.get("old_path") or ""
         ext = f".{new_path.rsplit('.', 1)[-1]}" if "." in new_path else None
         diff_text = diff.get("diff") or ""
-        added_lines = _extract_added_lines(ext, diff_text)
-        deleted_lines = _extract_deleted_lines(ext, diff_text)
-        added = _count_effective_added_lines(added_lines, deleted_lines)
-        deleted = _count_normalized_added_lines(deleted_lines)
+        added_lines = extract_added_lines(ext, diff_text)
+        deleted_lines = extract_deleted_lines(ext, diff_text)
+        added = count_effective_added_lines(added_lines, deleted_lines)
+        deleted = count_normalized_added_lines(deleted_lines)
         diff_ctx.set_stats(added, deleted)
 
-        if processor.should_skip_diff(diff, diff_ctx):
+        if should_skip_diff(diff, diff_ctx):
             continue
 
-        diff_signatures.append(_build_diff_patch_signature(diff, added_lines))
+        diff_signatures.append(build_diff_patch_signature(diff, added_lines))
         if added:
             additions += added
             files_changed += 1
 
-        added_content = _build_added_content(diff, added_lines)
+        added_content = build_added_content(diff, added_lines)
         if added_content:
             diff_parts.append(added_content)
 
-    patch_fingerprint = _build_patch_fingerprint(
+    patch_fingerprint = build_patch_fingerprint(
         repo_id=repo.id,
         additions=additions,
         files_changed=files_changed,

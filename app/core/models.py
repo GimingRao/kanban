@@ -34,7 +34,6 @@ class Repo(Base):
 
     commit_stats = relationship("CommitStat", back_populates="repo")
     daily_stats = relationship("DailyStat", back_populates="repo")
-    job_states = relationship("JobState", back_populates="repo")
     ai_code_records = relationship("AICodeRecord", back_populates="repo")
 
 
@@ -121,24 +120,6 @@ class DailyStat(Base):
     __table_args__ = (
         UniqueConstraint("repo_id", "user_id", "day", name="uq_daily_repo_user_day"),
         Index("ix_daily_stats_repo_user_day", "repo_id", "user_id", "day"),
-    )
-
-
-class JobState(Base):
-    __tablename__ = "job_state"
-
-    id = Column(Integer, primary_key=True)
-    repo_id = Column(Integer, ForeignKey("repos.id"), nullable=False)
-    branch = Column(String(255), nullable=False)
-    last_commit_url = Column(String(1024))
-    last_commit_time = Column(DateTime)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    repo = relationship("Repo", back_populates="job_states")
-
-    __table_args__ = (
-        UniqueConstraint("repo_id", "branch", name="uq_job_state_repo_branch"),
-        Index("ix_job_state_repo_branch", "repo_id", "branch"),
     )
 
 
