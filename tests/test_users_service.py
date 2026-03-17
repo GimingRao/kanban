@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import Base
-from app.core.models import Department
+from app.core.models import Department, User
 from app.domain.users.service import resolve_user
 from app.domain.users.worker_directory import WorkerDirectory, WorkerProfile
 
@@ -88,6 +88,86 @@ def test_resolve_user_falls_back_to_worker_directory_email_when_worker_id_invali
         assert user.name == "饶宇"
         assert user.department_id == departments[-1].id
         assert [department.name for department in departments] == ["研发中心", "后端研发部"]
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_resolve_user_reuses_existing_user_by_worker_id_when_email_and_git_name_missing(monkeypatch) -> None:
+    """AI 事件缺少邮箱和 git 名称时，应优先按合法工号复用已有用户。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        directory = WorkerDirectory(
+            {
+                "001187": WorkerProfile(
+                    worker_id="001187",
+                    email="weixin.zhang@ronds.com.cn",
+                    name="张维新",
+                    department_path=("平台研发中心", "内核组"),
+                )
+            }
+        )
+        monkeypatch.setattr("app.domain.users.service.get_worker_directory", lambda: directory)
+
+        existing_user = User(
+            git_name="zhangweixin",
+            name="张维新",
+            email="weixin.zhang@ronds.com.cn",
+            worker_id="001187",
+        )
+        session.add(existing_user)
+        session.commit()
+
+        user = resolve_user(
+            session,
+            git_name=None,
+            email=None,
+            worker_id="001187",
+        )
+        session.commit()
+
+        users = session.execute(select(User).order_by(User.id.asc())).scalars().all()
+        assert user.id == existing_user.id
+        assert len(users) == 1
+        assert users[0].worker_id == "001187"
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_resolve_user_populates_email_from_worker_directory_when_worker_id_only(monkeypatch) -> None:
+    """仅有合法工号且库内无匹配用户时，应回填飞书邮箱后再创建用户。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        directory = WorkerDirectory(
+            {
+                "001187": WorkerProfile(
+                    worker_id="001187",
+                    email="weixin.zhang@ronds.com.cn",
+                    name="张维新",
+                    department_path=("平台研发中心", "内核组"),
+                )
+            }
+        )
+        monkeypatch.setattr("app.domain.users.service.get_worker_directory", lambda: directory)
+
+        user = resolve_user(
+            session,
+            git_name=None,
+            email=None,
+            worker_id="001187",
+        )
+        session.commit()
+
+        assert user.email == "weixin.zhang@ronds.com.cn"
+        assert user.worker_id == "001187"
+        assert user.name == "张维新"
+        departments = session.execute(
+            select(Department).order_by(Department.id.asc())
+        ).scalars().all()
+        assert [department.name for department in departments] == ["平台研发中心", "内核组"]
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)

@@ -63,6 +63,7 @@ def resolve_user(
     normalized_email = _normalize_email(email)
     normalized_git_name = _normalize_optional_string(git_name)
     resolved_worker_id = _resolve_worker_id(worker_id, normalized_email)
+    worker_profile = get_worker_directory().get(resolved_worker_id) if resolved_worker_id else None
 
     user = None
     if normalized_email:
@@ -71,6 +72,17 @@ def resolve_user(
 
     if user is None and normalized_git_name:
         stmt = select(User).where(func.lower(User.git_name) == normalized_git_name.lower())
+        user = session.execute(stmt).scalars().first()
+
+    # 当 AI 事件缺少可用邮箱和 git 名称时，优先按合法工号复用已存在用户。
+    if user is None and resolved_worker_id:
+        stmt = select(User).where(User.worker_id == resolved_worker_id)
+        user = session.execute(stmt).scalars().first()
+
+    # 工号命中飞书目录但事件未携带邮箱时，回填飞书邮箱继续匹配并用于后续创建。
+    if user is None and not normalized_email and worker_profile and worker_profile.email:
+        normalized_email = worker_profile.email
+        stmt = select(User).where(func.lower(User.email) == normalized_email)
         user = session.execute(stmt).scalars().first()
 
     if user is None:
