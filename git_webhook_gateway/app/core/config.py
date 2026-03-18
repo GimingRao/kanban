@@ -3,9 +3,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class GitLabSettings(BaseModel):
@@ -20,6 +21,45 @@ class RepoSettings(BaseModel):
     key: str
     web_url: str
     token: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def fill_key_from_legacy_fields(cls, data: Any) -> Any:
+        """兼容旧配置格式，在缺少 `key` 时自动回填仓库标识。"""
+        if not isinstance(data, dict):
+            return data
+
+        if data.get("key"):
+            return data
+
+        key = cls._normalize_key(data.get("name")) or cls._key_from_web_url(data.get("web_url"))
+        if not key:
+            return data
+
+        updated = dict(data)
+        updated["key"] = key
+        return updated
+
+    @staticmethod
+    def _normalize_key(value: Any) -> str | None:
+        """标准化旧配置里的 `name` 字段，作为仓库标识。"""
+        if value is None:
+            return None
+        normalized = str(value).strip().strip("/")
+        return normalized or None
+
+    @staticmethod
+    def _key_from_web_url(value: Any) -> str | None:
+        """从仓库 URL 中推导仓库标识，兼容旧配置未提供 `name` 的场景。"""
+        if value is None:
+            return None
+        normalized = str(value).strip().rstrip("/")
+        if not normalized:
+            return None
+        if normalized.endswith(".git"):
+            normalized = normalized[:-4]
+        path = urlsplit(normalized).path.strip("/")
+        return path or None
 
 
 class DownstreamSettings(BaseModel):

@@ -4,9 +4,9 @@ from collections.abc import Iterable
 from datetime import datetime
 from uuid import uuid4
 
-from app.utils import Normalizer
 from git_webhook_gateway.app.schemas import CommitAuthorEvent, CommitDiffEvent, CommitEvent, CommitInfoEvent, GitLabPushContext, RepoEvent
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
+from git_webhook_gateway.app.utils import Normalizer
 
 
 def _is_zero_sha(sha: str | None) -> bool:

@@ -2,7 +2,6 @@
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
 
-from app.utils import Normalizer
 from git_webhook_gateway.app.core.config import GatewaySettings
 from git_webhook_gateway.app.schemas import CommitEventBatch
 from git_webhook_gateway.app.services.delivery import DownstreamClient
@@ -14,6 +13,7 @@ from git_webhook_gateway.app.services.event_builder import (
     resolve_commit_shas,
 )
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
+from git_webhook_gateway.app.utils import Normalizer
 
 router = APIRouter(prefix="/webhooks/gitlab", tags=["gitlab-webhook-gateway"])
 
