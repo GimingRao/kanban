@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import create_app
 from app.core.db import Base
-from app.core.models import AICodeRecord, User
+from app.core.models import AICodeRecord, Repo, User
 
 TEST_DATABASE_URL = "sqlite:///./test_ai_code_events.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
@@ -60,6 +60,7 @@ def _build_payload() -> dict[str, object]:
         "worker_id": "001508",
         "git": {
             "repo_name": "ronds.supercare.backend",
+            "remote_url": "http://172.16.0.9:30000/taurus/ronds.supercare.backend.git",
             "user.name": "RaoYu",
             "user.email": "2425198313@qq.com",
         },
@@ -83,7 +84,6 @@ def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session
     assert response.status_code == 201
     data = response.json()
     assert data["status"] == "stored"
-    assert data["repo_name"] == "ronds.supercare.backend"
     assert data["user_id"] == seeded["email_user_id"]
 
     record = db_session.execute(
@@ -91,11 +91,15 @@ def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session
     ).scalars().one()
     assert record.user_id == seeded["email_user_id"]
     assert record.user_id != seeded["worker_user_id"]
-    assert record.repo_name == "ronds.supercare.backend"
     assert record.worker_id == "001508"
     assert record.ai_tool == "claude"
 
-
+    repo = db_session.execute(
+        select(Repo).where(Repo.web_url == "http://172.16.0.9:30000/taurus/ronds.supercare.backend")
+    ).scalars().one()
+    assert repo.repo_key == "taurus/ronds.supercare.backend"
+    assert data["repo_id"] == repo.id
+    assert record.repo_id == repo.id
 def test_ingest_ai_code_event_falls_back_to_git_name(client: TestClient, db_session: Session) -> None:
     seeded = _seed_users(db_session)
     payload = _build_payload()

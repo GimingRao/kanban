@@ -17,7 +17,8 @@ class GitPayload(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    repo_name: str
+    repo_name: str | None = None
+    remote_url: str | None = None
     user_name: str | None = Field(default=None, alias="user.name")
     user_email: str | None = Field(default=None, alias="user.email")
 
@@ -101,6 +102,6 @@ def ingest_ai_code_event(
         "event_id": record.event_id,
         "record_id": record.id,
         "user_id": record.user_id,
-        "repo_name": record.repo_name,
+        "repo_id": record.repo_id,
         "lines_added_total": record.lines_added_total,
     }

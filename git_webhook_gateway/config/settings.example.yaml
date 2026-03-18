@@ -2,7 +2,7 @@ gitlab:
   webhook_token: replace-with-your-webhook-token
 
 repos:
-  - name: demo-repo
+  - key: group/demo-repo
     web_url: http://gitlab.example.com/group/demo-repo.git
     token: replace-with-your-gitlab-token
 

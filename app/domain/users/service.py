@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.models import Department, Repo, User
 from app.domain.users.worker_directory import get_worker_directory
+from app.utils import Normalizer
 
 logger = logging.getLogger(__name__)
 _WORKER_ID_PATTERN = re.compile(r"^\d{6}$")
@@ -17,36 +18,24 @@ _WORKER_ID_PATTERN = re.compile(r"^\d{6}$")
 def resolve_repo(
     session: Session,
     *,
-    repo_name: str | None,
+    repo_key: str | None,
     repo_url: str | None = None,
 ) -> Repo | None:
-    """按仓库名称或 URL 解析仓库实体。"""
-    normalized_name = _normalize_optional_string(repo_name)
-    normalized_url = _normalize_optional_string(repo_url)
-
-    if normalized_name:
-        stmt = select(Repo).where(Repo.repo_key == normalized_name)
-        repo = session.execute(stmt).scalars().first()
-        if repo is not None:
-            _sync_repo_url(repo, normalized_url)
-            return repo
-
-        stmt = select(Repo).where(func.lower(Repo.name) == normalized_name.lower())
-        repo = session.execute(stmt).scalars().first()
-        if repo is not None:
-            _sync_repo_url(repo, normalized_url)
-            return repo
+    """按仓库 URL 优先解析仓库实体，未命中时再创建。"""
+    normalized_key = Normalizer.optional_string(repo_key)
+    normalized_url = Normalizer.repo_url(repo_url)
 
     if normalized_url:
         stmt = select(Repo).where(func.lower(Repo.web_url) == normalized_url.lower())
         repo = session.execute(stmt).scalars().first()
         if repo is not None:
+            _sync_repo_key(repo, normalized_key)
             return repo
 
-    if not normalized_name:
+    if not normalized_key:
         return None
 
-    repo = Repo(repo_key=normalized_name, name=normalized_name, web_url=normalized_url)
+    repo = Repo(repo_key=normalized_key, name=normalized_key, web_url=normalized_url)
     session.add(repo)
     session.flush()
     return repo
@@ -60,8 +49,8 @@ def resolve_user(
     worker_id: str | None = None,
 ) -> User:
     """统一用户识别入口，优先 email，其次 git_name，最后创建。"""
-    normalized_email = _normalize_email(email)
-    normalized_git_name = _normalize_optional_string(git_name)
+    normalized_email = Normalizer.email(email)
+    normalized_git_name = Normalizer.optional_string(git_name)
     resolved_worker_id = _resolve_worker_id(worker_id, normalized_email)
     worker_profile = get_worker_directory().get(resolved_worker_id) if resolved_worker_id else None
 
@@ -201,27 +190,19 @@ def _sync_repo_url(repo: Repo, repo_url: str | None) -> None:
         repo.web_url = repo_url
 
 
-def _normalize_email(email: str | None) -> str | None:
-    """标准化邮箱。"""
-    if email is None:
-        return None
-    normalized = str(email).strip().lower()
-    return normalized or None
+def _sync_repo_key(repo: Repo, repo_key: str | None) -> None:
+    """在兼容旧数据时尽量回填缺失的 repo_key。"""
+    if repo_key and not repo.repo_key:
+        repo.repo_key = repo_key
+    if repo_key and not repo.name:
+        repo.name = repo_key
 
 
 def _normalize_worker_id(worker_id: str | None) -> str | None:
     """标准化并校验 worker_id，只接受 6 位数字。"""
-    normalized = _normalize_optional_string(worker_id)
+    normalized = Normalizer.optional_string(worker_id)
     if normalized in {None, "unknown"}:
         return None
     if not _WORKER_ID_PATTERN.fullmatch(normalized):
         return None
     return normalized
-
-
-def _normalize_optional_string(value: Any) -> str | None:
-    """标准化可选字符串。"""
-    if value is None:
-        return None
-    normalized = str(value).strip()
-    return normalized or None

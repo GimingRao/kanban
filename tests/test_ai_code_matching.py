@@ -7,8 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import Base
-from app.core.models import AICodeLine
-from app.core.models import AICodeRecord, Repo, User
+from app.core.models import AICodeLine, AICodeRecord, Repo, User
 from app.domain.ai_code_matching.matcher import (
     _batch_query_ai_lines,
     _extract_added_lines_from_diff,
@@ -77,8 +76,8 @@ def test_file_path_matches_rejects_non_suffix_match() -> None:
     )
 
 
-def test_batch_query_ai_lines_filters_by_repo_name() -> None:
-    """验证 AI 代码行查询会按 repo_name 收敛候选范围。"""
+def test_batch_query_ai_lines_filters_by_repo_url() -> None:
+    """验证 AI 代码行查询会按 repo_url 收敛候选范围。"""
     Base.metadata.create_all(bind=engine)
     session: Session = TestingSessionLocal()
     try:
@@ -92,7 +91,7 @@ def test_batch_query_ai_lines_filters_by_repo_name() -> None:
             worker_id="001508",
             ai_tool="claude",
             timestamp=datetime.utcnow(),
-            repo_name="repo-one",
+            repo_id=repo.id,
             user_id=user.id,
             file_path="src/main.py",
             diff_content="+print(1)",
@@ -104,7 +103,7 @@ def test_batch_query_ai_lines_filters_by_repo_name() -> None:
             worker_id="001508",
             ai_tool="claude",
             timestamp=datetime.utcnow(),
-            repo_name="repo-two",
+            repo_id=None,
             user_id=user.id,
             file_path="src/main.py",
             diff_content="+print(2)",
@@ -135,13 +134,13 @@ def test_batch_query_ai_lines_filters_by_repo_name() -> None:
         ai_lines = _batch_query_ai_lines(
             session,
             worker_id="001508",
-            repo_name="repo-one",
+            repo_url="https://example.com/group/repo-one",
             file_paths={"src/main.py"},
             days_window=30,
         )
 
         assert len(ai_lines) == 1
-        assert ai_lines[0].record.repo_name == "repo-one"
+        assert ai_lines[0].record.repo_id == repo.id
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)

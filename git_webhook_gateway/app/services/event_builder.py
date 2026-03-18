@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from uuid import uuid4
 
+from app.utils import Normalizer
 from git_webhook_gateway.app.schemas import CommitAuthorEvent, CommitDiffEvent, CommitEvent, CommitInfoEvent, GitLabPushContext, RepoEvent
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
 
@@ -17,7 +18,7 @@ def extract_push_context(headers: dict[str, str], payload: dict[str, object]) ->
     """从 GitLab Push Hook 中提取标准上下文。"""
     project = payload.get("project") or {}
     commits = payload.get("commits") or []
-    project_web_url = str((project or {}).get("web_url") or "").strip()
+    project_web_url = Normalizer.optional_string((project or {}).get("web_url")) or ""
     commit_shas = [str(item.get("id")) for item in commits if isinstance(item, dict) and item.get("id")]
     branch = str(payload.get("ref") or "").rsplit("/", 1)[-1] or None
     delivery_id = headers.get("X-Gitlab-Event-UUID") or headers.get("X-Gitlab-Webhook-UUID") or str(uuid4())
@@ -60,9 +61,7 @@ def _is_merge_commit(commit: object) -> bool:
 
 def build_commit_url(repo_url: str, commit_sha: str) -> str:
     """根据仓库地址和 commit SHA 生成主服务侧使用的 commit URL。"""
-    normalized_repo_url = repo_url.strip().rstrip("/")
-    if normalized_repo_url.endswith(".git"):
-        normalized_repo_url = normalized_repo_url[:-4]
+    normalized_repo_url = Normalizer.repo_url(repo_url) or ""
     return f"{normalized_repo_url}/-/commit/{commit_sha}"
 
 
@@ -84,7 +83,7 @@ def filter_existing_commit_shas(
 
 def build_commit_events(
     *,
-    repo_name: str,
+    repo_key: str,
     repo_url: str,
     delivery_id: str,
     commit_shas: Iterable[str],
@@ -121,7 +120,7 @@ def build_commit_events(
         events.append(
             CommitEvent(
                 event_id=f"{delivery_id}:{len(events) + 1}",
-                repo=RepoEvent(name=repo_name, url=repo_url),
+                repo=RepoEvent(key=repo_key, url=repo_url),
                 commit=CommitInfoEvent(url=commit_url, message=getattr(commit, "message", None), committed_at=committed_at),
                 author=CommitAuthorEvent(name=getattr(commit, "author_name", None), email=getattr(commit, "author_email", None)),
                 diffs=commit_diffs,

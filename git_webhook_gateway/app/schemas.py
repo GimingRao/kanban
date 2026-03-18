@@ -32,7 +32,7 @@ class CommitInfoEvent(BaseModel):
 class RepoEvent(BaseModel):
     """仓库信息。"""
 
-    name: str
+    key: str
     url: str
 
 

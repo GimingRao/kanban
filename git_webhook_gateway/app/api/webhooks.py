@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
 
+from app.utils import Normalizer
 from git_webhook_gateway.app.core.config import GatewaySettings
 from git_webhook_gateway.app.schemas import CommitEventBatch
 from git_webhook_gateway.app.services.delivery import DownstreamClient
@@ -17,17 +18,9 @@ from git_webhook_gateway.app.services.gitlab_client import GitLabService
 router = APIRouter(prefix="/webhooks/gitlab", tags=["gitlab-webhook-gateway"])
 
 
-def _normalize_repo_url(url: str) -> str:
-    """标准化仓库 URL，兼容尾部斜杠与 .git 后缀。"""
-    normalized = (url or "").strip().rstrip("/")
-    if normalized.endswith(".git"):
-        normalized = normalized[:-4]
-    return normalized
-
-
 def build_router(settings: GatewaySettings) -> APIRouter:
     """根据配置构建路由。"""
-    repo_by_url = {_normalize_repo_url(item.web_url): item for item in settings.repos}
+    repo_by_url = {(Normalizer.repo_url(item.web_url) or ""): item for item in settings.repos}
     downstream = DownstreamClient(
         base_url=settings.downstream.base_url,
         ingest_path=settings.downstream.ingest_path,
@@ -54,7 +47,7 @@ def build_router(settings: GatewaySettings) -> APIRouter:
 
         headers = {key: value for key, value in request.headers.items()}
         context = extract_push_context(headers, payload)
-        repo_settings = repo_by_url.get(_normalize_repo_url(context.project_web_url))
+        repo_settings = repo_by_url.get(Normalizer.repo_url(context.project_web_url) or "")
         if repo_settings is None:
             raise HTTPException(status_code=404, detail="Repo not configured")
 
@@ -75,7 +68,7 @@ def build_router(settings: GatewaySettings) -> APIRouter:
             return {"received": 0, "processed": 0, "duplicates": len(candidate_commit_urls), "failed": 0}
 
         events = build_commit_events(
-            repo_name=repo_settings.name,
+            repo_key=repo_settings.key,
             repo_url=repo_settings.web_url,
             delivery_id=context.delivery_id,
             commit_shas=commit_shas,

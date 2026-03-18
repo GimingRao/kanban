@@ -17,7 +17,7 @@ class GitLabSettings(BaseModel):
 class RepoSettings(BaseModel):
     """单仓库配置。"""
 
-    name: str
+    key: str
     web_url: str
     token: str
 

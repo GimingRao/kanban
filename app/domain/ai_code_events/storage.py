@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.core.models import AICodeLine, AICodeRecord
 from app.domain.ai_code_events.line_extractor import extract_added_lines
 from app.domain.ai_code_events.parser import ParsedAICodeEvent
-from app.domain.users import resolve_user
+from app.domain.users import resolve_repo, resolve_user
+from app.utils import Normalizer
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,11 @@ class AICodeEventStorage:
                 email=parsed.user_email,
                 worker_id=parsed.worker_id,
             )
+            repo = resolve_repo(
+                session,
+                repo_key=Normalizer.repo_key_from_url(parsed.repo_url) or parsed.repo_name,
+                repo_url=parsed.repo_url,
+            )
 
             added_lines = extract_added_lines(parsed.diff_content)
             if parsed.lines_added is not None and parsed.lines_added != len(added_lines):
@@ -63,7 +69,7 @@ class AICodeEventStorage:
                 worker_id=parsed.worker_id,
                 ai_tool=parsed.ai_tool,
                 timestamp=parsed.timestamp,
-                repo_name=parsed.repo_name,
+                repo_id=repo.id if repo is not None else None,
                 user_id=user.id,
                 file_path=parsed.file_path,
                 diff_content=parsed.diff_content,
@@ -77,9 +83,9 @@ class AICodeEventStorage:
 
             self._records_stored += 1
             logger.info(
-                "Stored AI code record %s (repo_name: %s, user_id: %s, lines: %s)",
+                "Stored AI code record %s (repo_id: %s, user_id: %s, lines: %s)",
                 record.event_id,
-                record.repo_name,
+                record.repo_id,
                 record.user_id,
                 len(added_lines),
             )
@@ -107,14 +113,10 @@ class AICodeEventStorage:
                 record_id=record.id,
                 line_number=line_number,
                 line_content=line_content,
-                line_content_normalized=self._normalize_line(line_content),
+                line_content_normalized=Normalizer.code_line(line_content),
             )
             session.add(ai_line)
             self._lines_stored += 1
-
-    def _normalize_line(self, line: str) -> str:
-        """统一制表符与尾部空白，便于后续匹配。"""
-        return line.expandtabs(4).rstrip()
 
     def update_record_status(
         self,

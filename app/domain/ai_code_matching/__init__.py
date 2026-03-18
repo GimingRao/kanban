@@ -9,7 +9,6 @@ from __future__ import annotations
 from .matcher import (
     _extract_added_lines_from_diff,
     _group_commits_by_user_repo,
-    _normalize_line,
     _update_record_status,
     batch_match_and_mark_ai_lines,
 )
@@ -17,7 +16,6 @@ from .matcher import (
 __all__ = [
     "_extract_added_lines_from_diff",
     "_group_commits_by_user_repo",
-    "_normalize_line",
     "_update_record_status",
     "batch_match_and_mark_ai_lines",
 ]

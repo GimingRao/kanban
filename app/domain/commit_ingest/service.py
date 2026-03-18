@@ -44,7 +44,7 @@ class CommitDiffPayload:
 @dataclass(frozen=True)
 class CommitEventPayload:
     event_id: str
-    repo_name: str
+    repo_key: str
     repo_url: str | None
     commit_url: str
     message: str | None
@@ -85,9 +85,9 @@ def _build_commit_stat_from_event(
     event: CommitEventPayload,
 ) -> dict[str, Any] | None:
     """将标准化 commit 事件转换为内部统计对象。"""
-    repo = resolve_repo(session, repo_name=event.repo_name, repo_url=event.repo_url)
+    repo = resolve_repo(session, repo_key=event.repo_key, repo_url=event.repo_url)
     if repo is None:
-        logger.warning("skip commit event with empty repo_name event_id=%s", event.event_id)
+        logger.warning("skip commit event with empty repo_key event_id=%s", event.event_id)
         return None
 
     user = resolve_user(

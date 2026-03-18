@@ -4,6 +4,8 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from app.utils import Normalizer
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,6 +22,7 @@ class ParsedAICodeEvent:
         ai_tool: str,
         timestamp: datetime,
         repo_name: str,
+        repo_url: str | None,
         file_path: str,
         diff_content: str,
         lines_added: int | None = None,
@@ -33,6 +36,7 @@ class ParsedAICodeEvent:
         self.ai_tool = ai_tool
         self.timestamp = timestamp
         self.repo_name = repo_name
+        self.repo_url = repo_url
         self.file_path = file_path
         self.diff_content = diff_content
         self.lines_added = lines_added
@@ -78,6 +82,7 @@ class AICodeEventParser:
             ai_tool=self._parse_ai_tool(data),
             timestamp=self._parse_timestamp(data),
             repo_name=self._parse_repo_name(data),
+            repo_url=self._parse_repo_url(data),
             file_path=self._parse_file_path(data),
             diff_content=self._parse_added_content(data),
             lines_added=self._parse_lines_added(data),
@@ -111,7 +116,7 @@ class AICodeEventParser:
     def _parse_worker_id(self, data: dict[str, Any]) -> str:
         """优先读取 worker_id，并兼容 user_id 回填。"""
         worker_id = data.get("worker_id") or data.get("user_id")
-        return str(worker_id).strip() if worker_id else "unknown"
+        return Normalizer.optional_string(worker_id) or "unknown"
 
     def _parse_user_name(self, data: dict[str, Any]) -> str | None:
         """解析 Git 作者名。"""
@@ -121,8 +126,7 @@ class AICodeEventParser:
         user_name = git.get("user.name")
         if not user_name:
             return None
-        normalized = str(user_name).strip()
-        return normalized or None
+        return Normalizer.optional_string(user_name)
 
     def _parse_user_email(self, data: dict[str, Any]) -> str | None:
         """解析 Git 作者邮箱。"""
@@ -132,8 +136,7 @@ class AICodeEventParser:
         user_email = git.get("user.email")
         if not user_email:
             return None
-        normalized = str(user_email).strip().lower()
-        return normalized or None
+        return Normalizer.email(user_email)
 
     def _parse_ai_tool(self, data: dict[str, Any]) -> str:
         """解析 AI 工具来源。"""
@@ -151,7 +154,17 @@ class AICodeEventParser:
         if not isinstance(git, dict):
             return ""
         repo_name = git.get("repo_name")
-        return str(repo_name).strip() if repo_name else ""
+        return Normalizer.optional_string(repo_name) or ""
+
+    def _parse_repo_url(self, data: dict[str, Any]) -> str | None:
+        """解析仓库远端地址。"""
+        git = data.get("git")
+        if not isinstance(git, dict):
+            return None
+        remote_url = git.get("remote_url")
+        if not remote_url:
+            return None
+        return Normalizer.optional_string(remote_url)
 
     def _parse_timestamp(self, data: dict[str, Any]) -> datetime:
         """解析事件时间，失败时退回当前时间。"""
@@ -179,7 +192,7 @@ class AICodeEventParser:
         if not isinstance(file_data, dict):
             return ""
         file_path = file_data.get("path")
-        return str(file_path).strip() if file_path else ""
+        return Normalizer.optional_string(file_path) or ""
 
     def _parse_added_content(self, data: dict[str, Any]) -> str:
         """解析新增代码内容。"""
@@ -215,8 +228,8 @@ class AICodeEventParser:
         if not parsed.event_id:
             parsed.add_error("Missing required field: event_id")
 
-        if not parsed.repo_name:
-            parsed.mark_discarded("Business-discarded: missing git.repo_name")
+        if not parsed.repo_url:
+            parsed.mark_discarded("Business-discarded: missing git.remote_url")
             return
 
         if not parsed.file_path:

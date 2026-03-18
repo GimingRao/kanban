@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from git_webhook_gateway.app.api.webhooks import _normalize_repo_url
+from app.utils import Normalizer
 from git_webhook_gateway.app.schemas import GitLabPushContext
 from git_webhook_gateway.app.services.event_builder import (
     build_commit_events,
@@ -94,7 +94,7 @@ def test_extract_push_context_builds_delivery_and_commit_shas() -> None:
 
 def test_build_commit_events_outputs_new_structure() -> None:
     events = build_commit_events(
-        repo_name="demo",
+        repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
@@ -104,7 +104,7 @@ def test_build_commit_events_outputs_new_structure() -> None:
     assert len(events) == 1
     event = events[0]
     assert event.event_id == "evt-1:1"
-    assert event.repo.name == "demo"
+    assert event.repo.key == "group/demo"
     assert event.commit.url.endswith("/commit/abc123")
     assert event.author.email == "alice@example.com"
     assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
@@ -130,7 +130,7 @@ def test_filter_existing_commit_shas_skips_commits_already_in_main_service() -> 
 def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:
     """验证当 commit diff 为空时会直接跳过，避免触发下游非空校验。"""
     events = build_commit_events(
-        repo_name="demo",
+        repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
@@ -143,7 +143,7 @@ def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:
 def test_build_commit_events_skips_merge_commit() -> None:
     """验证 merge commit 不会被下发到中心服务。"""
     events = build_commit_events(
-        repo_name="demo",
+        repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
@@ -195,5 +195,5 @@ def test_resolve_commit_shas_falls_back_when_compare_returns_empty() -> None:
 
 def test_normalize_repo_url_handles_git_suffix_and_trailing_slash() -> None:
     """验证仓库 URL 归一化可兼容 .git 和尾部斜杠。"""
-    assert _normalize_repo_url("http://172.16.0.9:30000/comm-plat/handle-data.git") == "http://172.16.0.9:30000/comm-plat/handle-data"
-    assert _normalize_repo_url("http://172.16.0.9:30000/comm-plat/handle-data/") == "http://172.16.0.9:30000/comm-plat/handle-data"
+    assert Normalizer.repo_url("http://172.16.0.9:30000/comm-plat/handle-data.git") == "http://172.16.0.9:30000/comm-plat/handle-data"
+    assert Normalizer.repo_url("http://172.16.0.9:30000/comm-plat/handle-data/") == "http://172.16.0.9:30000/comm-plat/handle-data"

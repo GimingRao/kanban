@@ -1,0 +1,11 @@
+{
+    "version":  1,
+    "hooks":  {
+                  "afterFileEdit":  [
+                                        {
+                                            "type":  "command",
+                                            "command":  "node .cursor/hooks/cursor_hook_request.js"
+                                        }
+                                    ]
+              }
+}

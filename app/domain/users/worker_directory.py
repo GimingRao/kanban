@@ -7,6 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from app.utils import Normalizer
+
 logger = logging.getLogger(__name__)
 
 _DEFAULT_WORKER_DIRECTORY = Path("config/feishu_users.json")
@@ -34,11 +36,11 @@ class WorkerDirectory:
         """根据 worker_id 查询人员资料。"""
         if not worker_id:
             return None
-        return self._profiles.get(str(worker_id).strip())
+        return self._profiles.get(Normalizer.optional_string(worker_id) or "")
 
     def get_by_email(self, email: str | None) -> WorkerProfile | None:
         """根据 email 查询人员资料。"""
-        normalized_email = _normalize_email(email)
+        normalized_email = Normalizer.email(email)
         if not normalized_email:
             return None
         return self._profiles_by_email.get(normalized_email)
@@ -50,7 +52,7 @@ class WorkerDirectory:
         """构建 email 到人员资料的索引。"""
         profiles_by_email: dict[str, WorkerProfile] = {}
         for profile in profiles.values():
-            normalized_email = _normalize_email(profile.email)
+            normalized_email = Normalizer.email(profile.email)
             if not normalized_email:
                 continue
             profiles_by_email.setdefault(normalized_email, profile)
@@ -87,13 +89,13 @@ def _normalize_payload(payload: Any) -> dict[str, WorkerProfile]:
     for worker_id, raw in payload.items():
         if not isinstance(raw, dict):
             continue
-        normalized_worker_id = _normalize_optional_string(worker_id)
+        normalized_worker_id = Normalizer.optional_string(worker_id)
         if not normalized_worker_id:
             continue
         profiles[normalized_worker_id] = WorkerProfile(
             worker_id=normalized_worker_id,
-            email=_normalize_email(raw.get("email")),
-            name=_normalize_optional_string(raw.get("name")),
+            email=Normalizer.email(raw.get("email")),
+            name=Normalizer.optional_string(raw.get("name")),
             department_path=_normalize_department_path(raw.get("department_path")),
         )
     return profiles
@@ -106,23 +108,7 @@ def _normalize_department_path(value: Any) -> tuple[str, ...]:
 
     normalized_items: list[str] = []
     for item in value:
-        normalized_item = _normalize_optional_string(item)
+        normalized_item = Normalizer.optional_string(item)
         if normalized_item:
             normalized_items.append(normalized_item)
     return tuple(normalized_items)
-
-
-def _normalize_optional_string(value: Any) -> str | None:
-    """标准化可选字符串。"""
-    if value is None:
-        return None
-    normalized = str(value).strip()
-    return normalized or None
-
-
-def _normalize_email(value: Any) -> str | None:
-    """标准化 email。"""
-    normalized = _normalize_optional_string(value)
-    if normalized is None:
-        return None
-    return normalized.lower()

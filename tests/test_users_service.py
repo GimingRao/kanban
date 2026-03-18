@@ -4,9 +4,10 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import Base
-from app.core.models import Department, User
-from app.domain.users.service import resolve_user
+from app.core.models import Department, Repo, User
+from app.domain.users.service import resolve_repo, resolve_user
 from app.domain.users.worker_directory import WorkerDirectory, WorkerProfile
+from app.utils import Normalizer
 
 TEST_DATABASE_URL = "sqlite:///./test_users_service.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
@@ -171,3 +172,38 @@ def test_resolve_user_populates_email_from_worker_directory_when_worker_id_only(
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
+
+
+def test_resolve_repo_prefers_web_url_and_reuses_existing_repo() -> None:
+    """验证仓库解析会优先按 web_url 复用已有仓库。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        existing_repo = Repo(
+            repo_key="group/existing-repo",
+            name="group/existing-repo",
+            web_url="https://gitlab.example.com/group/existing-repo",
+        )
+        session.add(existing_repo)
+        session.commit()
+
+        repo = resolve_repo(
+            session,
+            repo_key="another/display-name",
+            repo_url="https://gitlab.example.com/group/existing-repo.git",
+        )
+
+        assert repo is not None
+        assert repo.id == existing_repo.id
+        assert repo.repo_key == "group/existing-repo"
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_normalizer_repo_key_from_url_extracts_path_without_host() -> None:
+    """验证 repo_key 会从 URL 中提取去掉域名后的路径。"""
+    assert (
+        Normalizer.repo_key_from_url("http://172.16.0.9:30000/taurus/ronds.taurus.git")
+        == "taurus/ronds.taurus"
+    )

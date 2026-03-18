@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/v1/commits", tags=["commit-ingest"])
 
 
 class RepoPayload(BaseModel):
-    name: str
+    key: str
     url: str | None = None
 
 
@@ -96,7 +96,7 @@ def ingest_commits(
         events = [
             CommitEventPayload(
                 event_id=item.event_id,
-                repo_name=item.repo.name,
+                repo_key=item.repo.key,
                 repo_url=item.repo.url,
                 commit_url=item.commit.url,
                 message=item.commit.message,

@@ -133,7 +133,7 @@ class AICodeRecord(Base):
     ai_tool = Column(String(50), nullable=False)
     timestamp = Column(DateTime, nullable=False)
 
-    repo_name = Column(String(255), nullable=True)
+    repo_id = Column(Integer, ForeignKey("repos.id"), nullable=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     file_path = Column(String(512), nullable=False)
 
@@ -145,6 +145,7 @@ class AICodeRecord(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = relationship("User", back_populates="ai_code_records")
+    repo = relationship("Repo")
     lines = relationship("AICodeLine", back_populates="record", cascade="all, delete-orphan")
 
     __table_args__ = (
@@ -152,7 +153,7 @@ class AICodeRecord(Base):
         Index("ix_ai_code_records_event_id", "event_id", unique=True),
         Index("ix_ai_code_records_worker_id", "worker_id"),
         Index("ix_ai_code_records_timestamp", "timestamp"),
-        Index("ix_ai_code_records_repo_name", "repo_name"),
+        Index("ix_ai_code_records_repo_id", "repo_id"),
         Index("ix_ai_code_records_user_id", "user_id"),
     )
 
