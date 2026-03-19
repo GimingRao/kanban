@@ -2,17 +2,17 @@
 
 import logging
 import re
-from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import Department, Repo, User
-from app.domain.users.worker_directory import get_worker_directory
+from app.domain.users.worker_directory import WorkerProfile, get_worker_directory
 from app.utils import Normalizer
 
 logger = logging.getLogger(__name__)
-_WORKER_ID_PATTERN = re.compile(r"^\d{6}$")
+_WORKER_ID_PATTERN = re.compile(r"^(?:\d{6}|9\d+)$")
+_MAX_WORKER_PROFILE_SEARCH_LIMIT = 100
 
 
 def resolve_repo(
@@ -106,9 +106,55 @@ def update_user_from_worker_profile(
 
     if profile.name:
         user.name = profile.name
+    if profile.email:
+        user.email = profile.email
     if profile.department_path:
         department = _get_or_create_department_tree(session, profile.department_path)
         user.department_id = department.id
+    return user
+
+
+def search_worker_profiles(*, query: str | None, limit: int = 20) -> list[dict[str, Any]]:
+    """搜索飞书人员目录并返回前端所需的候选工号资料。"""
+    normalized_query = Normalizer.optional_string(query)
+    normalized_limit = max(1, min(limit, _MAX_WORKER_PROFILE_SEARCH_LIMIT))
+    directory = get_worker_directory()
+
+    if normalized_query is None:
+        profiles = list(directory.list_profiles())
+        profiles.sort(key=lambda item: item.worker_id)
+        return [_serialize_worker_profile(profile) for profile in profiles[:normalized_limit]]
+
+    lowered_query = normalized_query.lower()
+    ranked_profiles: list[tuple[int, str, dict[str, Any]]] = []
+    for profile in directory.list_profiles():
+        search_rank = _get_worker_profile_search_rank(profile, lowered_query)
+        if search_rank is None:
+            continue
+        ranked_profiles.append((search_rank, profile.worker_id, _serialize_worker_profile(profile)))
+
+    ranked_profiles.sort(key=lambda item: (item[0], item[1]))
+    return [item[2] for item in ranked_profiles[:normalized_limit]]
+
+
+def bind_user_worker_profile(session: Session, *, user: User, worker_id: str) -> User:
+    """为用户绑定有效工号，并按飞书目录回填用户资料。"""
+    normalized_worker_id = _normalize_worker_id(worker_id)
+    if normalized_worker_id is None:
+        raise ValueError("invalid_worker_id")
+
+    profile = get_worker_directory().get(normalized_worker_id)
+    if profile is None:
+        raise ValueError("worker_id_not_found")
+
+    stmt = select(User).where(User.worker_id == normalized_worker_id, User.id != user.id)
+    existing = session.execute(stmt).scalars().first()
+    if existing is not None:
+        raise ValueError("worker_id_already_exists")
+
+    user.worker_id = normalized_worker_id
+    update_user_from_worker_profile(session, user, normalized_worker_id)
+    session.flush()
     return user
 
 
@@ -125,6 +171,31 @@ def _resolve_worker_id(worker_id: str | None, email: str | None) -> str | None:
     if profile is None:
         return None
     return profile.worker_id
+
+
+def _serialize_worker_profile(profile: WorkerProfile) -> dict[str, object]:
+    """将目录中的人员资料裁剪为接口输出结构。"""
+    return {
+        "worker_id": profile.worker_id,
+        "name": profile.name,
+        "email": profile.email,
+        "department_path": list(profile.department_path),
+    }
+
+
+def _get_worker_profile_search_rank(profile: WorkerProfile, lowered_query: str) -> int | None:
+    """计算搜索匹配优先级，值越小表示排序越靠前。"""
+    if profile.worker_id.lower().startswith(lowered_query):
+        return 0
+    if profile.name and profile.name.lower().startswith(lowered_query):
+        return 1
+    if lowered_query in profile.worker_id.lower():
+        return 2
+    if profile.name and lowered_query in profile.name.lower():
+        return 3
+    if profile.email and lowered_query in profile.email.lower():
+        return 4
+    return None
 
 
 def _bind_worker_id(session: Session, user: User, worker_id: str) -> None:
@@ -199,7 +270,7 @@ def _sync_repo_key(repo: Repo, repo_key: str | None) -> None:
 
 
 def _normalize_worker_id(worker_id: str | None) -> str | None:
-    """标准化并校验 worker_id，只接受 6 位数字。"""
+    """标准化并校验 worker_id，只接受 6 位数字或 9 开头的纯数字。"""
     normalized = Normalizer.optional_string(worker_id)
     if normalized in {None, "unknown"}:
         return None

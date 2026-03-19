@@ -45,6 +45,10 @@ class WorkerDirectory:
             return None
         return self._profiles_by_email.get(normalized_email)
 
+    def list_profiles(self) -> tuple[WorkerProfile, ...]:
+        """返回目录中的全部人员资料。"""
+        return tuple(self._profiles.values())
+
     def _build_email_index(
         self,
         profiles: dict[str, WorkerProfile],

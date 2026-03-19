@@ -12,20 +12,12 @@ from app.api.dependencies import get_db_session
 from app.core.models import AICodeRecord, CommitStat, Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import get_repo_daily_metrics, get_repo_totals, list_repos
+from app.domain.users import service as users_service
 
 router = APIRouter()
 
 AI_DIFF_PREVIEW_MAX_CHARS = 500
 UNASSIGNED_DEPARTMENT_NAME = "未分配部门"
-
-
-class UserUpdate(BaseModel):
-    """用户更新请求。"""
-
-    name: str | None = None
-    email: str | None = None
-    department_id: int | None = None
-    worker_id: str | None = None
 
 
 class DepartmentCreate(BaseModel):
@@ -40,6 +32,12 @@ class UsersDepartmentUpdate(BaseModel):
 
     user_ids: list[int]
     department_id: int | None = None
+
+
+class WorkerProfileBindRequest(BaseModel):
+    """用户绑定工号请求。"""
+
+    worker_id: str
 
 
 def _ensure_repo(session: Session, repo_id: int) -> None:
@@ -306,33 +304,41 @@ def api_update_users_department(
     return {"updated": int(result.rowcount or 0)}
 
 
-@router.patch("/users/{user_id}")
-def api_update_user(
-    payload: UserUpdate,
+@router.get("/worker-profiles")
+def api_search_worker_profiles(
+    query: str | None = Query(None),
+    limit: int = Query(20, ge=1, le=100),
+    _: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """搜索有效工号候选列表。"""
+    return {"items": users_service.search_worker_profiles(query=query, limit=limit)}
+
+
+@router.patch("/users/{user_id}/worker-profile")
+def api_bind_user_worker_profile(
+    payload: WorkerProfileBindRequest,
     user_id: int = Path(..., ge=1),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """更新单个用户资料。"""
+    """为用户绑定工号并回填目录资料。"""
     user = session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
 
-    updates = payload.model_dump(exclude_unset=True)
-    department_id = updates.get("department_id")
-    if department_id is not None and session.get(Department, department_id) is None:
-        raise HTTPException(status_code=404, detail="Department not found")
-
-    worker_id = updates.get("worker_id")
-    if worker_id == "":
-        updates["worker_id"] = None
-    elif worker_id is not None:
-        stmt = select(User.id).where(User.worker_id == worker_id, User.id != user_id)
-        if session.execute(stmt).first() is not None:
-            raise HTTPException(status_code=400, detail="worker_id already exists")
-
-    for key, value in updates.items():
-        setattr(user, key, value)
-
+    try:
+        user = users_service.bind_user_worker_profile(session, user=user, worker_id=payload.worker_id)
+    except ValueError as exc:
+        message = str(exc)
+        if message == "invalid_worker_id":
+            raise HTTPException(
+                status_code=400,
+                detail="worker_id must be a 6-digit number or a numeric value starting with 9",
+            ) from exc
+        if message == "worker_id_not_found":
+            raise HTTPException(status_code=404, detail="worker_id not found") from exc
+        if message == "worker_id_already_exists":
+            raise HTTPException(status_code=400, detail="worker_id already exists") from exc
+        raise
     session.commit()
     return {
         "id": int(user.id),
