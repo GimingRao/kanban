@@ -91,7 +91,6 @@ def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session
     ).scalars().one()
     assert record.user_id == seeded["email_user_id"]
     assert record.user_id != seeded["worker_user_id"]
-    assert record.worker_id == "001508"
     assert record.ai_tool == "claude"
 
     repo = db_session.execute(
@@ -100,6 +99,8 @@ def test_ingest_ai_code_event_prefers_email_match(client: TestClient, db_session
     assert repo.repo_key == "taurus/ronds.supercare.backend"
     assert data["repo_id"] == repo.id
     assert record.repo_id == repo.id
+
+
 def test_ingest_ai_code_event_falls_back_to_git_name(client: TestClient, db_session: Session) -> None:
     seeded = _seed_users(db_session)
     payload = _build_payload()

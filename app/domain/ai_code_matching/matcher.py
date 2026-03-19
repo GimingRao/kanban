@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.models import AICodeLine, AICodeRecord, CommitStat, Repo, User
+from app.core.models import AICodeLine, AICodeRecord, CommitStat, Repo
 from app.utils import Normalizer
 
 logger = logging.getLogger(__name__)
@@ -65,32 +65,24 @@ def _file_path_matches(git_file_path: str, ai_file_path: str) -> bool:
     return normalized_git_path.endswith(normalized_ai_path)
 
 
-def _group_commits_by_worker_repo_name(
+def _group_commits_by_user_repo_name(
     session: Session,
     commits: list[CommitStat],
-) -> dict[tuple[str | None, str], list[CommitStat]]:
-    """按 `(worker_id, repo_url)` 对提交分组，供 AI 记录批量匹配使用。"""
-    groups: dict[tuple[str | None, str], list[CommitStat]] = defaultdict(list)
+) -> dict[tuple[int | None, str], list[CommitStat]]:
+    """按 `(user_id, repo_url)` 对提交分组，供 AI 记录批量匹配使用。"""
+    groups: dict[tuple[int | None, str], list[CommitStat]] = defaultdict(list)
     commit_repo_urls = _build_commit_repo_url_map(session, commits)
 
-    commit_user_ids = {commit.user_id for commit in commits}
-    users: dict[int, User] = {}
-    if commit_user_ids:
-        stmt = select(User).where(User.id.in_(commit_user_ids))
-        for user in session.execute(stmt).scalars():
-            users[user.id] = user
-
     for commit in commits:
-        user = users.get(commit.user_id)
-        worker_id = user.worker_id if user else None
         repo_url = commit_repo_urls.get(commit.id, "")
         if not repo_url:
             continue
-        groups[(worker_id, repo_url)].append(commit)
+        groups[(commit.user_id, repo_url)].append(commit)
 
     logger.debug(
-        f"Grouped {len(commits)} commits into {len(groups)} "
-        f"(worker_id, repo_url) groups"
+        "Grouped %s commits into %s (user_id, repo_url) groups",
+        len(commits),
+        len(groups),
     )
 
     return dict(groups)
@@ -99,9 +91,9 @@ def _group_commits_by_worker_repo_name(
 def _group_commits_by_user_repo(
     session: Session,
     commits: list[CommitStat],
-) -> dict[tuple[str | None, str], list[CommitStat]]:
-    """兼容旧导出名称，实际按 `(worker_id, repo_url)` 分组。"""
-    return _group_commits_by_worker_repo_name(session, commits)
+) -> dict[tuple[int | None, str], list[CommitStat]]:
+    """兼容导出名称，实际按 `(user_id, repo_url)` 分组。"""
+    return _group_commits_by_user_repo_name(session, commits)
 
 
 def _extract_added_lines_from_diff(diff: str) -> list[str]:
@@ -128,7 +120,7 @@ def _extract_added_lines_from_diff(diff: str) -> list[str]:
 
 def _batch_query_ai_lines(
     session: Session,
-    worker_id: str,
+    user_id: int,
     repo_url: str,
     file_paths: set[str],
     days_window: int = 30,
@@ -145,7 +137,7 @@ def _batch_query_ai_lines(
         .join(Repo, AICodeRecord.repo_id == Repo.id)
         .options(joinedload(AICodeLine.record).joinedload(AICodeRecord.repo))
         .where(
-            AICodeRecord.worker_id == worker_id,
+            AICodeRecord.user_id == user_id,
             AICodeRecord.repo_id.is_not(None),
             AICodeRecord.timestamp >= cutoff_time,
             AICodeRecord.status.in_([STATUS_PENDING, STATUS_PARTIALLY_MATCHED]),
@@ -163,8 +155,12 @@ def _batch_query_ai_lines(
     ]
 
     logger.debug(
-        f"Found {len(ai_lines)} AI lines for worker_id={worker_id}, "
-        f"repo_url={repo_url}, files={len(file_paths)}, window={days_window} days"
+        "Found %s AI lines for user_id=%s, repo_url=%s, files=%s, window=%s days",
+        len(ai_lines),
+        user_id,
+        repo_url,
+        len(file_paths),
+        days_window,
     )
 
     return ai_lines
@@ -198,8 +194,10 @@ def _match_commit_lines_with_ai(
 
     if matched_line_ids:
         logger.debug(
-            f"Matched {len(matched_line_ids)} AI lines for commit "
-            f"{commit.commit_url[:80]} (total added: {len(commit_added_lines)})"
+            "Matched %s AI lines for commit %s (total added: %s)",
+            len(matched_line_ids),
+            commit.commit_url[:80],
+            len(commit_added_lines),
         )
 
     return matched_line_ids
@@ -215,7 +213,7 @@ def _delete_matched_lines(
 
     stmt = delete(AICodeLine).where(AICodeLine.id.in_(matched_line_ids))
     result = session.execute(stmt)
-    logger.debug(f"Deleted {result.rowcount} matched AI lines")
+    logger.debug("Deleted %s matched AI lines", result.rowcount)
 
 
 def _update_record_status(
@@ -251,10 +249,13 @@ def _update_record_status(
 
         if record.status != old_status:
             logger.debug(
-                f"Updated record {record.event_id} status: "
-                f"{old_status} -> {record.status} "
-                f"(match_rate: {match_rate:.2%}, "
-                f"matched: {matched_count}/{total_lines})"
+                "Updated record %s status: %s -> %s (match_rate: %.2f%%, matched: %s/%s)",
+                record.event_id,
+                old_status,
+                record.status,
+                match_rate * 100,
+                matched_count,
+                total_lines,
             )
 
 
@@ -276,15 +277,15 @@ def batch_match_and_mark_ai_lines(
 
     commits = [commit for commit, _ in commits_with_diffs]
     commit_repo_urls = _build_commit_repo_url_map(session, commits)
-    groups = _group_commits_by_worker_repo_name(session, commits)
+    groups = _group_commits_by_user_repo_name(session, commits)
 
     all_matched_line_ids: set[int] = set()
     commit_match_counts: dict[int, int] = {}
     affected_record_ids: set[int] = set()
 
-    for (worker_id, repo_url), group_commits in groups.items():
-        if worker_id is None:
-            logger.debug(f"Skipping {len(group_commits)} commits with no worker_id")
+    for (user_id, repo_url), group_commits in groups.items():
+        if user_id is None:
+            logger.debug("Skipping %s commits with no user_id", len(group_commits))
             continue
 
         file_paths: set[str] = set()
@@ -300,18 +301,23 @@ def batch_match_and_mark_ai_lines(
                         file_paths.add(line[6:])
 
         if not file_paths:
-            logger.debug(f"No file paths found for worker_id={worker_id}")
+            logger.debug("No file paths found for user_id=%s", user_id)
             continue
 
         normalized_repo_url = commit_repo_urls.get(group_commits[0].id, repo_url) if group_commits else repo_url
         ai_lines = _batch_query_ai_lines(
-            session, worker_id, normalized_repo_url, file_paths, days_window
+            session,
+            user_id,
+            normalized_repo_url,
+            file_paths,
+            days_window,
         )
 
         if not ai_lines:
             logger.debug(
-                f"No AI lines found for worker_id={worker_id}, "
-                f"files={len(file_paths)}"
+                "No AI lines found for user_id=%s, files=%s",
+                user_id,
+                len(file_paths),
             )
             continue
 
@@ -339,9 +345,10 @@ def batch_match_and_mark_ai_lines(
         _update_record_status(session, affected_record_ids)
 
     logger.info(
-        f"AI matching complete: "
-        f"{len(all_matched_line_ids)} lines matched across "
-        f"{len(commit_match_counts)}/{len(commits)} commits"
+        "AI matching complete: %s lines matched across %s/%s commits",
+        len(all_matched_line_ids),
+        len(commit_match_counts),
+        len(commits),
     )
 
     return commit_match_counts

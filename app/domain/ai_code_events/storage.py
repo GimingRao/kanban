@@ -66,7 +66,6 @@ class AICodeEventStorage:
 
             record = AICodeRecord(
                 event_id=parsed.event_id,
-                worker_id=parsed.worker_id,
                 ai_tool=parsed.ai_tool,
                 timestamp=parsed.timestamp,
                 repo_id=repo.id if repo is not None else None,

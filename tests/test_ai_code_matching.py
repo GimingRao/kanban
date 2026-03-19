@@ -65,15 +65,11 @@ def test_match_commit_lines_with_ai_does_not_double_count_same_ai_line() -> None
 
 
 def test_file_path_matches_when_git_path_has_extra_prefix() -> None:
-    assert _file_path_matches(
-        "apps/backend/src/main.py", "src/main.py"
-    )
+    assert _file_path_matches("apps/backend/src/main.py", "src/main.py")
 
 
 def test_file_path_matches_rejects_non_suffix_match() -> None:
-    assert not _file_path_matches(
-        "apps/backend/src/main.py", "other/main.py"
-    )
+    assert not _file_path_matches("apps/backend/src/main.py", "other/main.py")
 
 
 def test_batch_query_ai_lines_filters_by_repo_url() -> None:
@@ -82,13 +78,16 @@ def test_batch_query_ai_lines_filters_by_repo_url() -> None:
     session: Session = TestingSessionLocal()
     try:
         user = User(git_name="alice", worker_id="001508")
-        repo = Repo(repo_key="group/repo-one", name="group/repo-one", web_url="https://example.com/group/repo-one")
+        repo = Repo(
+            repo_key="group/repo-one",
+            name="group/repo-one",
+            web_url="https://example.com/group/repo-one",
+        )
         session.add_all([user, repo])
         session.flush()
 
         matched_record = AICodeRecord(
             event_id="evt-1",
-            worker_id="001508",
             ai_tool="claude",
             timestamp=datetime.utcnow(),
             repo_id=repo.id,
@@ -100,7 +99,6 @@ def test_batch_query_ai_lines_filters_by_repo_url() -> None:
         )
         other_record = AICodeRecord(
             event_id="evt-2",
-            worker_id="001508",
             ai_tool="claude",
             timestamp=datetime.utcnow(),
             repo_id=None,
@@ -133,7 +131,7 @@ def test_batch_query_ai_lines_filters_by_repo_url() -> None:
 
         ai_lines = _batch_query_ai_lines(
             session,
-            worker_id="001508",
+            user_id=user.id,
             repo_url="https://example.com/group/repo-one",
             file_paths={"src/main.py"},
             days_window=30,
@@ -141,6 +139,79 @@ def test_batch_query_ai_lines_filters_by_repo_url() -> None:
 
         assert len(ai_lines) == 1
         assert ai_lines[0].record.repo_id == repo.id
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_batch_query_ai_lines_uses_user_id_instead_of_worker_id() -> None:
+    """验证同人匹配使用 user_id，不再依赖 AI 记录里的 worker_id。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        user = User(git_name="alice", worker_id="001508")
+        other_user = User(git_name="bob", worker_id="009999")
+        repo = Repo(
+            repo_key="group/repo-one",
+            name="group/repo-one",
+            web_url="https://example.com/group/repo-one",
+        )
+        session.add_all([user, other_user, repo])
+        session.flush()
+
+        matched_record = AICodeRecord(
+            event_id="evt-user-match",
+            ai_tool="claude",
+            timestamp=datetime.utcnow(),
+            repo_id=repo.id,
+            user_id=user.id,
+            file_path="src/main.py",
+            diff_content="+print(1)",
+            lines_added_total=1,
+            status="pending",
+        )
+        other_record = AICodeRecord(
+            event_id="evt-other-user",
+            ai_tool="claude",
+            timestamp=datetime.utcnow(),
+            repo_id=repo.id,
+            user_id=other_user.id,
+            file_path="src/main.py",
+            diff_content="+print(2)",
+            lines_added_total=1,
+            status="pending",
+        )
+        session.add_all([matched_record, other_record])
+        session.flush()
+
+        session.add_all(
+            [
+                AICodeLine(
+                    record_id=matched_record.id,
+                    line_number=1,
+                    line_content="print(1)",
+                    line_content_normalized="print(1)",
+                ),
+                AICodeLine(
+                    record_id=other_record.id,
+                    line_number=1,
+                    line_content="print(2)",
+                    line_content_normalized="print(2)",
+                ),
+            ]
+        )
+        session.commit()
+
+        ai_lines = _batch_query_ai_lines(
+            session,
+            user_id=user.id,
+            repo_url="https://example.com/group/repo-one",
+            file_paths={"src/main.py"},
+            days_window=30,
+        )
+
+        assert len(ai_lines) == 1
+        assert ai_lines[0].record.user_id == user.id
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)

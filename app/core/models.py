@@ -129,7 +129,6 @@ class AICodeRecord(Base):
 
     id = Column(Integer, primary_key=True)
     event_id = Column(String(64), unique=True, nullable=False)
-    worker_id = Column(String(255), nullable=False)
     ai_tool = Column(String(50), nullable=False)
     timestamp = Column(DateTime, nullable=False)
 
@@ -151,7 +150,6 @@ class AICodeRecord(Base):
     __table_args__ = (
         UniqueConstraint("event_id", name="uq_ai_code_records_event_id"),
         Index("ix_ai_code_records_event_id", "event_id", unique=True),
-        Index("ix_ai_code_records_worker_id", "worker_id"),
         Index("ix_ai_code_records_timestamp", "timestamp"),
         Index("ix_ai_code_records_repo_id", "repo_id"),
         Index("ix_ai_code_records_user_id", "user_id"),
