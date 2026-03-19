@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import and_, desc, func, literal, select
+from sqlalchemy import and_, delete, desc, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
@@ -13,6 +14,15 @@ from app.domain.departments.service import get_subdepartment_ids
 from app.utils.workdays import count_workdays
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class DailyStatsRebuildSummary:
+    """记录 DailyStat 重算结果。"""
+
+    scanned_commits: int
+    rebuilt_rows: int
+    deleted_rows: int
 
 
 def _is_global_repo(repo_id: int) -> bool:
@@ -131,6 +141,127 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
                 commit.ai_generated_lines = match_results[commit.id]
     except Exception as exc:
         logger.error("AI code matching failed: %s", exc, exc_info=True)
+
+
+def rebuild_daily_stats_from_commit_stats(
+    session: Session,
+    *,
+    repo_id: int | None = None,
+    user_id: int | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+) -> DailyStatsRebuildSummary:
+    """按 commit_stats 全量重建指定范围内的 DailyStat 聚合。"""
+    commit_filters = _build_commit_stat_filters(
+        repo_id=repo_id,
+        user_id=user_id,
+        start=start,
+        end=end,
+    )
+    day_filters = _build_daily_stat_filters(
+        repo_id=repo_id,
+        user_id=user_id,
+        start=start,
+        end=end,
+    )
+
+    scanned_commits = int(
+        session.execute(select(func.count(CommitStat.id)).where(*commit_filters)).scalar() or 0
+    )
+    deleted_rows = int(session.execute(delete(DailyStat).where(*day_filters)).rowcount or 0)
+
+    aggregated_rows = session.execute(
+        select(
+            CommitStat.repo_id,
+            CommitStat.user_id,
+            func.date(CommitStat.committed_at).label("day"),
+            func.coalesce(func.sum(CommitStat.additions), 0).label("added"),
+            func.count(CommitStat.id).label("commits_count"),
+        )
+        .where(*commit_filters)
+        .group_by(
+            CommitStat.repo_id,
+            CommitStat.user_id,
+            func.date(CommitStat.committed_at),
+        )
+        .order_by(
+            CommitStat.repo_id.asc(),
+            CommitStat.user_id.asc(),
+            func.date(CommitStat.committed_at).asc(),
+        )
+    ).all()
+
+    rebuilt_rows = 0
+    for row in aggregated_rows:
+        day_value = row.day
+        if isinstance(day_value, str):
+            day_value = date.fromisoformat(day_value)
+        session.add(
+            DailyStat(
+                repo_id=int(row.repo_id),
+                user_id=int(row.user_id),
+                day=day_value,
+                added=int(row.added or 0),
+                commits_count=int(row.commits_count or 0),
+            )
+        )
+        rebuilt_rows += 1
+
+    logger.info(
+        "rebuild_daily_stats_from_commit_stats finished repo_id=%s user_id=%s start=%s end=%s scanned_commits=%s deleted_rows=%s rebuilt_rows=%s",
+        repo_id,
+        user_id,
+        start,
+        end,
+        scanned_commits,
+        deleted_rows,
+        rebuilt_rows,
+    )
+    return DailyStatsRebuildSummary(
+        scanned_commits=scanned_commits,
+        rebuilt_rows=rebuilt_rows,
+        deleted_rows=deleted_rows,
+    )
+
+
+def _build_commit_stat_filters(
+    *,
+    repo_id: int | None,
+    user_id: int | None,
+    start: datetime | None,
+    end: datetime | None,
+) -> list[Any]:
+    """构建 commit_stats 查询过滤条件。"""
+    filters: list[Any] = []
+    if repo_id is not None:
+        filters.append(CommitStat.repo_id == repo_id)
+    if user_id is not None:
+        filters.append(CommitStat.user_id == user_id)
+    if start is not None:
+        filters.append(CommitStat.committed_at >= start)
+    if end is not None:
+        filters.append(CommitStat.committed_at < end)
+    return filters
+
+
+def _build_daily_stat_filters(
+    *,
+    repo_id: int | None,
+    user_id: int | None,
+    start: datetime | None,
+    end: datetime | None,
+) -> list[Any]:
+    """构建 daily_stats 删除过滤条件。"""
+    filters: list[Any] = []
+    if repo_id is not None:
+        filters.append(DailyStat.repo_id == repo_id)
+    if user_id is not None:
+        filters.append(DailyStat.user_id == user_id)
+    if start is not None:
+        filters.append(DailyStat.day >= start.date())
+    if end is not None:
+        filters.append(DailyStat.day < end.date())
+    return filters
 
 
 def _start_of_month(day: date) -> date:
