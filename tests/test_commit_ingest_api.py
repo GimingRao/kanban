@@ -119,3 +119,65 @@ def test_ingest_commits_persists_diff_content(client: TestClient, db_session: Se
 
     stored_commit = db_session.execute(select(CommitStat)).scalar_one()
     assert stored_commit.diff_content == "--- a/app/main.py\n+++ b/app/main.py\n+print('hello')"
+
+
+def test_ingest_commits_uses_effective_added_lines_for_ai_matching(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证 AI 匹配输入与 additions 统一使用抵消后的有效新增行。"""
+    captured_diffs: list[str] = []
+
+    def fake_batch_match_and_mark_ai_lines(
+        session: Session,
+        commits_with_diffs: list[tuple[CommitStat, str]],
+        days_window: int,
+    ) -> dict[int, int]:
+        """记录传给 AI 匹配的 diff 内容，便于校验统计口径。"""
+        del session, days_window
+        captured_diffs.extend(diff for _, diff in commits_with_diffs)
+        return {}
+
+    monkeypatch.setattr(
+        "app.domain.processor.service.batch_match_and_mark_ai_lines",
+        fake_batch_match_and_mark_ai_lines,
+    )
+
+    response = client.post(
+        "/api/v1/commits/ingest",
+        json={
+            "events": [
+                {
+                    "event_id": "evt-commit-diff-2",
+                    "repo": {
+                        "key": "group/project",
+                        "url": "https://gitlab.example.com/group/project",
+                    },
+                    "commit": {
+                        "url": "https://gitlab.example.com/group/project/-/commit/def456",
+                        "message": "refactor: normalize diff",
+                        "committed_at": "2026-03-18T11:00:00",
+                    },
+                    "author": {
+                        "name": "alice",
+                        "email": "alice@example.com",
+                    },
+                    "diffs": [
+                        {
+                            "file_path": "app/main.py",
+                            "old_path": "app/main.py",
+                            "new_path": "app/main.py",
+                            "diff": "@@ -1,2 +1,2 @@\n-print('hello')\n+print( 'hello' )\n+print('world')",
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 202
+    stored_commit = db_session.execute(select(CommitStat)).scalar_one()
+    assert stored_commit.additions == 1
+    assert stored_commit.diff_content == "--- a/app/main.py\n+++ b/app/main.py\n+print('world')"
+    assert captured_diffs == ["--- a/app/main.py\n+++ b/app/main.py\n+print('world')"]

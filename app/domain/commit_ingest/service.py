@@ -11,9 +11,9 @@ from app.domain.commit_ingest.diff_processing import (
     DiffContext,
     build_added_content,
     build_diff_patch_signature,
+    build_effective_added_lines,
     build_moved_files_index,
     build_patch_fingerprint,
-    count_effective_added_lines,
     count_normalized_added_lines,
     extract_added_lines,
     extract_deleted_lines,
@@ -125,19 +125,20 @@ def _build_commit_stat_from_event(
         diff_text = diff.get("diff") or ""
         added_lines = extract_added_lines(ext, diff_text)
         deleted_lines = extract_deleted_lines(ext, diff_text)
-        added = count_effective_added_lines(added_lines, deleted_lines)
+        effective_added_lines = build_effective_added_lines(added_lines, deleted_lines)
+        added = count_normalized_added_lines(effective_added_lines)
         deleted = count_normalized_added_lines(deleted_lines)
         diff_ctx.set_stats(added, deleted)
 
         if should_skip_diff(diff, diff_ctx):
             continue
 
-        diff_signatures.append(build_diff_patch_signature(diff, added_lines))
+        diff_signatures.append(build_diff_patch_signature(diff, effective_added_lines))
         if added:
             additions += added
             files_changed += 1
 
-        added_content = build_added_content(diff, added_lines)
+        added_content = build_added_content(diff, effective_added_lines)
         if added_content:
             diff_parts.append(added_content)
 

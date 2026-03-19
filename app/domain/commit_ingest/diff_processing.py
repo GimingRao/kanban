@@ -109,19 +109,34 @@ def count_normalized_added_lines(filtered_added: list[str]) -> int:
     return sum(build_normalized_counter(filtered_added).values())
 
 
+def build_effective_added_lines(
+    filtered_added: list[str],
+    filtered_deleted: list[str],
+) -> list[str]:
+    """构建参与统计和 AI 匹配的有效新增行列表。"""
+    if not filtered_added:
+        return []
+
+    deleted_counter = build_normalized_counter(filtered_deleted)
+    effective_lines: list[str] = []
+    for line in filtered_added:
+        normalized = normalize_line_for_fingerprint(line)
+        if not normalized:
+            continue
+        if deleted_counter.get(normalized, 0) > 0:
+            deleted_counter[normalized] -= 1
+            continue
+        effective_lines.append(line)
+    return effective_lines
+
+
 def count_effective_added_lines(
     filtered_added: list[str],
     filtered_deleted: list[str],
 ) -> int:
     """统计有效新增行数，抵消同文件内等价删改。"""
-    added_counter = build_normalized_counter(filtered_added)
-    if not added_counter:
-        return 0
-
-    deleted_counter = build_normalized_counter(filtered_deleted)
-    return sum(
-        max(added_count - deleted_counter.get(normalized, 0), 0)
-        for normalized, added_count in added_counter.items()
+    return count_normalized_added_lines(
+        build_effective_added_lines(filtered_added, filtered_deleted)
     )
 
 
