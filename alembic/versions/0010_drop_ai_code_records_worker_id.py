@@ -1,6 +1,6 @@
 """删除 ai_code_records.worker_id 列。
 
-Revision ID: 0010_drop_ai_code_records_worker_id
+Revision ID: 0010_drop_ai_worker_id
 Revises: 0009_ai_code_repo_id
 Create Date: 2026-03-19
 """
@@ -10,7 +10,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0010_drop_ai_code_records_worker_id"
+revision = "0010_drop_ai_worker_id"
 down_revision = "0009_ai_code_repo_id"
 branch_labels = None
 depends_on = None
