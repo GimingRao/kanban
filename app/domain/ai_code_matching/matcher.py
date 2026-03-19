@@ -123,13 +123,12 @@ def _batch_query_ai_lines(
     user_id: int,
     repo_url: str,
     file_paths: set[str],
-    days_window: int = 30,
+    window_start: datetime,
+    window_end: datetime,
 ) -> list[AICodeLine]:
     """按用户、时间窗口和文件路径查询可参与匹配的 AI 代码行。"""
     if not file_paths or not repo_url:
         return []
-
-    cutoff_time = datetime.utcnow() - timedelta(days=days_window)
 
     stmt = (
         select(AICodeLine)
@@ -139,7 +138,8 @@ def _batch_query_ai_lines(
         .where(
             AICodeRecord.user_id == user_id,
             AICodeRecord.repo_id.is_not(None),
-            AICodeRecord.timestamp >= cutoff_time,
+            AICodeRecord.timestamp >= window_start,
+            AICodeRecord.timestamp <= window_end,
             AICodeRecord.status.in_([STATUS_PENDING, STATUS_PARTIALLY_MATCHED]),
         )
     )
@@ -155,12 +155,13 @@ def _batch_query_ai_lines(
     ]
 
     logger.debug(
-        "Found %s AI lines for user_id=%s, repo_url=%s, files=%s, window=%s days",
+        "Found %s AI lines for user_id=%s, repo_url=%s, files=%s, window_start=%s, window_end=%s",
         len(ai_lines),
         user_id,
         repo_url,
         len(file_paths),
-        days_window,
+        window_start,
+        window_end,
     )
 
     return ai_lines
@@ -305,12 +306,16 @@ def batch_match_and_mark_ai_lines(
             continue
 
         normalized_repo_url = commit_repo_urls.get(group_commits[0].id, repo_url) if group_commits else repo_url
+        ordered_commits = sorted(group_commits, key=lambda item: item.committed_at)
+        window_start = ordered_commits[0].committed_at - timedelta(days=days_window)
+        window_end = ordered_commits[-1].committed_at
         ai_lines = _batch_query_ai_lines(
             session,
             user_id,
             normalized_repo_url,
             file_paths,
-            days_window,
+            window_start,
+            window_end,
         )
 
         if not ai_lines:
@@ -321,12 +326,20 @@ def batch_match_and_mark_ai_lines(
             )
             continue
 
-        for commit in group_commits:
+        for commit in ordered_commits:
             diff_content = commit_diffs.get(commit.id, "")
             if not diff_content:
                 continue
 
-            matched_ids = _match_commit_lines_with_ai(commit, diff_content, ai_lines)
+            commit_window_start = commit.committed_at - timedelta(days=days_window)
+            available_ai_lines = [
+                ai_line
+                for ai_line in ai_lines
+                if ai_line.id not in all_matched_line_ids
+                and ai_line.record is not None
+                and commit_window_start <= ai_line.record.timestamp <= commit.committed_at
+            ]
+            matched_ids = _match_commit_lines_with_ai(commit, diff_content, available_ai_lines)
             if not matched_ids:
                 continue
 

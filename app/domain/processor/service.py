@@ -77,6 +77,7 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
             additions=item["additions"],
             files_changed=item["files_changed"],
             message=item.get("message"),
+            diff_content=item.get("diff", ""),
         )
         session.add(commit)
         session.flush()

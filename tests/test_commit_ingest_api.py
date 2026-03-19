@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import create_app
@@ -18,6 +18,7 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engin
 
 @pytest.fixture
 def db_session() -> Session:
+    """创建测试数据库会话。"""
     Base.metadata.create_all(bind=engine)
     session = TestingSessionLocal()
     try:
@@ -29,6 +30,7 @@ def db_session() -> Session:
 
 @pytest.fixture
 def client(db_session: Session) -> TestClient:
+    """创建使用测试数据库的 FastAPI 客户端。"""
     from app.api.dependencies import get_db_session
 
     app = create_app()
@@ -77,3 +79,43 @@ def test_check_commits_exist_rejects_empty_commit_urls(client: TestClient) -> No
     response = client.post("/api/v1/commits/exists", json={"commit_urls": ["", "   "]})
 
     assert response.status_code == 422
+
+
+def test_ingest_commits_persists_diff_content(client: TestClient, db_session: Session) -> None:
+    """验证 commit 入库时会持久化规范化 diff_content。"""
+    response = client.post(
+        "/api/v1/commits/ingest",
+        json={
+            "events": [
+                {
+                    "event_id": "evt-commit-diff-1",
+                    "repo": {
+                        "key": "group/project",
+                        "url": "https://gitlab.example.com/group/project",
+                    },
+                    "commit": {
+                        "url": "https://gitlab.example.com/group/project/-/commit/abc123",
+                        "message": "feat: add print",
+                        "committed_at": "2026-03-18T10:00:00",
+                    },
+                    "author": {
+                        "name": "alice",
+                        "email": "alice@example.com",
+                    },
+                    "diffs": [
+                        {
+                            "file_path": "app/main.py",
+                            "old_path": "app/main.py",
+                            "new_path": "app/main.py",
+                            "diff": "@@ -0,0 +1 @@\n+print('hello')",
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 202
+
+    stored_commit = db_session.execute(select(CommitStat)).scalar_one()
+    assert stored_commit.diff_content == "--- a/app/main.py\n+++ b/app/main.py\n+print('hello')"

@@ -134,7 +134,8 @@ def test_batch_query_ai_lines_filters_by_repo_url() -> None:
             user_id=user.id,
             repo_url="https://example.com/group/repo-one",
             file_paths={"src/main.py"},
-            days_window=30,
+            window_start=datetime(2000, 1, 1),
+            window_end=datetime.utcnow(),
         )
 
         assert len(ai_lines) == 1
@@ -207,7 +208,8 @@ def test_batch_query_ai_lines_uses_user_id_instead_of_worker_id() -> None:
             user_id=user.id,
             repo_url="https://example.com/group/repo-one",
             file_paths={"src/main.py"},
-            days_window=30,
+            window_start=datetime(2000, 1, 1),
+            window_end=datetime.utcnow(),
         )
 
         assert len(ai_lines) == 1

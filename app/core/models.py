@@ -88,6 +88,7 @@ class CommitStat(Base):
     additions = Column(Integer, nullable=False, default=0)
     files_changed = Column(Integer, nullable=False, default=0)
     message = Column(Text)
+    diff_content = Column(Text, nullable=False, default="")
     ai_generated_lines = Column(Integer, nullable=False, default=0)
 
     repo = relationship("Repo", back_populates="commit_stats")
