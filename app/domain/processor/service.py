@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class DailyStatsRebuildSummary:
-    """记录 DailyStat 重算结果。"""
+    """记录 DailyStat 重建结果。"""
 
     scanned_commits: int
     rebuilt_rows: int
@@ -28,6 +28,15 @@ class DailyStatsRebuildSummary:
 def _is_global_repo(repo_id: int) -> bool:
     """判断是否为全仓库视图。"""
     return repo_id == -1
+
+
+def _apply_ai_match_results(
+    commits_with_diffs: list[tuple[CommitStat, str]],
+    match_results: dict[int, int],
+) -> None:
+    """将匹配结果统一回写到提交对象。"""
+    for commit, _diff_content in commits_with_diffs:
+        commit.ai_generated_lines = int(match_results.get(commit.id, 0))
 
 
 def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
@@ -135,10 +144,9 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
         return
 
     try:
-        match_results = batch_match_and_mark_ai_lines(session, new_commits_with_diffs, days_window=30)
-        for commit, _ in new_commits_with_diffs:
-            if commit.id in match_results:
-                commit.ai_generated_lines = match_results[commit.id]
+        days_window = 30
+        match_results = batch_match_and_mark_ai_lines(session, new_commits_with_diffs, days_window=days_window)
+        _apply_ai_match_results(new_commits_with_diffs, match_results)
     except Exception as exc:
         logger.error("AI code matching failed: %s", exc, exc_info=True)
 
@@ -270,7 +278,7 @@ def _start_of_month(day: date) -> date:
 
 
 def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
-    """对年月进行月级偏移。"""
+    """对年月执行按月偏移。"""
     total = (year * 12 + (month - 1)) + delta
     new_year = total // 12
     new_month = total % 12 + 1
@@ -443,3 +451,4 @@ def get_repo_totals(
         "commits": int(row.commits or 0),
         "active_users": int(row.active_users or 0),
     }
+

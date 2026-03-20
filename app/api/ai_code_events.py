@@ -7,7 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
-from app.domain.ai_code_events import AICodeEventParser, AICodeEventStorage
+from app.domain.ai_code_events import (
+    AICodeEventParser,
+    KafkaRuntimeError,
+    get_ai_code_event_producer,
+)
 
 router = APIRouter(prefix="/api/v1/ai-code-events", tags=["ai-code-events"])
 
@@ -59,13 +63,15 @@ def _payload_to_parser_dict(payload: AICodeEventPayload) -> dict[str, Any]:
     return payload.model_dump(mode="python", by_alias=True)
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_202_ACCEPTED)
 def ingest_ai_code_event(
     payload: AICodeEventPayload,
     response: Response,
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """接收单条 AI 代码事件并落库。"""
+    """接收单条 AI 代码事件，并在校验后写入 Kafka。"""
+    del session
+
     parser = AICodeEventParser()
     parsed = parser.parse_payload(_payload_to_parser_dict(payload))
 
@@ -87,21 +93,21 @@ def ingest_ai_code_event(
             },
         )
 
-    storage = AICodeEventStorage()
-    record = storage.store_ai_code_event(session, parsed)
-    if record is None:
-        session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"status": "duplicate", "event_id": parsed.event_id},
+    try:
+        producer = get_ai_code_event_producer()
+        producer.publish_event(
+            event_id=parsed.event_id,
+            payload=_payload_to_parser_dict(payload),
         )
+    except KafkaRuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "unavailable", "message": str(exc)},
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="ai code event enqueue failed") from exc
 
-    session.commit()
     return {
-        "status": "stored",
-        "event_id": record.event_id,
-        "record_id": record.id,
-        "user_id": record.user_id,
-        "repo_id": record.repo_id,
-        "lines_added_total": record.lines_added_total,
+        "status": "queued",
+        "event_id": parsed.event_id,
     }

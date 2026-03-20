@@ -8,6 +8,8 @@ from git_webhook_gateway.app.schemas import CommitAuthorEvent, CommitDiffEvent, 
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
 from git_webhook_gateway.app.utils import Normalizer
 
+_MESSAGE_SKIP_KEYWORDS = ("Merge","merge", "合并", "cherry pick", "cherry-pick")
+
 
 def _is_zero_sha(sha: str | None) -> bool:
     """判断 SHA 是否为 GitLab 使用的全 0 占位值。"""
@@ -59,6 +61,15 @@ def _is_merge_commit(commit: object) -> bool:
     return len(parent_ids) > 1
 
 
+def _should_skip_commit_by_message(commit: object) -> bool:
+    """根据提交信息中的关键字判断是否应直接忽略该提交。"""
+    message = Normalizer.optional_string(getattr(commit, "message", None))
+    if not message:
+        return False
+    normalized_message = message.casefold()
+    return any(keyword in normalized_message for keyword in _MESSAGE_SKIP_KEYWORDS)
+
+
 def build_commit_url(repo_url: str, commit_sha: str) -> str:
     """根据仓库地址和 commit SHA 生成主服务侧使用的 commit URL。"""
     normalized_repo_url = Normalizer.repo_url(repo_url) or ""
@@ -95,6 +106,9 @@ def build_commit_events(
         commit = gitlab_service.get_commit(commit_sha)
         # merge commit 不下发到中心，避免把合并提交当成普通代码提交统计。
         if _is_merge_commit(commit):
+            continue
+        # 含 merge/cherry-pick 等关键字的提交信息也直接忽略，避免误计入普通代码提交。
+        if _should_skip_commit_by_message(commit):
             continue
         diff_items = gitlab_service.get_commit_diff(commit_sha)
         # 空 diff 提交直接跳过，避免触发 CommitEvent 对 diffs 的非空校验导致 500。

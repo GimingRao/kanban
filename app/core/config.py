@@ -73,6 +73,15 @@ class FeishuSettings(BaseModel):
     root_department_id: str = Field(..., description="根部门 ID")
 
 
+class KafkaSettings(BaseModel):
+    """Kafka 相关配置。"""
+
+    enabled: bool = Field(False, description="是否启用 Kafka AI 事件异步化")
+    bootstrap_servers: list[str] = Field(default_factory=list, description="Kafka Broker 地址列表")
+    topic_ai_code_events: str = Field("ai_code_events", description="AI 代码事件 Topic")
+    consumer_group: str = Field("kanban-ai-code-events", description="AI 代码事件消费者组")
+
+
 class Settings(BaseModel):
     """应用总配置。"""
 
@@ -82,6 +91,7 @@ class Settings(BaseModel):
     logging: LoggingSettings
     ai_code_cleanup: AICodeCleanupConfig | None = None
     feishu: FeishuSettings | None = None
+    kafka: KafkaSettings | None = None
 
 
 @lru_cache
@@ -99,6 +109,7 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
         logging=LoggingSettings(**config_data.get("logging", {})),
         ai_code_cleanup=_load_ai_code_cleanup_config(config_data),
         feishu=_load_feishu_config(config_data),
+        kafka=_load_kafka_config(config_data),
     )
 
 
@@ -119,3 +130,11 @@ def _load_feishu_config(config_data: dict[str, Any]) -> FeishuSettings | None:
     if not feishu_config:
         return None
     return FeishuSettings(**feishu_config)
+
+
+def _load_kafka_config(config_data: dict[str, Any]) -> KafkaSettings | None:
+    """按需加载 Kafka 配置。"""
+    kafka_config = config_data.get("kafka")
+    if not kafka_config:
+        return None
+    return KafkaSettings(**kafka_config)

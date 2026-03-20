@@ -11,3 +11,4 @@ httpx
 pyyaml
 tqdm
 lark-oapi>=1.2.0
+kafka-python

@@ -16,3 +16,10 @@ feishu:
   app_id: "cli_a885fb789730500c"
   app_secret: "f4MFEQ225jkbPgUnJv79udMBwT6RV1ke"
   root_department_id: "od-3f625417c9fc1b33a59dddb561959f86"
+
+kafka:
+  enabled: true
+  bootstrap_servers:
+    - "192.168.2.121:9092"
+  topic_ai_code_events: "ai_code_events"
+  consumer_group: "kanban-ai-code-events"

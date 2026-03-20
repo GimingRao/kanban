@@ -74,6 +74,8 @@ def build_router(settings: GatewaySettings) -> APIRouter:
             commit_shas=commit_shas,
             gitlab_service=gitlab_service,
         )
+        if not events:
+            return {"received": 0, "processed": 0, "duplicates": len(candidate_commit_urls), "failed": 0}
         result = downstream.send(CommitEventBatch(events=events))
         return result
 
