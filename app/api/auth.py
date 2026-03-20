@@ -143,8 +143,10 @@ def get_my_profile(
         repo_id=-1,
         year=year,
         month=month,
-        page=page,
-        page_size=page_size,
+        commit_page=page,
+        commit_page_size=page_size,
+        ai_page=page,
+        ai_page_size=page_size,
     )
     profile_payload.update(
         {

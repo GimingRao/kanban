@@ -20,8 +20,10 @@ def get_user_profile_payload(
     repo_id: int,
     year: int | None,
     month: int | None,
-    page: int,
-    page_size: int,
+    commit_page: int,
+    commit_page_size: int,
+    ai_page: int,
+    ai_page_size: int,
 ) -> dict[str, Any]:
     """查询用户画像、提交记录与 AI 记录，并返回统一结构。"""
     user = session.get(User, user_id)
@@ -29,7 +31,8 @@ def get_user_profile_payload(
         raise ValueError("user_not_found")
 
     query_year, query_month, start_date, end_date = resolve_period(year, month)
-    offset = (page - 1) * page_size
+    commit_offset = (commit_page - 1) * commit_page_size
+    ai_offset = (ai_page - 1) * ai_page_size
     commit_repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
 
     total_stmt = (
@@ -73,8 +76,8 @@ def get_user_profile_payload(
         .where(AICodeRecord.timestamp >= start_date)
         .where(AICodeRecord.timestamp < end_date)
         .order_by(AICodeRecord.timestamp.desc())
-        .offset(offset)
-        .limit(page_size)
+        .offset(ai_offset)
+        .limit(ai_page_size)
     )
     ai_items = []
     for row in session.execute(ai_records_stmt).all():
@@ -112,8 +115,8 @@ def get_user_profile_payload(
         .where(CommitStat.committed_at < end_date)
         .where(commit_repo_filter)
         .order_by(CommitStat.committed_at.desc())
-        .offset(offset)
-        .limit(page_size)
+        .offset(commit_offset)
+        .limit(commit_page_size)
     )
     recent_commits = []
     for row in session.execute(commits_stmt).all():
@@ -138,8 +141,12 @@ def get_user_profile_payload(
         )
 
     department = user.department
-    total_pages = (total_commits + page_size - 1) // page_size if total_commits > 0 else 0
-    ai_total_pages = (total_ai_records + page_size - 1) // page_size if total_ai_records > 0 else 0
+    total_pages = (
+        (total_commits + commit_page_size - 1) // commit_page_size if total_commits > 0 else 0
+    )
+    ai_total_pages = (
+        (total_ai_records + ai_page_size - 1) // ai_page_size if total_ai_records > 0 else 0
+    )
     return {
         "repo_id": repo_id,
         "user": {
@@ -161,15 +168,15 @@ def get_user_profile_payload(
         },
         "pagination": {
             "total": total_commits,
-            "page": page,
-            "page_size": page_size,
+            "page": commit_page,
+            "page_size": commit_page_size,
             "total_pages": total_pages,
         },
         "recent_commits": recent_commits,
         "ai_records_pagination": {
             "total": total_ai_records,
-            "page": page,
-            "page_size": page_size,
+            "page": ai_page,
+            "page_size": ai_page_size,
             "total_pages": ai_total_pages,
         },
         "recent_ai_records": ai_items,

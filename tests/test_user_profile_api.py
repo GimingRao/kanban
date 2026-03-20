@@ -106,6 +106,38 @@ def test_user_profile_all_repos(client: TestClient, db_session: Session) -> None
     assert len(data["recent_commits"]) == 3
 
 
+def test_user_profile_supports_independent_pagination(client: TestClient, db_session: Session) -> None:
+    seeded = _seed_profile_data(db_session)
+
+    response = client.get(
+        f"/repos/{seeded['repo1']}/users/{seeded['user']}/profile",
+        params={
+            "year": 2026,
+            "month": 2,
+            "commit_page": 2,
+            "commit_page_size": 1,
+            "ai_page": 1,
+            "ai_page_size": 2,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["pagination"] == {"total": 2, "page": 2, "page_size": 1, "total_pages": 2}
+    assert len(data["recent_commits"]) == 1
+    assert data["recent_commits"][0]["commit_url"] == "sha-1"
+
+    assert data["ai_records_pagination"] == {
+        "total": 3,
+        "page": 1,
+        "page_size": 2,
+        "total_pages": 2,
+    }
+    assert len(data["recent_ai_records"]) == 2
+    assert data["recent_ai_records"][0]["event_id"] == "evt-1"
+    assert data["recent_ai_records"][1]["event_id"] == "evt-2"
+
+
 def test_user_profile_empty_user(client: TestClient, db_session: Session) -> None:
     seeded = _seed_profile_data(db_session)
 
