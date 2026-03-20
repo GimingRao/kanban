@@ -3,6 +3,8 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
     container_name: kanban
     restart: unless-stopped
     ports:
@@ -17,6 +19,8 @@ services:
     build:
       context: ../git_webhook_gateway
       dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
     container_name: git-webhook-gateway
     restart: unless-stopped
     ports:

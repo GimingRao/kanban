@@ -1,5 +1,12 @@
+# syntax=docker/dockerfile:1.7
+
 # 使用 Python 3.12 slim 基础镜像
 FROM python:3.12-slim
+
+# 配置构建阶段可覆盖的 pip 镜像源，默认使用国内稳定镜像。
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ENV PIP_INDEX_URL=${PIP_INDEX_URL}
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 
 # 设置工作目录
 WORKDIR /app
@@ -10,8 +17,9 @@ RUN apt-get update && apt-get install -y gcc && rm -rf /var/lib/apt/lists/*
 # 复制依赖文件
 COPY requirements.txt .
 
-# 安装 Python 依赖
-RUN pip install --no-cache-dir -r requirements.txt
+# 安装生产依赖，复用 Docker layer 与 pip 缓存。
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
 
 # 复制应用代码
 COPY . .

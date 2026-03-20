@@ -8,8 +8,6 @@ apscheduler
 pydantic
 chinese-calendar
 httpx
-pytest
-pytest-asyncio
 pyyaml
 tqdm
 lark-oapi>=1.2.0
