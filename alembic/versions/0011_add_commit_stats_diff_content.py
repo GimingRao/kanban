@@ -1,6 +1,6 @@
 """为 commit_stats 增加 diff_content 字段。
 
-Revision ID: 0011_add_commit_stats_diff_content
+Revision ID: 0011_commit_stats_diff
 Revises: 0010_drop_ai_code_records_worker_id
 Create Date: 2026-03-19
 """
@@ -10,8 +10,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0011_add_commit_stats_diff_content"
-down_revision = "0010_drop_ai_code_records_worker_id"
+revision = "0011_commit_stats_diff"
+down_revision = "0010_drop_ai_worker_id"
 branch_labels = None
 depends_on = None
 

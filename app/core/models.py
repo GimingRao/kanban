@@ -63,16 +63,44 @@ class User(Base):
     email = Column(String(255))
     department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
     worker_id = Column(String(255), unique=True, nullable=True)
+    password_hash = Column(String(255), nullable=False, default="")
+    must_change_password = Column(Boolean, nullable=False, default=True)
+    last_login_at = Column(DateTime, nullable=True)
+    status = Column(String(32), nullable=False, default="active")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     commit_stats = relationship("CommitStat", back_populates="user")
     daily_stats = relationship("DailyStat", back_populates="user")
     department = relationship("Department", back_populates="users")
     ai_code_records = relationship("AICodeRecord", back_populates="user")
+    auth_sessions = relationship("AuthSession", back_populates="user", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_users_git_name", "git_name"),
-        Index("ix_users_email", "email"),
+        Index("ix_users_email", "email", unique=True),
         Index("ix_users_department_id", "department_id"),
+    )
+
+
+class AuthSession(Base):
+    """保存服务端会话，支持登出和密码修改后的主动失效。"""
+
+    __tablename__ = "auth_sessions"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    session_token_hash = Column(String(128), nullable=False, unique=True)
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_accessed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User", back_populates="auth_sessions")
+
+    __table_args__ = (
+        Index("ix_auth_sessions_user_id", "user_id"),
+        Index("ix_auth_sessions_expires_at", "expires_at"),
+        Index("ix_auth_sessions_token_hash", "session_token_hash", unique=True),
     )
 
 
