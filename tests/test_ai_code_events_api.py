@@ -34,6 +34,16 @@ def client(db_session: Session) -> TestClient:
     return TestClient(app)
 
 
+@pytest.fixture
+def auth_client(db_session: Session) -> TestClient:
+    """创建启用登录态中间件的测试客户端，用于验证 AI 入库接口匿名放行。"""
+    from app.api.dependencies import get_db_session
+
+    app = create_app(require_auth=True)
+    app.dependency_overrides[get_db_session] = lambda: db_session
+    return TestClient(app)
+
+
 def _seed_users(db_session: Session) -> dict[str, int]:
     email_user = User(
         git_name="raoyu",
@@ -117,3 +127,17 @@ def test_ingest_ai_code_event_falls_back_to_git_name(client: TestClient, db_sess
         select(AICodeRecord).where(AICodeRecord.event_id == "evt-git-name-fallback")
     ).scalars().one()
     assert record.user_id == seeded["email_user_id"]
+
+
+def test_ai_code_event_endpoint_is_public_when_auth_enabled(auth_client: TestClient, db_session: Session) -> None:
+    """验证启用鉴权后，供外部服务写入 AI 记录的接口仍允许匿名访问。"""
+    seeded = _seed_users(db_session)
+    payload = _build_payload()
+    payload["event_id"] = "evt-auth-public-ai-code"
+
+    response = auth_client.post("/api/v1/ai-code-events", json=payload)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["status"] == "stored"
+    assert data["user_id"] == seeded["email_user_id"]

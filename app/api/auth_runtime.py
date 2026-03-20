@@ -14,6 +14,7 @@ from app.domain.auth import service as auth_service
 
 PUBLIC_PATHS = {
     "/api/v1/auth/login",
+    "/api/v1/ai-code-events",
     "/api/v1/commits/exists",
     "/api/v1/commits/ingest",
     "/docs",
