@@ -38,6 +38,16 @@ def client(db_session: Session) -> TestClient:
     return TestClient(app)
 
 
+@pytest.fixture
+def auth_client(db_session: Session) -> TestClient:
+    """创建启用登录态中间件的测试客户端，用于验证 gateway 接口匿名放行。"""
+    from app.api.dependencies import get_db_session
+
+    app = create_app(require_auth=True)
+    app.dependency_overrides[get_db_session] = lambda: db_session
+    return TestClient(app)
+
+
 def _seed_commit(db_session: Session, commit_url: str) -> None:
     """写入一条 commit 记录，供 exists 接口测试使用。"""
     repo = Repo(repo_key="gateway-demo", name="Gateway Demo", web_url="https://gitlab.example.com/group/project")
@@ -81,6 +91,17 @@ def test_check_commits_exist_rejects_empty_commit_urls(client: TestClient) -> No
     assert response.status_code == 422
 
 
+def test_gateway_exists_endpoint_is_public_when_auth_enabled(auth_client: TestClient, db_session: Session) -> None:
+    """验证启用鉴权后，供 gateway 查重调用的 exists 接口仍允许匿名访问。"""
+    existing_url = "https://gitlab.example.com/group/project/-/commit/public-abc123"
+    _seed_commit(db_session, existing_url)
+
+    response = auth_client.post("/api/v1/commits/exists", json={"commit_urls": [existing_url]})
+
+    assert response.status_code == 200
+    assert response.json() == {"existing_commit_urls": [existing_url]}
+
+
 def test_ingest_commits_persists_diff_content(client: TestClient, db_session: Session) -> None:
     """验证 commit 入库时会持久化规范化 diff_content。"""
     response = client.post(
@@ -119,6 +140,47 @@ def test_ingest_commits_persists_diff_content(client: TestClient, db_session: Se
 
     stored_commit = db_session.execute(select(CommitStat)).scalar_one()
     assert stored_commit.diff_content == "--- a/app/main.py\n+++ b/app/main.py\n+print('hello')"
+
+
+def test_gateway_ingest_endpoint_is_public_when_auth_enabled(auth_client: TestClient, db_session: Session) -> None:
+    """验证启用鉴权后，供 gateway 入库调用的 ingest 接口仍允许匿名访问。"""
+    response = auth_client.post(
+        "/api/v1/commits/ingest",
+        json={
+            "events": [
+                {
+                    "event_id": "evt-public-ingest-1",
+                    "repo": {
+                        "key": "group/project",
+                        "url": "https://gitlab.example.com/group/project",
+                    },
+                    "commit": {
+                        "url": "https://gitlab.example.com/group/project/-/commit/public-def456",
+                        "message": "feat: public ingest",
+                        "committed_at": "2026-03-18T12:00:00",
+                    },
+                    "author": {
+                        "name": "alice",
+                        "email": "alice@example.com",
+                    },
+                    "diffs": [
+                        {
+                            "file_path": "app/main.py",
+                            "old_path": "app/main.py",
+                            "new_path": "app/main.py",
+                            "diff": "@@ -0,0 +1 @@\n+print('public')",
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 202
+    stored_commit = db_session.execute(
+        select(CommitStat).where(CommitStat.commit_url.like("%public-def456"))
+    ).scalar_one()
+    assert stored_commit.message == "feat: public ingest"
 
 
 def test_ingest_commits_uses_effective_added_lines_for_ai_matching(

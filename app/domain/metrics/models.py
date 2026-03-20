@@ -8,6 +8,8 @@ class DataPointMetric(BaseModel):
 
     year: int
     month: int
+    day: int
+    date: str
     total_lines: int
     ai_lines: int
     human_lines: int
@@ -30,6 +32,15 @@ class EntityInfo(BaseModel):
     type: str
     id: int
     name: str
+
+
+class UserInfo(BaseModel):
+    """用户趋势实体信息。"""
+
+    type: str
+    id: int
+    name: str
+    department_name: str
 
 
 class SummaryMetrics(BaseModel):
@@ -56,6 +67,15 @@ class RepoTrendResponse(BaseModel):
     """Repository trend response."""
 
     entity: EntityInfo
+    period: PeriodInfo
+    data_points: list[DataPointMetric]
+    summary: SummaryMetrics
+
+
+class UserTrendResponse(BaseModel):
+    """User trend response."""
+
+    entity: UserInfo
     period: PeriodInfo
     data_points: list[DataPointMetric]
     summary: SummaryMetrics

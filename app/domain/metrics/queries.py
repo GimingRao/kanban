@@ -1,6 +1,6 @@
 """Metrics domain queries."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, select
@@ -8,7 +8,71 @@ from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
 from app.domain.departments import service as departments_service
-from app.utils.workdays import count_workdays
+
+
+def _normalize_group_day(value: Any) -> date:
+    """将数据库聚合返回的日期值统一转换为 date。"""
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        return date.fromisoformat(value)
+    if isinstance(value, datetime):
+        return value.date()
+    raise TypeError(f"Unsupported day value: {value!r}")
+
+
+def _is_workday(value: date) -> int:
+    """按自然日判断是否为工作日，周一到周五记为 1。"""
+    return 1 if value.weekday() < 5 else 0
+
+
+def _build_daily_series(
+    start_date: date,
+    end_date: date,
+    daily_rows: list[Any],
+    ai_rows: list[Any],
+) -> list[dict[str, Any]]:
+    """将日聚合结果补齐为连续日期序列，便于前端按天绘图。"""
+    daily_map = {
+        _normalize_group_day(row.day): {
+            "total_lines": int(row.total_lines or 0),
+            "commits_count": int(row.commits_count or 0),
+            "active_users": int(row.active_users or 0),
+        }
+        for row in daily_rows
+    }
+    ai_map = {_normalize_group_day(row.day): int(row.ai_lines or 0) for row in ai_rows}
+
+    trend_data: list[dict[str, Any]] = []
+    cursor = start_date
+    while cursor < end_date:
+        daily_item = daily_map.get(
+            cursor,
+            {
+                "total_lines": 0,
+                "commits_count": 0,
+                "active_users": 0,
+            },
+        )
+        total_lines = daily_item["total_lines"]
+        ai_lines = ai_map.get(cursor, 0)
+        trend_data.append(
+            {
+                "year": cursor.year,
+                "month": cursor.month,
+                "day": cursor.day,
+                "date": cursor.isoformat(),
+                "total_lines": total_lines,
+                "ai_lines": ai_lines,
+                "human_lines": max(total_lines - ai_lines, 0),
+                "commits_count": daily_item["commits_count"],
+                "active_users": daily_item["active_users"],
+                "workdays": _is_workday(cursor),
+            }
+        )
+        cursor += timedelta(days=1)
+
+    return trend_data
 
 
 def get_department_trend_data(
@@ -17,7 +81,7 @@ def get_department_trend_data(
     start_date: date,
     end_date: date,
 ) -> list[dict[str, Any]]:
-    """Query department trend data aggregated by month.
+    """按天查询部门趋势数据。
 
     Args:
         session: Database session
@@ -26,30 +90,27 @@ def get_department_trend_data(
         end_date: End date for filtering statistics
 
     Returns:
-        List of dictionaries containing monthly trend data with fields:
+        List of dictionaries containing daily trend data with fields:
         - year: Year of the data point
         - month: Month of the data point
+        - day: Day of the data point
+        - date: ISO date string
         - total_lines: Total lines of code added
         - ai_lines: AI-generated lines of code
         - human_lines: Human-written lines of code
         - commits_count: Total number of commits
         - active_users: Number of active users
-        - workdays: Number of workdays in the month
+        - workdays: Whether the day is a workday (1/0)
     """
-    # Get user IDs for the department and its subdepartments
+    # 获取部门及其子部门下的用户范围，后续所有趋势查询共用这一批用户。
     user_ids = _get_department_user_ids(session, department_id)
 
     if not user_ids:
         return []
 
-    # Query DailyStat aggregated by month for total lines and active users
-    year_expr = func.extract("year", DailyStat.day)
-    month_expr = func.extract("month", DailyStat.day)
-
     daily_stat_query = (
         select(
-            year_expr.label("year"),
-            month_expr.label("month"),
+            DailyStat.day.label("day"),
             func.coalesce(func.sum(DailyStat.added), 0).label("total_lines"),
             func.coalesce(func.sum(DailyStat.commits_count), 0).label("commits_count"),
             func.count(func.distinct(DailyStat.user_id)).label("active_users"),
@@ -61,22 +122,15 @@ def get_department_trend_data(
                 DailyStat.day < end_date,
             )
         )
-        .group_by(year_expr, month_expr)
+        .group_by(DailyStat.day)
+        .order_by(DailyStat.day.asc())
     )
-
-    daily_stat_subq = daily_stat_query.subquery()
-
-    # Query CommitStat aggregated by month for AI lines
-    commit_year_expr = func.extract("year", CommitStat.committed_at)
-    commit_month_expr = func.extract("month", CommitStat.committed_at)
+    daily_rows = session.execute(daily_stat_query).all()
 
     commit_stat_query = (
         select(
-            commit_year_expr.label("year"),
-            commit_month_expr.label("month"),
-            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label(
-                "ai_lines"
-            ),
+            func.date(CommitStat.committed_at).label("day"),
+            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
         )
         .where(
             and_(
@@ -85,60 +139,11 @@ def get_department_trend_data(
                 CommitStat.committed_at < end_date,
             )
         )
-        .group_by(commit_year_expr, commit_month_expr)
+        .group_by(func.date(CommitStat.committed_at))
+        .order_by(func.date(CommitStat.committed_at).asc())
     )
-
-    commit_stat_subq = commit_stat_query.subquery()
-
-    # Join the two queries
-    trend_query = (
-        select(
-            daily_stat_subq.c.year,
-            daily_stat_subq.c.month,
-            daily_stat_subq.c.total_lines,
-            func.coalesce(commit_stat_subq.c.ai_lines, 0).label("ai_lines"),
-            daily_stat_subq.c.commits_count,
-            daily_stat_subq.c.active_users,
-        )
-        .select_from(daily_stat_subq)
-        .outerjoin(
-            commit_stat_subq,
-            and_(
-                daily_stat_subq.c.year == commit_stat_subq.c.year,
-                daily_stat_subq.c.month == commit_stat_subq.c.month,
-            ),
-        )
-        .order_by(daily_stat_subq.c.year.asc(), daily_stat_subq.c.month.asc())
-    )
-
-    results = session.execute(trend_query).all()
-
-    # Format results with calculated fields
-    trend_data = []
-    for row in results:
-        year = int(row.year)
-        month = int(row.month)
-        total_lines = int(row.total_lines or 0)
-        ai_lines = int(row.ai_lines or 0)
-        human_lines = total_lines - ai_lines
-        commits_count = int(row.commits_count or 0)
-        active_users = int(row.active_users or 0)
-        workdays = count_workdays(year, month)
-
-        trend_data.append(
-            {
-                "year": year,
-                "month": month,
-                "total_lines": total_lines,
-                "ai_lines": ai_lines,
-                "human_lines": human_lines,
-                "commits_count": commits_count,
-                "active_users": active_users,
-                "workdays": workdays,
-            }
-        )
-
-    return trend_data
+    ai_rows = session.execute(commit_stat_query).all()
+    return _build_daily_series(start_date, end_date, daily_rows, ai_rows)
 
 
 def get_repo_trend_data(
@@ -147,7 +152,7 @@ def get_repo_trend_data(
     start_date: date,
     end_date: date,
 ) -> list[dict[str, Any]]:
-    """Query repository trend data aggregated by month.
+    """按天查询仓库趋势数据。
 
     Args:
         session: Database session
@@ -156,35 +161,29 @@ def get_repo_trend_data(
         end_date: End date for filtering statistics
 
     Returns:
-        List of dictionaries containing monthly trend data with fields:
+        List of dictionaries containing daily trend data with fields:
         - year: Year of the data point
         - month: Month of the data point
+        - day: Day of the data point
+        - date: ISO date string
         - total_lines: Total lines of code added
         - ai_lines: AI-generated lines of code
         - human_lines: Human-written lines of code
         - commits_count: Total number of commits
         - active_users: Number of active users
-        - workdays: Number of workdays in the month
+        - workdays: Whether the day is a workday (1/0)
     """
-    # Build the repo filter condition
     if repo_id == -1:
-        # All repositories - no repo filter needed
         repo_filter = True
     else:
-        # Validate repo exists
         repo = session.get(Repo, repo_id)
         if repo is None:
             return []
         repo_filter = DailyStat.repo_id == repo_id
 
-    # Query DailyStat aggregated by month for total lines and active users
-    year_expr = func.extract("year", DailyStat.day)
-    month_expr = func.extract("month", DailyStat.day)
-
     daily_stat_query = (
         select(
-            year_expr.label("year"),
-            month_expr.label("month"),
+            DailyStat.day.label("day"),
             func.coalesce(func.sum(DailyStat.added), 0).label("total_lines"),
             func.coalesce(func.sum(DailyStat.commits_count), 0).label("commits_count"),
             func.count(func.distinct(DailyStat.user_id)).label("active_users"),
@@ -196,28 +195,20 @@ def get_repo_trend_data(
                 DailyStat.day < end_date,
             )
         )
-        .group_by(year_expr, month_expr)
+        .group_by(DailyStat.day)
+        .order_by(DailyStat.day.asc())
     )
+    daily_rows = session.execute(daily_stat_query).all()
 
-    daily_stat_subq = daily_stat_query.subquery()
-
-    # Build the repo filter for commit stats
     if repo_id == -1:
         commit_repo_filter = True
     else:
         commit_repo_filter = CommitStat.repo_id == repo_id
 
-    # Query CommitStat aggregated by month for AI lines
-    commit_year_expr = func.extract("year", CommitStat.committed_at)
-    commit_month_expr = func.extract("month", CommitStat.committed_at)
-
     commit_stat_query = (
         select(
-            commit_year_expr.label("year"),
-            commit_month_expr.label("month"),
-            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label(
-                "ai_lines"
-            ),
+            func.date(CommitStat.committed_at).label("day"),
+            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
         )
         .where(
             and_(
@@ -226,60 +217,62 @@ def get_repo_trend_data(
                 CommitStat.committed_at < end_date,
             )
         )
-        .group_by(commit_year_expr, commit_month_expr)
+        .group_by(func.date(CommitStat.committed_at))
+        .order_by(func.date(CommitStat.committed_at).asc())
     )
+    ai_rows = session.execute(commit_stat_query).all()
+    return _build_daily_series(start_date, end_date, daily_rows, ai_rows)
 
-    commit_stat_subq = commit_stat_query.subquery()
 
-    # Join the two queries
-    trend_query = (
+def get_user_trend_data(
+    session: Session,
+    user_id: int,
+    repo_id: int,
+    start_date: date,
+    end_date: date,
+) -> list[dict[str, Any]]:
+    """按天查询个人趋势数据。"""
+    repo_daily_filter = True if repo_id == -1 else DailyStat.repo_id == repo_id
+    repo_commit_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
+
+    daily_stat_query = (
         select(
-            daily_stat_subq.c.year,
-            daily_stat_subq.c.month,
-            daily_stat_subq.c.total_lines,
-            func.coalesce(commit_stat_subq.c.ai_lines, 0).label("ai_lines"),
-            daily_stat_subq.c.commits_count,
-            daily_stat_subq.c.active_users,
+            DailyStat.day.label("day"),
+            func.coalesce(func.sum(DailyStat.added), 0).label("total_lines"),
+            func.coalesce(func.sum(DailyStat.commits_count), 0).label("commits_count"),
+            func.count(func.distinct(DailyStat.user_id)).label("active_users"),
         )
-        .select_from(daily_stat_subq)
-        .outerjoin(
-            commit_stat_subq,
+        .where(
             and_(
-                daily_stat_subq.c.year == commit_stat_subq.c.year,
-                daily_stat_subq.c.month == commit_stat_subq.c.month,
-            ),
+                DailyStat.user_id == user_id,
+                repo_daily_filter,
+                DailyStat.day >= start_date,
+                DailyStat.day < end_date,
+            )
         )
-        .order_by(daily_stat_subq.c.year.asc(), daily_stat_subq.c.month.asc())
+        .group_by(DailyStat.day)
+        .order_by(DailyStat.day.asc())
     )
+    daily_rows = session.execute(daily_stat_query).all()
 
-    results = session.execute(trend_query).all()
-
-    # Format results with calculated fields
-    trend_data = []
-    for row in results:
-        year = int(row.year)
-        month = int(row.month)
-        total_lines = int(row.total_lines or 0)
-        ai_lines = int(row.ai_lines or 0)
-        human_lines = total_lines - ai_lines
-        commits_count = int(row.commits_count or 0)
-        active_users = int(row.active_users or 0)
-        workdays = count_workdays(year, month)
-
-        trend_data.append(
-            {
-                "year": year,
-                "month": month,
-                "total_lines": total_lines,
-                "ai_lines": ai_lines,
-                "human_lines": human_lines,
-                "commits_count": commits_count,
-                "active_users": active_users,
-                "workdays": workdays,
-            }
+    commit_stat_query = (
+        select(
+            func.date(CommitStat.committed_at).label("day"),
+            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
         )
-
-    return trend_data
+        .where(
+            and_(
+                CommitStat.user_id == user_id,
+                repo_commit_filter,
+                CommitStat.committed_at >= start_date,
+                CommitStat.committed_at < end_date,
+            )
+        )
+        .group_by(func.date(CommitStat.committed_at))
+        .order_by(func.date(CommitStat.committed_at).asc())
+    )
+    ai_rows = session.execute(commit_stat_query).all()
+    return _build_daily_series(start_date, end_date, daily_rows, ai_rows)
 
 
 def _get_department_user_ids(session: Session, department_id: int) -> list[int]:
