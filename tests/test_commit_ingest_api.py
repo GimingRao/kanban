@@ -243,3 +243,46 @@ def test_ingest_commits_uses_effective_added_lines_for_ai_matching(
     assert stored_commit.additions == 1
     assert stored_commit.diff_content == "--- a/app/main.py\n+++ b/app/main.py\n+print('world')"
     assert captured_diffs == ["--- a/app/main.py\n+++ b/app/main.py\n+print('world')"]
+
+
+def test_ingest_commits_normalizes_aware_datetime_to_naive_utc(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """验证带时区的 commit 时间会统一转换为无时区 UTC 时间后再入库。"""
+    response = client.post(
+        "/api/v1/commits/ingest",
+        json={
+            "events": [
+                {
+                    "event_id": "evt-aware-commit-time-1",
+                    "repo": {
+                        "key": "group/project",
+                        "url": "https://gitlab.example.com/group/project",
+                    },
+                    "commit": {
+                        "url": "https://gitlab.example.com/group/project/-/commit/tz123",
+                        "message": "feat: timezone",
+                        "committed_at": "2026-03-18T10:00:00+08:00",
+                    },
+                    "author": {
+                        "name": "alice",
+                        "email": "alice@example.com",
+                    },
+                    "diffs": [
+                        {
+                            "file_path": "app/main.py",
+                            "old_path": "app/main.py",
+                            "new_path": "app/main.py",
+                            "diff": "@@ -0,0 +1 @@\n+print('tz')",
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+
+    assert response.status_code == 202
+    stored_commit = db_session.execute(select(CommitStat)).scalar_one()
+    assert stored_commit.committed_at == datetime(2026, 3, 18, 2, 0, 0)
+    assert stored_commit.committed_at.tzinfo is None

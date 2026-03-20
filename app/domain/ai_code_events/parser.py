@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
-from app.utils import Normalizer
+from app.utils import Normalizer, normalize_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -174,9 +174,11 @@ class AICodeEventParser:
 
         try:
             if isinstance(timestamp_value, str):
-                return datetime.fromisoformat(timestamp_value.replace("Z", "+00:00"))
+                parsed = datetime.fromisoformat(timestamp_value.replace("Z", "+00:00"))
+                return normalize_datetime(parsed) or datetime.utcnow()
             if isinstance(timestamp_value, (int, float)):
-                return datetime.fromtimestamp(timestamp_value)
+                parsed = datetime.fromtimestamp(timestamp_value, tz=timezone.utc)
+                return normalize_datetime(parsed) or datetime.utcnow()
         except (ValueError, TypeError) as exc:
             logger.warning(
                 "Invalid timestamp format: %s, error: %s",

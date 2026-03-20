@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.models import AICodeLine, AICodeRecord, CommitStat, Repo
-from app.utils import Normalizer
+from app.utils import Normalizer, normalize_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +23,14 @@ STATUS_PENDING = "pending"
 STATUS_PARTIALLY_MATCHED = "partially_matched"
 STATUS_FULLY_MATCHED = "fully_matched"
 FULLY_MATCHED_THRESHOLD = 0.70
+
+
+def _normalize_match_datetime(value: datetime) -> datetime:
+    """将匹配流程中的时间统一为可比较的无时区 UTC 时间。"""
+    normalized = normalize_datetime(value)
+    if normalized is None:
+        raise ValueError("match datetime is required")
+    return normalized
 
 
 def _resolve_commit_repo_url(repo: Repo | None) -> str:
@@ -129,6 +137,8 @@ def _batch_query_ai_lines(
     """按用户、时间窗口和文件路径查询可参与匹配的 AI 代码行。"""
     if not file_paths or not repo_url:
         return []
+    normalized_window_start = _normalize_match_datetime(window_start)
+    normalized_window_end = _normalize_match_datetime(window_end)
 
     stmt = (
         select(AICodeLine)
@@ -138,8 +148,8 @@ def _batch_query_ai_lines(
         .where(
             AICodeRecord.user_id == user_id,
             AICodeRecord.repo_id.is_not(None),
-            AICodeRecord.timestamp >= window_start,
-            AICodeRecord.timestamp <= window_end,
+            AICodeRecord.timestamp >= normalized_window_start,
+            AICodeRecord.timestamp <= normalized_window_end,
             AICodeRecord.status.in_([STATUS_PENDING, STATUS_PARTIALLY_MATCHED]),
         )
     )
@@ -160,8 +170,8 @@ def _batch_query_ai_lines(
         user_id,
         repo_url,
         len(file_paths),
-        window_start,
-        window_end,
+        normalized_window_start,
+        normalized_window_end,
     )
 
     return ai_lines
@@ -277,6 +287,7 @@ def batch_match_and_mark_ai_lines(
         )
 
     commits = [commit for commit, _ in commits_with_diffs]
+    commit_times = {commit.id: _normalize_match_datetime(commit.committed_at) for commit in commits}
     commit_repo_urls = _build_commit_repo_url_map(session, commits)
     groups = _group_commits_by_user_repo_name(session, commits)
 
@@ -306,9 +317,9 @@ def batch_match_and_mark_ai_lines(
             continue
 
         normalized_repo_url = commit_repo_urls.get(group_commits[0].id, repo_url) if group_commits else repo_url
-        ordered_commits = sorted(group_commits, key=lambda item: item.committed_at)
-        window_start = ordered_commits[0].committed_at - timedelta(days=days_window)
-        window_end = ordered_commits[-1].committed_at
+        ordered_commits = sorted(group_commits, key=lambda item: commit_times[item.id])
+        window_start = commit_times[ordered_commits[0].id] - timedelta(days=days_window)
+        window_end = commit_times[ordered_commits[-1].id]
         ai_lines = _batch_query_ai_lines(
             session,
             user_id,
@@ -331,13 +342,14 @@ def batch_match_and_mark_ai_lines(
             if not diff_content:
                 continue
 
-            commit_window_start = commit.committed_at - timedelta(days=days_window)
+            commit_time = commit_times[commit.id]
+            commit_window_start = commit_time - timedelta(days=days_window)
             available_ai_lines = [
                 ai_line
                 for ai_line in ai_lines
                 if ai_line.id not in all_matched_line_ids
                 and ai_line.record is not None
-                and commit_window_start <= ai_line.record.timestamp <= commit.committed_at
+                and commit_window_start <= _normalize_match_datetime(ai_line.record.timestamp) <= commit_time
             ]
             matched_ids = _match_commit_lines_with_ai(commit, diff_content, available_ai_lines)
             if not matched_ids:

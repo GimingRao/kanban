@@ -1,18 +1,19 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import Base
-from app.core.models import AICodeLine, AICodeRecord, Repo, User
+from app.core.models import AICodeLine, AICodeRecord, CommitStat, Repo, User
 from app.domain.ai_code_matching.matcher import (
     _batch_query_ai_lines,
     _extract_added_lines_from_diff,
     _file_path_matches,
     _match_commit_lines_with_ai,
+    batch_match_and_mark_ai_lines,
 )
 
 TEST_DATABASE_URL = "sqlite:///./test_ai_code_matching.db"
@@ -214,6 +215,70 @@ def test_batch_query_ai_lines_uses_user_id_instead_of_worker_id() -> None:
 
         assert len(ai_lines) == 1
         assert ai_lines[0].record.user_id == user.id
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_batch_match_and_mark_ai_lines_supports_mixed_timezone_datetimes() -> None:
+    """验证 AI 匹配可兼容带时区提交时间与无时区 AI 记录时间混用场景。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        user = User(git_name="alice", worker_id="001508")
+        repo = Repo(
+            repo_key="group/repo-one",
+            name="group/repo-one",
+            web_url="https://example.com/group/repo-one",
+        )
+        session.add_all([user, repo])
+        session.flush()
+
+        ai_record = AICodeRecord(
+            event_id="evt-mixed-timezone",
+            ai_tool="claude",
+            timestamp=datetime(2026, 3, 20, 3, 20, 0),
+            repo_id=repo.id,
+            user_id=user.id,
+            file_path="src/main.py",
+            diff_content="+print(1)",
+            lines_added_total=1,
+            status="pending",
+        )
+        session.add(ai_record)
+        session.flush()
+        session.add(
+            AICodeLine(
+                record_id=ai_record.id,
+                line_number=1,
+                line_content="print(1)",
+                line_content_normalized="print(1)",
+            )
+        )
+
+        commit = CommitStat(
+            repo_id=repo.id,
+            user_id=user.id,
+            commit_url="https://example.com/group/repo-one/-/commit/abc123",
+            patch_fingerprint="fp-mixed-timezone",
+            committed_at=datetime(2026, 3, 20, 11, 30, 0, tzinfo=timezone.utc).astimezone(
+                timezone.utc
+            ),
+            additions=1,
+            files_changed=1,
+            message="feat: mixed timezone",
+            diff_content="--- a/src/main.py\n+++ b/src/main.py\n+print(1)",
+        )
+        session.add(commit)
+        session.flush()
+
+        result = batch_match_and_mark_ai_lines(
+            session,
+            [(commit, commit.diff_content)],
+            days_window=30,
+        )
+
+        assert result == {commit.id: 1}
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)

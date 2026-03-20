@@ -10,7 +10,7 @@ from app.core.models import AICodeLine, AICodeRecord
 from app.domain.ai_code_events.line_extractor import extract_added_lines
 from app.domain.ai_code_events.parser import ParsedAICodeEvent
 from app.domain.users import resolve_repo, resolve_user
-from app.utils import Normalizer
+from app.utils import Normalizer, normalize_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -63,11 +63,14 @@ class AICodeEventStorage:
                     parsed.event_id,
                     parsed.file_path,
                 )
+            normalized_timestamp = normalize_datetime(parsed.timestamp)
+            if normalized_timestamp is None:
+                raise ValueError("parsed.timestamp is required")
 
             record = AICodeRecord(
                 event_id=parsed.event_id,
                 ai_tool=parsed.ai_tool,
-                timestamp=parsed.timestamp,
+                timestamp=normalized_timestamp,
                 repo_id=repo.id if repo is not None else None,
                 user_id=user.id,
                 file_path=parsed.file_path,

@@ -21,6 +21,7 @@ from app.domain.commit_ingest.diff_processing import (
 )
 from app.domain.processor.service import process_commit_stats
 from app.domain.users import resolve_repo, resolve_user
+from app.utils import normalize_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -149,13 +150,16 @@ def _build_commit_stat_from_event(
         diff_signatures=diff_signatures,
         message=event.message,
     )
+    committed_at = normalize_datetime(event.committed_at)
+    if committed_at is None:
+        raise ValueError("committed_at is required")
 
     return {
         "repo_id": repo.id,
         "user_id": user.id,
         "commit_url": event.commit_url,
         "patch_fingerprint": patch_fingerprint,
-        "committed_at": event.committed_at,
+        "committed_at": committed_at,
         "additions": additions,
         "files_changed": files_changed,
         "message": event.message,
