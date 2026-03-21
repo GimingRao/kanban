@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
+from app.domain.processor.filters import EXCLUDED_EXTENSIONS
 from app.utils import Normalizer, normalize_datetime
 
 logger = logging.getLogger(__name__)
@@ -230,15 +232,38 @@ class AICodeEventParser:
         if not parsed.event_id:
             parsed.add_error("Missing required field: event_id")
 
+        if self._is_git_info_empty(parsed):
+            parsed.mark_discarded("Business-discarded: empty git info")
+            return
+
         if not parsed.repo_url:
             parsed.mark_discarded("Business-discarded: missing git.remote_url")
             return
 
         if not parsed.file_path:
             parsed.add_error("Missing required field: file.path")
+        elif self._is_excluded_file(parsed.file_path):
+            parsed.mark_discarded("Business-discarded: excluded file extension")
+            return
 
         if not parsed.diff_content:
             parsed.add_error("Missing required field: changes.added_content")
+
+    def _is_git_info_empty(self, parsed: ParsedAICodeEvent) -> bool:
+        """判断解析后的 git 关键信息是否整体为空。"""
+        return not any(
+            (
+                parsed.repo_name,
+                parsed.repo_url,
+                parsed.user_name,
+                parsed.user_email,
+            )
+        )
+
+    def _is_excluded_file(self, file_path: str) -> bool:
+        """判断文件路径是否命中过滤扩展名。"""
+        suffix = Path(file_path).suffix.lower()
+        return suffix in EXCLUDED_EXTENSIONS
 
     def get_stats(self) -> dict[str, int]:
         """返回解析统计信息。"""

@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 import logging
 import threading
-import time
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -232,16 +232,18 @@ class AICodeEventKafkaConsumerRunner:
                 )
             return True
         except Exception as exc:
+            archived_path = self._archive_failed_message(message=message, event_id=event_id, error=exc)
             logger.error(
-                "Failed to process AI code event from Kafka event_id=%s topic=%s partition=%s offset=%s error=%s",
+                "Failed to process AI code event from Kafka event_id=%s topic=%s partition=%s offset=%s error=%s archived_path=%s",
                 event_id,
                 getattr(message, "topic", ""),
                 getattr(message, "partition", ""),
                 getattr(message, "offset", ""),
                 exc,
+                archived_path,
                 exc_info=True,
             )
-            return False
+            return True
 
     def _run(self) -> None:
         """持续轮询 Kafka，并在成功后按消息粒度提交 offset。"""
@@ -282,9 +284,6 @@ class AICodeEventKafkaConsumerRunner:
                                 message,
                             )
                             continue
-                        consumer.seek(topic_partition, message.offset)
-                        time.sleep(1)
-                        break
         finally:
             logger.info("AI code event Kafka consumer stopped")
 
@@ -341,6 +340,69 @@ class AICodeEventKafkaConsumerRunner:
             return ""
         event_id = value.get("event_id")
         return str(event_id) if event_id else ""
+
+    def _archive_failed_message(self, *, message: Any, event_id: str, error: Exception) -> str:
+        """将处理失败的消息按天写入目录，避免单条坏消息反复阻塞消费。"""
+        archive_dir = self._build_failed_messages_dir()
+        archive_dir.mkdir(parents=True, exist_ok=True)
+
+        now = datetime.now()
+        day_dir = archive_dir / now.strftime("%Y-%m-%d")
+        day_dir.mkdir(parents=True, exist_ok=True)
+        file_path = day_dir / (
+            f"failed_{now.strftime('%Y%m%d_%H%M%S_%f')}"
+            f"_{self._sanitize_file_component(event_id or 'unknown')}.json"
+        )
+
+        with file_path.open("w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "archived_at": now.isoformat(),
+                    "event_id": event_id,
+                    "error": str(error),
+                    "message": {
+                        "topic": getattr(message, "topic", ""),
+                        "partition": getattr(message, "partition", ""),
+                        "offset": getattr(message, "offset", ""),
+                        "key": self._normalize_message_key(getattr(message, "key", None)),
+                        "value": self._serialize_message_value(getattr(message, "value", None)),
+                    },
+                },
+                handle,
+                ensure_ascii=False,
+                indent=2,
+            )
+        return str(file_path)
+
+    def _build_failed_messages_dir(self) -> Path:
+        """解析失败消息落盘目录，支持相对路径自动落到项目根目录。"""
+        configured_dir = Path(self._settings.failed_messages_dir)
+        if configured_dir.is_absolute():
+            return configured_dir
+        project_root = Path(__file__).resolve().parents[3]
+        return project_root / configured_dir
+
+    def _normalize_message_key(self, value: Any) -> Any:
+        """将 Kafka key 转成可 JSON 序列化的结构。"""
+        if isinstance(value, bytes):
+            return value.decode("utf-8", errors="replace")
+        return value
+
+    def _serialize_message_value(self, value: Any) -> Any:
+        """将 Kafka value 转成适合落盘的 JSON 值。"""
+        if isinstance(value, bytes):
+            try:
+                return _json_deserializer(value)
+            except Exception:
+                return value.decode("utf-8", errors="replace")
+        if isinstance(value, dict):
+            return value
+        return repr(value)
+
+    def _sanitize_file_component(self, value: str) -> str:
+        """清理文件名片段，避免 event_id 中的非法字符影响落盘。"""
+        sanitized = "".join(char if char.isalnum() or char in {"-", "_"} else "_" for char in value)
+        return sanitized[:80] or "unknown"
 
 
 class _SimpleTopicPartition:

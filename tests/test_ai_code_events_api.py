@@ -190,6 +190,40 @@ def test_ingest_ai_code_event_returns_discarded_for_missing_remote_url(
     assert fake_producer.published == []
 
 
+def test_ingest_ai_code_event_returns_discarded_for_excluded_file_extension(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证命中过滤扩展名的文件不会进入 Kafka。"""
+    fake_producer = FakeProducer()
+    monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
+    payload = _build_payload()
+    payload["file"]["path"] = "docs/ai-change.md"
+
+    response = client.post("/api/v1/ai-code-events", json=payload)
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "discarded"
+    assert fake_producer.published == []
+
+
+def test_ingest_ai_code_event_returns_discarded_for_empty_git_info(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证 git 信息为空时事件会被业务丢弃。"""
+    fake_producer = FakeProducer()
+    monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
+    payload = _build_payload()
+    payload["git"] = {}
+
+    response = client.post("/api/v1/ai-code-events", json=payload)
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "discarded"
+    assert fake_producer.published == []
+
+
 def test_ai_code_event_endpoint_is_public_when_auth_enabled(
     auth_client: TestClient,
     db_session: Session,

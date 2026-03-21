@@ -80,6 +80,10 @@ class KafkaSettings(BaseModel):
     bootstrap_servers: list[str] = Field(default_factory=list, description="Kafka Broker 地址列表")
     topic_ai_code_events: str = Field("ai_code_events", description="AI 代码事件 Topic")
     consumer_group: str = Field("kanban-ai-code-events", description="AI 代码事件消费者组")
+    failed_messages_dir: str = Field(
+        "logs/ai_code_consumer/failed_messages",
+        description="Kafka 消费失败消息的落盘目录",
+    )
 
 
 class Settings(BaseModel):

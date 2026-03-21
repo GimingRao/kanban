@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi import FastAPI
@@ -10,7 +12,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import KafkaSettings
 from app.core.db import Base
 from app.core.models import AICodeLine, AICodeRecord, User
-from app.domain.ai_code_events.kafka_runtime import AICodeEventKafkaConsumerRunner
+from app.domain.ai_code_events.kafka_runtime import (
+    AICodeEventKafkaConsumerRunner,
+    _SimpleTopicPartition,
+)
 from app.lifecycle import lifespan
 
 TEST_DATABASE_URL = "sqlite:///./test_ai_code_events_kafka_runtime.db"
@@ -131,6 +136,187 @@ def test_kafka_consumer_process_message_treats_duplicate_as_success() -> None:
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
+
+
+def test_kafka_consumer_process_message_discards_excluded_extension_without_persisting() -> None:
+    """验证命中过滤扩展名的文件不会入库。"""
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        _seed_user(session)
+        runner = AICodeEventKafkaConsumerRunner(
+            KafkaSettings(
+                enabled=True,
+                bootstrap_servers=["127.0.0.1:9092"],
+                topic_ai_code_events="ai_code_events",
+                consumer_group="kanban-ai-code-events",
+            ),
+            session_factory=TestingSessionLocal,
+        )
+        payload = _build_payload()
+        payload["file"]["path"] = "docs/ai-change.yaml"
+        message = SimpleNamespace(
+            topic="ai_code_events",
+            partition=0,
+            offset=14,
+            value={
+                "event_id": "evt-kafka-runtime-excluded-ext",
+                "payload": payload,
+            },
+        )
+
+        assert runner.process_message(message) is True
+
+        records = session.execute(
+            select(AICodeRecord).where(AICodeRecord.event_id == "evt-kafka-runtime-excluded-ext")
+        ).scalars().all()
+        assert records == []
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_kafka_consumer_process_message_discards_empty_git_info_without_persisting() -> None:
+    """验证 git 信息为空时事件不会入库。"""
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        _seed_user(session)
+        runner = AICodeEventKafkaConsumerRunner(
+            KafkaSettings(
+                enabled=True,
+                bootstrap_servers=["127.0.0.1:9092"],
+                topic_ai_code_events="ai_code_events",
+                consumer_group="kanban-ai-code-events",
+            ),
+            session_factory=TestingSessionLocal,
+        )
+        payload = _build_payload()
+        payload["git"] = {}
+        message = SimpleNamespace(
+            topic="ai_code_events",
+            partition=0,
+            offset=15,
+            value={
+                "event_id": "evt-kafka-runtime-empty-git",
+                "payload": payload,
+            },
+        )
+
+        assert runner.process_message(message) is True
+
+        records = session.execute(
+            select(AICodeRecord).where(AICodeRecord.event_id == "evt-kafka-runtime-empty-git")
+        ).scalars().all()
+        assert records == []
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_kafka_consumer_process_message_archives_failed_message_without_blocking(
+    tmp_path: Path,
+) -> None:
+    """验证消费失败时会落盘失败消息，并返回成功以避免阻塞 offset。"""
+    runner = AICodeEventKafkaConsumerRunner(
+        KafkaSettings(
+            enabled=True,
+            bootstrap_servers=["127.0.0.1:9092"],
+            topic_ai_code_events="ai_code_events",
+            consumer_group="kanban-ai-code-events",
+            failed_messages_dir=str(tmp_path),
+        ),
+        session_factory=TestingSessionLocal,
+    )
+    message = SimpleNamespace(
+        topic="ai_code_events",
+        partition=0,
+        offset=21,
+        key=b"evt-kafka-runtime-bad",
+        value={
+            "event_id": "evt-kafka-runtime-bad",
+            "payload": "invalid-payload",
+        },
+    )
+
+    assert runner.process_message(message) is True
+
+    archived_files = list(tmp_path.glob("*/*.json"))
+    assert len(archived_files) == 1
+    archived_payload = json.loads(archived_files[0].read_text(encoding="utf-8"))
+    assert archived_payload["event_id"] == "evt-kafka-runtime-bad"
+    assert archived_payload["message"]["offset"] == 21
+    assert archived_payload["message"]["value"]["payload"] == "invalid-payload"
+
+
+def test_kafka_consumer_run_commits_failed_message_after_archiving(tmp_path: Path) -> None:
+    """验证失败消息落盘后仍会提交 offset，而不是反复 seek 卡住。"""
+
+    class FakeConsumer:
+        """用于验证消费循环对失败消息的提交行为。"""
+
+        def __init__(self, message: SimpleNamespace) -> None:
+            """初始化轮询结果与提交流水。"""
+            self._message = message
+            self._poll_count = 0
+            self.committed: dict[object, object] | None = None
+            self.seek_calls: list[tuple[object, int]] = []
+            self.closed = False
+
+        def poll(self, timeout_ms: int, max_records: int) -> dict[tuple[str, int], list[SimpleNamespace]]:
+            """首次返回一条消息，随后触发停止。"""
+            del timeout_ms, max_records
+            self._poll_count += 1
+            if self._poll_count > 1:
+                runner._stop_event.set()
+                return {}
+            if self._message is None:
+                return {}
+            message = self._message
+            self._message = None
+            return {("ai_code_events", 0): [message]}
+
+        def commit(self, payload: dict[object, object]) -> None:
+            """记录提交的 offset 信息。"""
+            self.committed = payload
+
+        def seek(self, topic_partition: object, offset: int) -> None:
+            """记录是否发生回退。"""
+            self.seek_calls.append((topic_partition, offset))
+
+        def close(self) -> None:
+            """模拟关闭消费者。"""
+            self.closed = True
+
+    runner = AICodeEventKafkaConsumerRunner(
+        KafkaSettings(
+            enabled=True,
+            bootstrap_servers=["127.0.0.1:9092"],
+            topic_ai_code_events="ai_code_events",
+            consumer_group="kanban-ai-code-events",
+            failed_messages_dir=str(tmp_path),
+        ),
+        session_factory=TestingSessionLocal,
+    )
+    message = SimpleNamespace(
+        topic="ai_code_events",
+        partition=0,
+        offset=34,
+        value={
+            "event_id": "evt-kafka-runtime-run-bad",
+            "payload": "invalid-payload",
+        },
+    )
+    consumer = FakeConsumer(message)
+    runner._consumer_factory = lambda **kwargs: consumer
+
+    runner._run()
+
+    assert consumer.committed is not None
+    metadata = consumer.committed[_SimpleTopicPartition("ai_code_events", 0)]
+    assert metadata.offset == 35
+    assert consumer.seek_calls == []
+    assert list(tmp_path.glob("*/*.json"))
 
 
 def test_lifespan_starts_and_stops_ai_code_event_consumer(monkeypatch) -> None:
