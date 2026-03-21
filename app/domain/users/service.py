@@ -52,7 +52,6 @@ def resolve_user(
     normalized_email = Normalizer.email(email)
     normalized_git_name = Normalizer.optional_string(git_name)
     resolved_worker_id = _resolve_worker_id(worker_id, normalized_email)
-    worker_profile = get_worker_directory().get(resolved_worker_id) if resolved_worker_id else None
 
     user = None
     if normalized_email:
@@ -63,26 +62,11 @@ def resolve_user(
         stmt = select(User).where(func.lower(User.git_name) == normalized_git_name.lower())
         user = session.execute(stmt).scalars().first()
 
-    # 当 AI 事件缺少可用邮箱和 git 名称时，优先按合法工号复用已存在用户。
-    if user is None and resolved_worker_id:
-        stmt = select(User).where(User.worker_id == resolved_worker_id)
-        user = session.execute(stmt).scalars().first()
-
-    # 工号命中飞书目录但事件未携带邮箱时，回填飞书邮箱继续匹配并用于后续创建。
-    if user is None and not normalized_email and worker_profile and worker_profile.email:
-        normalized_email = worker_profile.email
-        stmt = select(User).where(func.lower(User.email) == normalized_email)
-        user = session.execute(stmt).scalars().first()
-
     if user is None:
         user = User(git_name=normalized_git_name, email=normalized_email)
         session.add(user)
         session.flush()
 
-    if normalized_email and not user.email:
-        user.email = normalized_email
-    if normalized_git_name and not user.git_name:
-        user.git_name = normalized_git_name
     if resolved_worker_id:
         _bind_worker_id(session, user, resolved_worker_id)
         update_user_from_worker_profile(session, user, resolved_worker_id)
@@ -106,8 +90,6 @@ def update_user_from_worker_profile(
 
     if profile.name:
         user.name = profile.name
-    if profile.email:
-        user.email = profile.email
     if profile.department_path:
         department = _get_or_create_department_tree(session, profile.department_path)
         user.department_id = department.id
