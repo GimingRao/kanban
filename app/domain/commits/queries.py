@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, Department, Repo, User
 from app.domain.departments import service as departments_service
+from app.utils import to_app_timezone
 
 
 def get_commits_by_department(
@@ -121,7 +122,7 @@ def get_commits_by_department(
                     "id": int(row.commit_id),
                     "url": row.commit_url,
                     "message": row.message or "",
-                    "committed_at": row.committed_at,
+                    "committed_at": to_app_timezone(row.committed_at),
                 },
                 "user": {
                     "id": int(row.user_id),
@@ -265,7 +266,7 @@ def get_commits_by_repo(
                     "id": int(row.commit_id),
                     "url": row.commit_url,
                     "message": row.message or "",
-                    "committed_at": row.committed_at,
+                    "committed_at": to_app_timezone(row.committed_at),
                 },
                 "user": {
                     "id": int(row.user_id),
@@ -400,7 +401,7 @@ def get_commits_by_user(
                     "id": int(row.commit_id),
                     "url": row.commit_url,
                     "message": row.message or "",
-                    "committed_at": row.committed_at,
+                    "committed_at": to_app_timezone(row.committed_at),
                 },
                 "user": {
                     "id": int(row.user_id),

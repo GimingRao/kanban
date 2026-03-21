@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import AICodeRecord, CommitStat, Repo, User
+from app.utils import to_app_timezone
 
 
 AI_DIFF_PREVIEW_MAX_CHARS = 500
@@ -87,7 +88,7 @@ def get_user_profile_payload(
                 "id": int(row.id),
                 "event_id": row.event_id,
                 "ai_tool": row.ai_tool,
-                "timestamp": row.timestamp,
+                "timestamp": to_app_timezone(row.timestamp),
                 "file_path": row.file_path,
                 "status": row.status,
                 "lines_added_total": int(row.lines_added_total or 0),
@@ -126,7 +127,7 @@ def get_user_profile_payload(
             {
                 "id": int(row.id),
                 "commit_url": row.commit_url,
-                "committed_at": row.committed_at,
+                "committed_at": to_app_timezone(row.committed_at),
                 "additions": additions,
                 "deletions": 0,
                 "files_changed": int(row.files_changed or 0),

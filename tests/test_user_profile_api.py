@@ -90,6 +90,8 @@ def test_user_profile_repo_scoped(client: TestClient, db_session: Session) -> No
     assert len(data["recent_commits"]) == 2
     assert data["ai_records_pagination"]["total"] == 3
     assert len(data["recent_ai_records"]) == 3
+    assert data["recent_commits"][0]["committed_at"] == "2026-02-11T19:00:00+08:00"
+    assert data["recent_ai_records"][0]["timestamp"] == "2026-02-13T17:00:00+08:00"
 
 
 def test_user_profile_all_repos(client: TestClient, db_session: Session) -> None:
