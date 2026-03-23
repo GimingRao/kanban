@@ -43,7 +43,7 @@ class ChangesPayload(BaseModel):
 
 
 class AICodeEventPayload(BaseModel):
-    """AI 代码事件 HTTP 入库接口的请求体。"""
+    """AI 代码事件 HTTP 入站接口的请求体。"""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -63,17 +63,30 @@ def _payload_to_parser_dict(payload: AICodeEventPayload) -> dict[str, Any]:
     return payload.model_dump(mode="python", by_alias=True)
 
 
+def _build_ai_event_key(payload: dict[str, Any]) -> str | None:
+    """为 AI 事件构造稳定分区 key。"""
+    git_payload = payload.get("git")
+    if not isinstance(git_payload, dict):
+        return None
+
+    user_email = git_payload.get("user.email")
+    if not user_email:
+        return None
+    return str(user_email)
+
+
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
 def ingest_ai_code_event(
     payload: AICodeEventPayload,
     response: Response,
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """接收单条 AI 代码事件，并在校验后写入 Kafka。"""
+    """接收单条 AI 代码事件，并在校验后写入共享 Kafka Topic。"""
     del session
 
+    payload_dict = _payload_to_parser_dict(payload)
     parser = AICodeEventParser()
-    parsed = parser.parse_payload(_payload_to_parser_dict(payload))
+    parsed = parser.parse_payload(payload_dict)
 
     if parsed.is_discarded:
         raise HTTPException(
@@ -98,8 +111,9 @@ def ingest_ai_code_event(
     try:
         producer = get_ai_code_event_producer()
         producer.publish_event(
-            event_id=parsed.event_id,
-            payload=_payload_to_parser_dict(payload),
+            event="ai.code",
+            body=payload_dict,
+            key=_build_ai_event_key(payload_dict),
         )
     except KafkaRuntimeError as exc:
         raise HTTPException(

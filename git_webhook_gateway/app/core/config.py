@@ -62,14 +62,22 @@ class RepoSettings(BaseModel):
         return path or None
 
 
-class DownstreamSettings(BaseModel):
-    """下游 commit ingest 服务配置。"""
+class KafkaSettings(BaseModel):
+    """网关 Kafka 生产配置。"""
 
-    base_url: str = "http://localhost:8100"
-    ingest_path: str = "/api/v1/commits/ingest"
-    exists_path: str = "/api/v1/commits/exists"
-    auth_token: str | None = None
-    timeout_seconds: float = 10.0
+    enabled: bool = Field(True, description="是否启用 Kafka 投递")
+    bootstrap_servers: list[str] = Field(default_factory=list, description="Kafka Broker 地址列表")
+    topic_code_events: str = Field("code-events", description="共享代码事件 Topic")
+    send_timeout_seconds: float = Field(10.0, description="Kafka 发送确认超时时间")
+
+
+class MainServiceSettings(BaseModel):
+    """主服务去重查询配置。"""
+
+    base_url: str = Field("", description="主服务地址")
+    exists_path: str = Field("/api/v1/commits/exists", description="主服务批量查重接口")
+    auth_token: str = Field("", description="主服务鉴权 Token")
+    timeout_seconds: float = Field(10.0, description="批量查重请求超时时间")
 
 
 class LoggingSettings(BaseModel):
@@ -84,7 +92,8 @@ class GatewaySettings(BaseModel):
 
     gitlab: GitLabSettings = GitLabSettings()
     repos: list[RepoSettings] = []
-    downstream: DownstreamSettings = DownstreamSettings()
+    kafka: KafkaSettings = KafkaSettings()
+    main_service: MainServiceSettings = MainServiceSettings()
     logging: LoggingSettings = LoggingSettings()
 
 

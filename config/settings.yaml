@@ -21,6 +21,6 @@ kafka:
   enabled: true
   bootstrap_servers:
     - "192.168.2.121:9092"
-  topic_ai_code_events: "ai_code_events"
-  consumer_group: "kanban-ai-code-events"
+  topic_code_events: "code-events"
+  consumer_group: "kanban-code-events"
   failed_messages_dir: "logs/ai_code_consumer/failed_messages"

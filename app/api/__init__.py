@@ -25,8 +25,8 @@ def create_app(*, require_auth: bool = False, app_kwargs: dict[str, Any] | None 
     if app_kwargs:
         fastapi_kwargs.update(app_kwargs)
     app = FastAPI(**fastapi_kwargs)
+    install_exception_handlers(app)
     if require_auth:
-        install_exception_handlers(app)
         install_auth_middleware(app)
 
     app.include_router(auth_router)

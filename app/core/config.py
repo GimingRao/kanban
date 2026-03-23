@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 if TYPE_CHECKING:
     from app.domain.ai_code_cleanup.config import AICodeCleanupConfig
@@ -76,14 +76,36 @@ class FeishuSettings(BaseModel):
 class KafkaSettings(BaseModel):
     """Kafka 相关配置。"""
 
-    enabled: bool = Field(False, description="是否启用 Kafka AI 事件异步化")
+    enabled: bool = Field(False, description="是否启用 Kafka 事件链路")
     bootstrap_servers: list[str] = Field(default_factory=list, description="Kafka Broker 地址列表")
-    topic_ai_code_events: str = Field("ai_code_events", description="AI 代码事件 Topic")
-    consumer_group: str = Field("kanban-ai-code-events", description="AI 代码事件消费者组")
+    topic_code_events: str = Field("code-events", description="共享代码事件 Topic")
+    topic_ai_code_events: str | None = Field(
+        default=None,
+        description="兼容旧配置字段，未设置 topic_code_events 时会回退使用",
+    )
+    consumer_group: str = Field("kanban-code-events", description="共享代码事件消费者组")
     failed_messages_dir: str = Field(
         "logs/ai_code_consumer/failed_messages",
         description="Kafka 消费失败消息的落盘目录",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def fill_shared_topic_from_legacy_field(cls, data: Any) -> Any:
+        """兼容旧版 `topic_ai_code_events` 配置字段。"""
+        if not isinstance(data, dict):
+            return data
+
+        if data.get("topic_code_events"):
+            return data
+
+        legacy_topic = data.get("topic_ai_code_events")
+        if not legacy_topic:
+            return data
+
+        updated = dict(data)
+        updated["topic_code_events"] = legacy_topic
+        return updated
 
 
 class Settings(BaseModel):

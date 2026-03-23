@@ -12,17 +12,21 @@ app = create_app(
         "description": """
         ## Overview
 
-        用于接收标准化 Commit 事件、AI 代码事件，并提供统计查询能力的 FastAPI 服务。
+        用于接收 AI 代码事件、消费共享代码事件 Topic，并提供统计查询能力的 FastAPI 服务。
+
         ## API Modules
 
         ### Leaderboards
         部门和个人 AI 代码占比排行榜
+
         ### Metrics
         部门和仓库代码占比趋势
+
         ### Commits
-        提交明细查询与批量导入
+        提交明细查询与 exists 去重查询
+
         ### AI Code Events
-        AI 代码事件 HTTP 入库接口
+        AI 代码事件 HTTP 入队接口
         """,
         "version": "1.0.0",
         "docs_url": "/docs",

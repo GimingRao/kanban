@@ -1,6 +1,6 @@
 fastapi
 uvicorn
 python-gitlab
-httpx
+kafka-python
 pydantic
 pyyaml

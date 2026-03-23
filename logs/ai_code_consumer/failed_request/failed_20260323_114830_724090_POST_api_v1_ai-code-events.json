@@ -1,0 +1,35 @@
+{
+  "archived_at": "2026-03-23T11:48:30.724090",
+  "reason": "http_exception_422",
+  "method": "POST",
+  "path": "/api/v1/ai-code-events",
+  "query": "",
+  "detail": {
+    "status": "invalid",
+    "errors": [
+      "Missing required field: changes.added_content"
+    ],
+    "event_id": "fb5c46f5-f687-4d2f-86c9-3e1603319c7a"
+  },
+  "body": {
+    "event_id": "fb5c46f5-f687-4d2f-86c9-3e1603319c7a",
+    "timestamp": "2026-03-12T07:21:53.950Z",
+    "source": "claude",
+    "worker_id": "001508",
+    "git": {
+      "repo_name": "ronds.supercare.backend",
+      "remote_url": "http://172.16.0.9:30000/taurus/ronds.supercare.backend.git",
+      "user.name": "RaoYu",
+      "user.email": "2425198313@qq.com"
+    },
+    "file": {
+      "path": "01.src/supercarecore/Ronds.SuperCare.Diagnosis/Data/DataAppService.cs",
+      "operation": "edit"
+    },
+    "changes": {
+      "added_content": "",
+      "added": 1,
+      "removed": 1
+    }
+  }
+}

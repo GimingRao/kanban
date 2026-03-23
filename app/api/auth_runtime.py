@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -16,7 +19,6 @@ PUBLIC_PATHS = {
     "/api/v1/auth/login",
     "/api/v1/ai-code-events",
     "/api/v1/commits/exists",
-    "/api/v1/commits/ingest",
     "/docs",
     "/openapi.json",
     "/redoc",
@@ -26,6 +28,7 @@ UNBOUND_ALLOWED_PREFIXES = (
     "/worker-profiles",
     "/users/",
 )
+FAILED_REQUESTS_DIR = Path("logs/ai_code_consumer/failed_request")
 
 
 def install_auth_middleware(app: FastAPI) -> None:
@@ -36,6 +39,7 @@ def install_auth_middleware(app: FastAPI) -> None:
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        """校验登录态，并阻止未登录或未绑定工号的访问。"""
         path = request.url.path
         if _is_public_path(path):
             return await call_next(request)
@@ -56,20 +60,29 @@ def install_auth_middleware(app: FastAPI) -> None:
 
 
 def install_exception_handlers(app: FastAPI) -> None:
-    """安装统一错误响应处理器。"""
+    """安装统一异常处理，并归档所有 422 请求体。"""
     from fastapi import HTTPException
     from fastapi.exceptions import RequestValidationError
 
     @app.exception_handler(HTTPException)
-    async def http_exception_handler(_: Any, exc: HTTPException) -> JSONResponse:
+    async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+        """处理 HTTPException，并在 422 时落盘请求体。"""
+        if exc.status_code == 422:
+            await _archive_failed_request(request, reason="http_exception_422", detail=exc.detail)
+
         detail = exc.detail
         if isinstance(detail, dict) and "code" in detail and "message" in detail:
             return JSONResponse(status_code=exc.status_code, content=detail)
-        message = detail if isinstance(detail, str) else "请求失败。"
-        return JSONResponse(status_code=exc.status_code, content={"code": "HTTP_ERROR", "message": message})
+        return JSONResponse(status_code=exc.status_code, content={"detail": detail})
 
     @app.exception_handler(RequestValidationError)
-    async def validation_exception_handler(_: Any, exc: RequestValidationError) -> JSONResponse:
+    async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+        """处理请求体验证失败，并归档原始请求体。"""
+        await _archive_failed_request(
+            request,
+            reason="request_validation_error",
+            detail={"errors": exc.errors()},
+        )
         return JSONResponse(status_code=422, content={"code": "VALIDATION_ERROR", "message": str(exc)})
 
 
@@ -79,7 +92,7 @@ def _is_public_path(path: str) -> bool:
 
 
 def _is_unbound_allowed_path(path: str) -> bool:
-    """判断未绑定工号的用户是否仍可访问。"""
+    """判断未绑定工号的用户是否仍可访问当前路径。"""
     if path == "/users/department":
         return False
     return any(path.startswith(prefix) for prefix in UNBOUND_ALLOWED_PREFIXES)
@@ -103,3 +116,66 @@ def _load_auth_context(raw_token: str | None) -> auth_service.SessionAuthContext
         raise
     finally:
         session.close()
+
+
+async def _archive_failed_request(request: Request, *, reason: str, detail: Any) -> None:
+    """将 422 请求的原始 body 与上下文按 UTF-8 落盘。"""
+    archive_dir = _build_failed_request_dir()
+    archive_dir.mkdir(parents=True, exist_ok=True)
+
+    now = datetime.now()
+    file_path = archive_dir / (
+        f"failed_{now.strftime('%Y%m%d_%H%M%S_%f')}"
+        f"_{_sanitize_file_component(request.method)}"
+        f"_{_sanitize_file_component(request.url.path.strip('/') or 'root')}.json"
+    )
+
+    body_bytes = await request.body()
+    body_text = body_bytes.decode("utf-8", errors="replace")
+    parsed_body: Any = body_text
+    if body_text:
+        try:
+            parsed_body = json.loads(body_text)
+        except json.JSONDecodeError:
+            parsed_body = body_text
+
+    with file_path.open("w", encoding="utf-8") as handle:
+        json.dump(
+            {
+                "archived_at": now.isoformat(),
+                "reason": reason,
+                "method": request.method,
+                "path": request.url.path,
+                "query": request.url.query,
+                "detail": _make_json_safe(detail),
+                "body": _make_json_safe(parsed_body),
+            },
+            handle,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+
+def _build_failed_request_dir() -> Path:
+    """解析 422 失败请求的落盘目录。"""
+    if FAILED_REQUESTS_DIR.is_absolute():
+        return FAILED_REQUESTS_DIR
+    project_root = Path(__file__).resolve().parents[2]
+    return project_root / FAILED_REQUESTS_DIR
+
+
+def _sanitize_file_component(value: str) -> str:
+    """清理文件名片段，避免路径字符影响落盘。"""
+    sanitized = "".join(char if char.isalnum() or char in {"-", "_"} else "_" for char in value)
+    return sanitized[:80] or "unknown"
+
+
+def _make_json_safe(value: Any) -> Any:
+    """将异常细节递归转换为可 JSON 序列化的结构。"""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(key): _make_json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_make_json_safe(item) for item in value]
+    return str(value)

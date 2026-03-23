@@ -1,0 +1,21 @@
+{
+  "archived_at": "2026-03-23T11:48:00.113902",
+  "reason": "request_validation_error",
+  "method": "POST",
+  "path": "/api/v1/commits/exists",
+  "query": "",
+  "detail": {
+    "errors": [
+      {
+        "type": "value_error",
+        "loc": [
+          "body",
+          "commit_urls"
+        ],
+        "msg": "Value error, commit_urls must not be empty",
+        "input": [
+          "",
+          "   "
+        ],
+        "ctx": {
+          "error": 

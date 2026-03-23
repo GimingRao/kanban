@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from datetime import datetime
 
@@ -7,8 +7,9 @@ from fastapi.testclient import TestClient
 
 from app.utils import Normalizer
 from git_webhook_gateway.app.api.webhooks import build_router
-from git_webhook_gateway.app.core.config import DownstreamSettings, GatewaySettings, GitLabSettings, LoggingSettings, RepoSettings
+from git_webhook_gateway.app.core.config import GatewaySettings, GitLabSettings, KafkaSettings, LoggingSettings, RepoSettings
 from git_webhook_gateway.app.schemas import GitLabPushContext
+from git_webhook_gateway.app.services.delivery import KafkaEventProducer
 from git_webhook_gateway.app.services.event_builder import (
     build_commit_events,
     build_commit_url,
@@ -16,6 +17,7 @@ from git_webhook_gateway.app.services.event_builder import (
     filter_existing_commit_shas,
     resolve_commit_shas,
 )
+from git_webhook_gateway.app.services.main_service_client import MainServiceError
 
 
 class _FakeCommit:
@@ -134,7 +136,7 @@ def test_build_commit_url_strips_git_suffix() -> None:
 
 
 def test_filter_existing_commit_shas_skips_commits_already_in_main_service() -> None:
-    """验证 gateway 会在构建事件前过滤主服务中已存在的提交。"""
+    """验证 gateway 仍可按主服务返回结果过滤重复提交。"""
     filtered = filter_existing_commit_shas(
         repo_url="https://gitlab.example.com/group/project.git",
         commit_shas=["abc123", "def456"],
@@ -145,7 +147,7 @@ def test_filter_existing_commit_shas_skips_commits_already_in_main_service() -> 
 
 
 def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:
-    """验证当 commit diff 为空时会直接跳过，避免触发下游非空校验。"""
+    """验证当 commit diff 为空时会直接跳过。"""
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
@@ -158,7 +160,7 @@ def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:
 
 
 def test_build_commit_events_skips_merge_commit() -> None:
-    """验证 merge commit 不会被下发到中心服务。"""
+    """验证 merge commit 不会被下发。"""
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
@@ -243,7 +245,7 @@ def test_resolve_commit_shas_skips_compare_when_before_is_zero_sha() -> None:
 
 
 def test_resolve_commit_shas_falls_back_when_compare_returns_empty() -> None:
-    """验证 compare 结果为空时回退到 webhook 自带提交，避免漏处理。"""
+    """验证 compare 结果为空时回退到 webhook 自带提交。"""
     service = _FakeCompareService(compared=[])
     context = GitLabPushContext(
         event_name="Push Hook",
@@ -268,41 +270,28 @@ def test_normalize_repo_url_handles_git_suffix_and_trailing_slash() -> None:
     assert Normalizer.repo_url("http://172.16.0.9:30000/comm-plat/handle-data/") == "http://172.16.0.9:30000/comm-plat/handle-data"
 
 
-def test_receive_push_skips_downstream_send_when_events_are_empty(monkeypatch) -> None:
-    """验证当所有提交都被过滤后，网关不会向主服务发送空事件批次。"""
+def test_receive_push_skips_kafka_send_when_events_are_empty(monkeypatch) -> None:
+    """验证当所有提交都被过滤后，网关不会发送空消息。"""
 
-    class _FakeDownstreamClient:
+    class _FakeKafkaProducer:
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
-            self.send_called = False
+            self.called = False
 
-        def get_existing_commit_urls(self, commit_urls: list[str]) -> set[str]:
-            del commit_urls
-            return set()
+        def publish_commit_events(self, events) -> dict[str, int]:
+            del events
+            self.called = True
+            raise AssertionError("empty events should not be sent to kafka")
 
-        def send(self, batch) -> dict[str, object]:
-            del batch
-            self.send_called = True
-            raise AssertionError("empty events should not be sent downstream")
-
-    fake_downstream = _FakeDownstreamClient()
+    fake_producer = _FakeKafkaProducer()
 
     class _FakeGitLabServiceForRoute:
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
 
-    monkeypatch.setattr(
-        "git_webhook_gateway.app.api.webhooks.DownstreamClient",
-        lambda *args, **kwargs: fake_downstream,
-    )
-    monkeypatch.setattr(
-        "git_webhook_gateway.app.api.webhooks.GitLabService",
-        _FakeGitLabServiceForRoute,
-    )
-    monkeypatch.setattr(
-        "git_webhook_gateway.app.api.webhooks.build_commit_events",
-        lambda **kwargs: [],
-    )
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: fake_producer)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.GitLabService", _FakeGitLabServiceForRoute)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.build_commit_events", lambda **kwargs: [])
 
     settings = GatewaySettings(
         gitlab=GitLabSettings(webhook_token="secret"),
@@ -313,7 +302,7 @@ def test_receive_push_skips_downstream_send_when_events_are_empty(monkeypatch) -
                 token="gitlab-token",
             )
         ],
-        downstream=DownstreamSettings(base_url="http://downstream"),
+        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
         logging=LoggingSettings(),
     )
     app = FastAPI()
@@ -338,5 +327,196 @@ def test_receive_push_skips_downstream_send_when_events_are_empty(monkeypatch) -
     )
 
     assert response.status_code == 202
-    assert response.json() == {"received": 0, "processed": 0, "duplicates": 1, "failed": 0}
-    assert fake_downstream.send_called is False
+    assert response.json() == {"received": 1, "queued": 0, "skipped": 1}
+    assert fake_producer.called is False
+
+
+def test_receive_push_filters_existing_commits_before_loading_diff(monkeypatch) -> None:
+    """验证网关会先调用 exists 接口过滤已入库 commit，再拉取 diff。"""
+
+    class _FakeKafkaProducer:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def publish_commit_events(self, events) -> dict[str, int]:
+            return {"queued": len(events)}
+
+    class _FakeGitLabServiceForRoute:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+    class _FakeMainServiceClient:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def check_existing_commit_urls(self, commit_urls: list[str]) -> set[str]:
+            assert commit_urls == [
+                "https://gitlab.example.com/group/project/-/commit/abc123",
+                "https://gitlab.example.com/group/project/-/commit/def456",
+            ]
+            return {"https://gitlab.example.com/group/project/-/commit/abc123"}
+
+    captured: dict[str, object] = {}
+
+    def _fake_build_commit_events(**kwargs):
+        captured["commit_shas"] = kwargs["commit_shas"]
+        return []
+
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: _FakeKafkaProducer())
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.GitLabService", _FakeGitLabServiceForRoute)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.MainServiceClient", _FakeMainServiceClient)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.build_commit_events", _fake_build_commit_events)
+
+    settings = GatewaySettings(
+        gitlab=GitLabSettings(webhook_token="secret"),
+        repos=[
+            RepoSettings(
+                key="group/demo",
+                web_url="https://gitlab.example.com/group/project",
+                token="gitlab-token",
+            )
+        ],
+        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
+        logging=LoggingSettings(),
+    )
+    app = FastAPI()
+    app.include_router(build_router(settings))
+    client = TestClient(app)
+
+    response = client.post(
+        "/webhooks/gitlab/push",
+        headers={
+            "X-Gitlab-Event": "Push Hook",
+            "X-Gitlab-Token": "secret",
+            "X-Gitlab-Event-UUID": "evt-filter-1",
+        },
+        json={
+            "project": {"web_url": "https://gitlab.example.com/group/project"},
+            "ref": "refs/heads/main",
+            "before": "old",
+            "after": "new",
+            "total_commits_count": 2,
+            "commits": [{"id": "abc123"}, {"id": "def456"}],
+        },
+    )
+
+    assert response.status_code == 202
+    assert response.json() == {"received": 2, "queued": 0, "skipped": 2}
+    assert captured["commit_shas"] == ["def456"]
+
+
+def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, caplog) -> None:
+    """验证 exists 接口失败时会记录 warning，并继续后续 Kafka 链路。"""
+
+    class _FakeKafkaProducer:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def publish_commit_events(self, events) -> dict[str, int]:
+            return {"queued": len(events)}
+
+    class _FakeGitLabServiceForRoute:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+    class _FakeMainServiceClient:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def check_existing_commit_urls(self, commit_urls: list[str]) -> set[str]:
+            del commit_urls
+            raise MainServiceError("exists unavailable")
+
+    captured: dict[str, object] = {}
+
+    def _fake_build_commit_events(**kwargs):
+        captured["commit_shas"] = kwargs["commit_shas"]
+        return [object()]
+
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: _FakeKafkaProducer())
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.GitLabService", _FakeGitLabServiceForRoute)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.MainServiceClient", _FakeMainServiceClient)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.build_commit_events", _fake_build_commit_events)
+
+    settings = GatewaySettings(
+        gitlab=GitLabSettings(webhook_token="secret"),
+        repos=[
+            RepoSettings(
+                key="group/demo",
+                web_url="https://gitlab.example.com/group/project",
+                token="gitlab-token",
+            )
+        ],
+        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
+        logging=LoggingSettings(),
+    )
+    app = FastAPI()
+    app.include_router(build_router(settings))
+    client = TestClient(app)
+
+    with caplog.at_level("WARNING"):
+        response = client.post(
+            "/webhooks/gitlab/push",
+            headers={
+                "X-Gitlab-Event": "Push Hook",
+                "X-Gitlab-Token": "secret",
+                "X-Gitlab-Event-UUID": "evt-warning-1",
+            },
+            json={
+                "project": {"web_url": "https://gitlab.example.com/group/project"},
+                "ref": "refs/heads/main",
+                "before": "old",
+                "after": "new",
+                "total_commits_count": 2,
+                "commits": [{"id": "abc123"}, {"id": "def456"}],
+            },
+        )
+
+    assert response.status_code == 202
+    assert response.json() == {"received": 2, "queued": 1, "skipped": 1}
+    assert captured["commit_shas"] == ["abc123", "def456"]
+    assert "continue without pre-dedup" in caplog.text
+
+
+def test_kafka_event_producer_uses_author_email_as_key() -> None:
+    """验证 Kafka 消息使用 AuthorPayload 作为分区 key。"""
+
+    class _FakeFuture:
+        def get(self, timeout: float) -> None:
+            del timeout
+
+    class _FakeProducer:
+        def __init__(self) -> None:
+            self.messages: list[dict[str, object]] = []
+            self.flushed = 0
+
+        def send(self, topic: str, *, key: bytes | None, value: dict[str, object]) -> _FakeFuture:
+            self.messages.append({"topic": topic, "key": key, "value": value})
+            return _FakeFuture()
+
+        def flush(self) -> None:
+            self.flushed += 1
+
+    fake_producer = _FakeProducer()
+    producer = KafkaEventProducer(
+        KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
+        producer_factory=lambda **kwargs: fake_producer,
+    )
+    events = build_commit_events(
+        repo_key="group/demo",
+        repo_url="https://gitlab.example.com/group/project",
+        delivery_id="evt-1",
+        commit_shas=["abc123"],
+        gitlab_service=_FakeGitLabService(),
+    )
+
+    result = producer.publish_commit_events(events)
+
+    assert result == {"queued": 1}
+    assert len(fake_producer.messages) == 1
+    message = fake_producer.messages[0]
+    assert message["topic"] == "code-events"
+    assert message["key"] == b"alice@example.com"
+    assert message["value"]["event"] == "git.commit"
+    assert message["value"]["body"]["event_id"] == "evt-1:1"
+    assert fake_producer.flushed == 1

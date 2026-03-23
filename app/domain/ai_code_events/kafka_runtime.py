@@ -14,8 +14,13 @@ from app.core.config import KafkaSettings, get_settings
 from app.core.db import get_session_factory
 from app.domain.ai_code_events.parser import AICodeEventParser
 from app.domain.ai_code_events.storage import AICodeEventStorage
+from app.domain.commit_ingest import ingest_commit_events
+from app.domain.commit_ingest.service import CommitDiffPayload, CommitEventPayload
 
 logger = logging.getLogger(__name__)
+
+AI_CODE_EVENT = "ai.code"
+GIT_COMMIT_EVENT = "git.commit"
 
 
 class KafkaRuntimeError(RuntimeError):
@@ -29,7 +34,7 @@ def _load_kafka_classes() -> tuple[type[Any], type[Any], type[Any], type[Any]]:
         from kafka.structs import OffsetAndMetadata
     except ImportError as exc:
         raise KafkaRuntimeError(
-            "kafka-python is not installed, AI code event async ingest is unavailable"
+            "kafka-python is not installed, shared code event async ingest is unavailable"
         ) from exc
     return KafkaProducer, KafkaConsumer, TopicPartition, OffsetAndMetadata
 
@@ -55,14 +60,24 @@ def _build_offset_and_metadata(
 ) -> Any:
     """兼容不同 kafka-python 版本的 OffsetAndMetadata 构造签名。"""
     try:
-        # 新版 kafka-python 要求显式传入 leader_epoch。
         return offset_and_metadata_cls(offset, None, -1)
     except TypeError:
         return offset_and_metadata_cls(offset, None)
 
 
+def _encode_message_key(key: str | dict[str, Any] | bytes | None) -> bytes | None:
+    """将业务 key 转换为 Kafka 可接受的 bytes。"""
+    if key is None:
+        return None
+    if isinstance(key, bytes):
+        return key
+    if isinstance(key, dict):
+        return json.dumps(key, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return str(key).encode("utf-8")
+
+
 class AICodeEventKafkaProducer:
-    """负责将 AI 代码事件投递到 Kafka。"""
+    """负责将共享代码事件投递到 Kafka。"""
 
     def __init__(
         self,
@@ -76,8 +91,14 @@ class AICodeEventKafkaProducer:
         self._producer: Any | None = None
         self._lock = threading.Lock()
 
-    def publish_event(self, *, event_id: str, payload: dict[str, Any]) -> None:
-        """将单条 AI 代码事件写入 Kafka 并等待 broker 确认。"""
+    def publish_event(
+        self,
+        *,
+        event: str,
+        body: dict[str, Any],
+        key: str | dict[str, Any] | bytes | None = None,
+    ) -> None:
+        """将单条共享代码事件写入 Kafka 并等待 broker 确认。"""
         if not self._settings.enabled:
             raise KafkaRuntimeError("kafka is disabled")
 
@@ -86,15 +107,10 @@ class AICodeEventKafkaProducer:
             raise KafkaRuntimeError("kafka bootstrap_servers is not configured")
 
         producer = self._get_or_create_producer(bootstrap_servers)
-        message = {
-            "event_id": event_id,
-            "payload": payload,
-            "queued_at": datetime.utcnow().isoformat(),
-        }
         future = producer.send(
-            self._settings.topic_ai_code_events,
-            key=event_id.encode("utf-8"),
-            value=message,
+            self._settings.topic_code_events,
+            key=_encode_message_key(key),
+            value={"event": event, "body": body},
         )
         future.get(timeout=10)
         producer.flush()
@@ -131,7 +147,7 @@ class AICodeEventKafkaProducer:
 
 
 class AICodeEventKafkaConsumerRunner:
-    """在后台线程中消费 Kafka AI 代码事件并异步落库。"""
+    """在后台线程中消费共享代码事件并分发到对应入库流程。"""
 
     def __init__(
         self,
@@ -155,7 +171,7 @@ class AICodeEventKafkaConsumerRunner:
         self._stop_event.clear()
         self._thread = threading.Thread(
             target=self._run,
-            name="ai-code-event-kafka-consumer",
+            name="shared-code-event-kafka-consumer",
             daemon=True,
         )
         self._thread.start()
@@ -175,66 +191,30 @@ class AICodeEventKafkaConsumerRunner:
             try:
                 self._consumer.close()
             except Exception:
-                logger.warning("Failed to close AI code event Kafka consumer", exc_info=True)
+                logger.warning("Failed to close shared code event Kafka consumer", exc_info=True)
             finally:
                 self._consumer = None
 
     def process_message(self, message: Any) -> bool:
-        """处理单条 Kafka 消息，成功或幂等重复时返回 True。"""
+        """处理单条 Kafka 消息，成功或归档失败消息后返回 True。"""
         event_id = self._extract_event_id(message)
         try:
-            value = self._extract_message_value(message)
-            payload = value.get("payload")
-            if not isinstance(payload, dict):
-                raise ValueError("payload must be an object")
+            envelope = self._extract_message_envelope(message)
+            event = envelope["event"]
+            body = envelope["body"]
+            if not isinstance(body, dict):
+                raise ValueError("body must be an object")
 
-            parser = AICodeEventParser()
-            parsed = parser.parse_payload(
-                payload,
-                raw_payload=value,
-                fallback_event_id=value.get("event_id"),
-            )
+            if event == AI_CODE_EVENT:
+                return self._process_ai_code_message(message=message, envelope=envelope, body=body)
+            if event == GIT_COMMIT_EVENT:
+                return self._process_git_commit_message(message=message, body=body)
 
-            if parsed.is_discarded:
-                logger.info(
-                    "Discarded AI code event from Kafka event_id=%s topic=%s partition=%s offset=%s reason=%s",
-                    parsed.event_id,
-                    getattr(message, "topic", ""),
-                    getattr(message, "partition", ""),
-                    getattr(message, "offset", ""),
-                    parsed.discard_reason,
-                )
-                return True
-
-            if not parsed.is_valid:
-                raise ValueError(f"invalid AI code event: {parsed.validation_errors}")
-
-            with self._session_factory() as session:
-                storage = AICodeEventStorage()
-                record = storage.store_ai_code_event(session, parsed)
-                session.commit()
-
-            if record is None:
-                logger.info(
-                    "Skipped duplicate AI code event event_id=%s topic=%s partition=%s offset=%s",
-                    parsed.event_id,
-                    getattr(message, "topic", ""),
-                    getattr(message, "partition", ""),
-                    getattr(message, "offset", ""),
-                )
-            else:
-                logger.info(
-                    "Stored AI code event from Kafka event_id=%s topic=%s partition=%s offset=%s",
-                    parsed.event_id,
-                    getattr(message, "topic", ""),
-                    getattr(message, "partition", ""),
-                    getattr(message, "offset", ""),
-                )
-            return True
+            raise ValueError(f"unsupported event type: {event}")
         except Exception as exc:
             archived_path = self._archive_failed_message(message=message, event_id=event_id, error=exc)
             logger.error(
-                "Failed to process AI code event from Kafka event_id=%s topic=%s partition=%s offset=%s error=%s archived_path=%s",
+                "Failed to process shared code event from Kafka event_id=%s topic=%s partition=%s offset=%s error=%s archived_path=%s",
                 event_id,
                 getattr(message, "topic", ""),
                 getattr(message, "partition", ""),
@@ -245,15 +225,87 @@ class AICodeEventKafkaConsumerRunner:
             )
             return True
 
+    def _process_ai_code_message(
+        self,
+        *,
+        message: Any,
+        envelope: dict[str, Any],
+        body: dict[str, Any],
+    ) -> bool:
+        """处理 AI 代码事件消息。"""
+        parser = AICodeEventParser()
+        parsed = parser.parse_payload(
+            body,
+            raw_payload=envelope,
+            fallback_event_id=body.get("event_id"),
+        )
+
+        if parsed.is_discarded:
+            logger.info(
+                "Discarded AI code event from Kafka event_id=%s topic=%s partition=%s offset=%s reason=%s",
+                parsed.event_id,
+                getattr(message, "topic", ""),
+                getattr(message, "partition", ""),
+                getattr(message, "offset", ""),
+                parsed.discard_reason,
+            )
+            return True
+
+        if not parsed.is_valid:
+            raise ValueError(f"invalid AI code event: {parsed.validation_errors}")
+
+        with self._session_factory() as session:
+            storage = AICodeEventStorage()
+            record = storage.store_ai_code_event(session, parsed)
+            session.commit()
+
+        if record is None:
+            logger.info(
+                "Skipped duplicate AI code event event_id=%s topic=%s partition=%s offset=%s",
+                parsed.event_id,
+                getattr(message, "topic", ""),
+                getattr(message, "partition", ""),
+                getattr(message, "offset", ""),
+            )
+        else:
+            logger.info(
+                "Stored AI code event from Kafka event_id=%s topic=%s partition=%s offset=%s",
+                parsed.event_id,
+                getattr(message, "topic", ""),
+                getattr(message, "partition", ""),
+                getattr(message, "offset", ""),
+            )
+        return True
+
+    def _process_git_commit_message(self, *, message: Any, body: dict[str, Any]) -> bool:
+        """处理 Git 提交事件消息。"""
+        event_payload = _build_commit_event_payload(body)
+
+        with self._session_factory() as session:
+            result = ingest_commit_events(session, [event_payload])
+            session.commit()
+
+        logger.info(
+            "Processed git commit event from Kafka event_id=%s topic=%s partition=%s offset=%s processed=%s duplicates=%s failed=%s",
+            event_payload.event_id,
+            getattr(message, "topic", ""),
+            getattr(message, "partition", ""),
+            getattr(message, "offset", ""),
+            result.processed,
+            result.duplicates,
+            result.failed,
+        )
+        return True
+
     def _run(self) -> None:
         """持续轮询 Kafka，并在成功后按消息粒度提交 offset。"""
         if not self._settings.enabled:
-            logger.info("Kafka AI code event consumer is disabled")
+            logger.info("Shared code event Kafka consumer is disabled")
             return
 
         bootstrap_servers = _normalize_bootstrap_servers(self._settings.bootstrap_servers)
         if not bootstrap_servers:
-            logger.warning("Kafka AI code event consumer skipped because bootstrap_servers is empty")
+            logger.warning("Shared code event Kafka consumer skipped because bootstrap_servers is empty")
             return
 
         try:
@@ -261,18 +313,19 @@ class AICodeEventKafkaConsumerRunner:
                 bootstrap_servers
             )
         except KafkaRuntimeError:
-            logger.warning("Kafka library unavailable, AI code event consumer not started", exc_info=True)
+            logger.warning("Kafka library unavailable, shared code event consumer not started", exc_info=True)
             return
         except Exception:
-            logger.exception("Failed to start AI code event Kafka consumer")
+            logger.exception("Failed to start shared code event Kafka consumer")
             return
 
         self._consumer = consumer
-        logger.info("AI code event Kafka consumer started topic=%s", self._settings.topic_ai_code_events)
+        logger.info("Shared code event Kafka consumer started topic=%s", self._settings.topic_code_events)
         try:
             while not self._stop_event.is_set():
                 polled = consumer.poll(timeout_ms=1000, max_records=10)
                 for topic_partition, messages in polled.items():
+                    del topic_partition
                     for message in messages:
                         if self._stop_event.is_set():
                             break
@@ -283,16 +336,15 @@ class AICodeEventKafkaConsumerRunner:
                                 offset_and_metadata_cls,
                                 message,
                             )
-                            continue
         finally:
-            logger.info("AI code event Kafka consumer stopped")
+            logger.info("Shared code event Kafka consumer stopped")
 
     def _create_consumer(self, bootstrap_servers: list[str]) -> tuple[Any, type[Any], type[Any]]:
         """创建底层 KafkaConsumer。"""
         if self._consumer_factory is not None:
             consumer = self._consumer_factory(
                 bootstrap_servers=bootstrap_servers,
-                topic=self._settings.topic_ai_code_events,
+                topic=self._settings.topic_code_events,
                 group_id=self._settings.consumer_group,
                 value_deserializer=_json_deserializer,
                 enable_auto_commit=False,
@@ -302,7 +354,7 @@ class AICodeEventKafkaConsumerRunner:
 
         _, KafkaConsumer, TopicPartition, OffsetAndMetadata = _load_kafka_classes()
         consumer = KafkaConsumer(
-            self._settings.topic_ai_code_events,
+            self._settings.topic_code_events,
             bootstrap_servers=bootstrap_servers,
             group_id=self._settings.consumer_group,
             value_deserializer=_json_deserializer,
@@ -332,14 +384,28 @@ class AICodeEventKafkaConsumerRunner:
             return _json_deserializer(value)
         raise ValueError("message value is invalid")
 
+    def _extract_message_envelope(self, message: Any) -> dict[str, Any]:
+        """解析共享事件 envelope，并兼容旧版 AI Kafka 消息格式。"""
+        value = self._extract_message_value(message)
+        if "event" in value and "body" in value:
+            return value
+        if "payload" in value:
+            return {"event": AI_CODE_EVENT, "body": value["payload"]}
+        raise ValueError("message envelope is invalid")
+
     def _extract_event_id(self, message: Any) -> str:
         """尽量从消息体中提取 event_id，便于日志定位。"""
         try:
-            value = self._extract_message_value(message)
+            envelope = self._extract_message_envelope(message)
         except Exception:
             return ""
-        event_id = value.get("event_id")
-        return str(event_id) if event_id else ""
+
+        body = envelope.get("body")
+        if isinstance(body, dict):
+            event_id = body.get("event_id")
+            if event_id:
+                return str(event_id)
+        return ""
 
     def _archive_failed_message(self, *, message: Any, event_id: str, error: Exception) -> str:
         """将处理失败的消息按天写入目录，避免单条坏消息反复阻塞消费。"""
@@ -405,6 +471,65 @@ class AICodeEventKafkaConsumerRunner:
         return sanitized[:80] or "unknown"
 
 
+def _build_commit_event_payload(data: dict[str, Any]) -> CommitEventPayload:
+    """将 Kafka 中的 Git 提交消息转换为领域层 payload。"""
+    repo_payload = data.get("repo")
+    commit_payload = data.get("commit")
+    author_payload = data.get("author")
+    diffs_payload = data.get("diffs")
+
+    if not isinstance(repo_payload, dict):
+        raise ValueError("repo must be an object")
+    if not isinstance(commit_payload, dict):
+        raise ValueError("commit must be an object")
+    if not isinstance(author_payload, dict):
+        raise ValueError("author must be an object")
+    if not isinstance(diffs_payload, list) or not diffs_payload:
+        raise ValueError("diffs must be a non-empty array")
+
+    committed_at_value = commit_payload.get("committed_at")
+    if not committed_at_value:
+        raise ValueError("commit.committed_at is required")
+
+    committed_at = datetime.fromisoformat(str(committed_at_value).replace("Z", "+00:00"))
+    diffs = [
+        CommitDiffPayload(
+            file_path=str(item.get("file_path") or ""),
+            old_path=item.get("old_path"),
+            new_path=item.get("new_path"),
+            diff=str(item.get("diff") or ""),
+        )
+        for item in diffs_payload
+        if isinstance(item, dict) and item.get("file_path")
+    ]
+    if not diffs:
+        raise ValueError("diffs must contain valid file_path values")
+
+    event_id = str(data.get("event_id") or "").strip()
+    if not event_id:
+        raise ValueError("event_id is required")
+
+    repo_key = str(repo_payload.get("key") or "").strip()
+    if not repo_key:
+        raise ValueError("repo.key is required")
+
+    commit_url = str(commit_payload.get("url") or "").strip()
+    if not commit_url:
+        raise ValueError("commit.url is required")
+
+    return CommitEventPayload(
+        event_id=event_id,
+        repo_key=repo_key,
+        repo_url=repo_payload.get("url"),
+        commit_url=commit_url,
+        message=commit_payload.get("message"),
+        committed_at=committed_at,
+        author_name=author_payload.get("name"),
+        author_email=author_payload.get("email"),
+        diffs=diffs,
+    )
+
+
 class _SimpleTopicPartition:
     """测试环境使用的轻量 TopicPartition 替身。"""
 
@@ -438,7 +563,7 @@ _runtime_lock = threading.Lock()
 
 
 def get_ai_code_event_producer() -> AICodeEventKafkaProducer:
-    """返回全局 AI 代码事件 Kafka 生产者实例。"""
+    """返回全局共享代码事件 Kafka 生产者实例。"""
     global _producer_instance
     with _runtime_lock:
         if _producer_instance is None:
@@ -451,7 +576,7 @@ def get_ai_code_event_producer() -> AICodeEventKafkaProducer:
 
 
 def close_ai_code_event_producer() -> None:
-    """关闭全局 AI 代码事件 Kafka 生产者实例。"""
+    """关闭全局共享代码事件 Kafka 生产者实例。"""
     global _producer_instance
     with _runtime_lock:
         if _producer_instance is None:
@@ -461,7 +586,7 @@ def close_ai_code_event_producer() -> None:
 
 
 def build_ai_code_event_consumer_runner() -> AICodeEventKafkaConsumerRunner | None:
-    """根据配置创建 AI 代码事件消费者运行器。"""
+    """根据配置创建共享代码事件消费者运行器。"""
     settings = get_settings()
     if settings.kafka is None or not settings.kafka.enabled:
         return None

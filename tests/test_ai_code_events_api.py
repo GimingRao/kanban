@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import create_engine, select
@@ -39,7 +42,7 @@ def client(db_session: Session) -> TestClient:
 
 @pytest.fixture
 def auth_client(db_session: Session) -> TestClient:
-    """创建启用登录态中间件的测试客户端，用于验证 AI 接口匿名放行。"""
+    """创建启用鉴权的测试客户端，用于校验公开接口。"""
     from app.api.dependencies import get_db_session
 
     app = create_app(require_auth=True)
@@ -49,24 +52,17 @@ def auth_client(db_session: Session) -> TestClient:
 
 def _seed_users(db_session: Session) -> None:
     """插入用于解析用户的测试数据。"""
-    email_user = User(
-        git_name="raoyu",
-        name="RaoYu",
-        email="2425198313@qq.com",
-        worker_id="email-owner",
+    db_session.add_all(
+        [
+            User(git_name="raoyu", name="RaoYu", email="2425198313@qq.com", worker_id="9001508"),
+            User(git_name="worker-owner", name="Worker Owner", email="worker@example.com", worker_id="001508"),
+        ]
     )
-    worker_user = User(
-        git_name="worker-owner",
-        name="Worker Owner",
-        email="worker@example.com",
-        worker_id="001508",
-    )
-    db_session.add_all([email_user, worker_user])
     db_session.commit()
 
 
 def _build_payload() -> dict[str, object]:
-    """构造标准 AI 代码事件请求体。"""
+    """构造一条标准 AI 代码事件请求体。"""
     return {
         "event_id": "fb5c46f5-f687-4d2f-86c9-3e1603319c7a",
         "timestamp": "2026-03-12T07:21:53.950Z",
@@ -97,9 +93,9 @@ class FakeProducer:
         """记录被投递的消息。"""
         self.published: list[dict[str, object]] = []
 
-    def publish_event(self, *, event_id: str, payload: dict[str, object]) -> None:
+    def publish_event(self, *, event: str, body: dict[str, object], key: str | None = None) -> None:
         """模拟成功写入 Kafka。"""
-        self.published.append({"event_id": event_id, "payload": payload})
+        self.published.append({"event": event, "body": body, "key": key})
 
 
 def test_ingest_ai_code_event_queues_valid_event(
@@ -107,7 +103,7 @@ def test_ingest_ai_code_event_queues_valid_event(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证有效 AI 事件会被投递到 Kafka，而不是同步写库。"""
+    """验证有效 AI 事件会被投递到共享 Kafka Topic。"""
     _seed_users(db_session)
     fake_producer = FakeProducer()
     monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
@@ -120,7 +116,9 @@ def test_ingest_ai_code_event_queues_valid_event(
         "event_id": "fb5c46f5-f687-4d2f-86c9-3e1603319c7a",
     }
     assert len(fake_producer.published) == 1
-    assert fake_producer.published[0]["event_id"] == "fb5c46f5-f687-4d2f-86c9-3e1603319c7a"
+    assert fake_producer.published[0]["event"] == "ai.code"
+    assert fake_producer.published[0]["key"] == "2425198313@qq.com"
+    assert fake_producer.published[0]["body"]["event_id"] == "fb5c46f5-f687-4d2f-86c9-3e1603319c7a"
     assert db_session.execute(select(AICodeRecord)).scalars().all() == []
 
 
@@ -128,7 +126,7 @@ def test_ingest_ai_code_event_returns_503_when_kafka_is_unavailable(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证 Kafka 不可用时接口返回明确配置错误。"""
+    """验证 Kafka 不可用时接口返回明确错误。"""
     monkeypatch.setattr(
         "app.api.ai_code_events.get_ai_code_event_producer",
         lambda: (_ for _ in ()).throw(KafkaRuntimeError("kafka is disabled")),
@@ -149,9 +147,9 @@ def test_ingest_ai_code_event_returns_500_when_enqueue_fails(
     class BrokenProducer:
         """模拟发送失败的生产者。"""
 
-        def publish_event(self, *, event_id: str, payload: dict[str, object]) -> None:
-            """始终抛出异常，模拟 Broker 写入失败。"""
-            del event_id, payload
+        def publish_event(self, *, event: str, body: dict[str, object], key: str | None = None) -> None:
+            """始终抛出异常，模拟 Broker 不可用。"""
+            del event, body, key
             raise RuntimeError("broker unavailable")
 
     monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: BrokenProducer())
@@ -177,7 +175,7 @@ def test_ingest_ai_code_event_returns_discarded_for_missing_remote_url(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证被业务丢弃的事件仍返回 discarded。"""
+    """验证被业务丢弃的事件不会进入 Kafka。"""
     fake_producer = FakeProducer()
     monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
     payload = _build_payload()
@@ -224,12 +222,35 @@ def test_ingest_ai_code_event_returns_discarded_for_empty_git_info(
     assert fake_producer.published == []
 
 
+def test_ingest_ai_code_event_archives_failed_request_body(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """验证 422 的 discarded 请求会落盘原始请求体。"""
+    fake_producer = FakeProducer()
+    monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
+    monkeypatch.setattr("app.api.auth_runtime.FAILED_REQUESTS_DIR", tmp_path)
+    payload = _build_payload()
+    payload["git"]["remote_url"] = None
+
+    response = client.post("/api/v1/ai-code-events", json=payload)
+
+    assert response.status_code == 422
+    archived_files = list(tmp_path.glob("*.json"))
+    assert len(archived_files) == 1
+    archived = json.loads(archived_files[0].read_text(encoding="utf-8"))
+    assert archived["path"] == "/api/v1/ai-code-events"
+    assert archived["body"]["event_id"] == payload["event_id"]
+    assert archived["detail"]["status"] == "discarded"
+
+
 def test_ai_code_event_endpoint_is_public_when_auth_enabled(
     auth_client: TestClient,
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证启用鉴权后，供外部服务写入 AI 记录的接口仍允许匿名访问。"""
+    """验证启用鉴权后，AI 事件入口仍允许匿名访问。"""
     _seed_users(db_session)
     payload = _build_payload()
     payload["event_id"] = "evt-auth-public-ai-code"

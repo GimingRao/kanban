@@ -6,9 +6,15 @@ repos:
     web_url: http://gitlab.example.com/group/demo-repo.git
     token: replace-with-your-gitlab-token
 
-downstream:
+kafka:
+  enabled: true
+  bootstrap_servers:
+    - kafka:9092
+  topic_code_events: code-events
+  send_timeout_seconds: 10
+
+main_service:
   base_url: http://kanban:8100
-  ingest_path: /api/v1/commits/ingest
   exists_path: /api/v1/commits/exists
-  auth_token: null
+  auth_token: ""
   timeout_seconds: 10

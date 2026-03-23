@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """管理应用生命周期，并统一管理调度器与 Kafka 消费线程。"""
     _ = app
     scheduler: BackgroundScheduler | None = None
-    ai_code_event_consumer = None
+    code_event_consumer = None
 
     try:
         logger.info("正在启动调度器")
@@ -29,22 +29,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         scheduler.start()
         logger.info("调度器启动成功")
 
-        ai_code_event_consumer = build_ai_code_event_consumer_runner()
-        if ai_code_event_consumer is not None:
-            ai_code_event_consumer.start()
-            logger.info("AI 代码事件 Kafka 消费线程已启动")
+        code_event_consumer = build_ai_code_event_consumer_runner()
+        if code_event_consumer is not None:
+            code_event_consumer.start()
+            logger.info("共享代码事件 Kafka 消费线程已启动")
         else:
-            logger.info("AI 代码事件 Kafka 消费线程未启用")
+            logger.info("共享代码事件 Kafka 消费线程未启用")
     except Exception as exc:
         logger.error("服务启动失败: %s", exc, exc_info=True)
         raise
 
     yield
 
-    if ai_code_event_consumer is not None:
-        logger.info("正在关闭 AI 代码事件 Kafka 消费线程")
-        ai_code_event_consumer.stop()
-        logger.info("AI 代码事件 Kafka 消费线程已关闭")
+    if code_event_consumer is not None:
+        logger.info("正在关闭共享代码事件 Kafka 消费线程")
+        code_event_consumer.stop()
+        logger.info("共享代码事件 Kafka 消费线程已关闭")
 
     close_ai_code_event_producer()
 
