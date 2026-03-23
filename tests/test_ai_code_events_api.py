@@ -185,8 +185,8 @@ def test_ingest_ai_code_event_returns_discarded_for_missing_remote_url(
 
     response = client.post("/api/v1/ai-code-events", json=payload)
 
-    assert response.status_code == 202
-    assert response.json()["status"] == "discarded"
+    assert response.status_code == 422
+    assert response.json()["detail"]["status"] == "discarded"
     assert fake_producer.published == []
 
 
@@ -202,8 +202,8 @@ def test_ingest_ai_code_event_returns_discarded_for_excluded_file_extension(
 
     response = client.post("/api/v1/ai-code-events", json=payload)
 
-    assert response.status_code == 202
-    assert response.json()["status"] == "discarded"
+    assert response.status_code == 422
+    assert response.json()["detail"]["status"] == "discarded"
     assert fake_producer.published == []
 
 
@@ -219,8 +219,8 @@ def test_ingest_ai_code_event_returns_discarded_for_empty_git_info(
 
     response = client.post("/api/v1/ai-code-events", json=payload)
 
-    assert response.status_code == 202
-    assert response.json()["status"] == "discarded"
+    assert response.status_code == 422
+    assert response.json()["detail"]["status"] == "discarded"
     assert fake_producer.published == []
 
 

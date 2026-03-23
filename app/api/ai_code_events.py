@@ -76,12 +76,14 @@ def ingest_ai_code_event(
     parsed = parser.parse_payload(_payload_to_parser_dict(payload))
 
     if parsed.is_discarded:
-        response.status_code = status.HTTP_202_ACCEPTED
-        return {
-            "status": "discarded",
-            "reason": parsed.discard_reason,
-            "event_id": parsed.event_id,
-        }
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "status": "discarded",
+                "reason": parsed.discard_reason,
+                "event_id": parsed.event_id,
+            },
+        )
 
     if not parsed.is_valid:
         raise HTTPException(
