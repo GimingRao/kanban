@@ -29,6 +29,7 @@ services:
       - "8000:8000"
     volumes:
       - ../git_webhook_gateway/config:/srv/config
+      - ../logs/git_webhook_gateway:/srv/git_webhook_gateway/logs
     environment:
       GATEWAY_CONFIG_PATH: /srv/config/settings.yaml
     depends_on:

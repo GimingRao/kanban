@@ -18,3 +18,7 @@ main_service:
   exists_path: /api/v1/commits/exists
   auth_token: ""
   timeout_seconds: 10
+
+logging:
+  level: INFO
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

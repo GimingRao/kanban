@@ -19,6 +19,8 @@ COPY . /srv/git_webhook_gateway
 ENV PYTHONPATH=/srv
 ENV GATEWAY_CONFIG_PATH=config/settings.yaml
 
+RUN mkdir -p /srv/git_webhook_gateway/logs
+
 EXPOSE 8000
 
 CMD ["uvicorn", "git_webhook_gateway.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

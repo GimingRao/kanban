@@ -21,7 +21,12 @@ def _configure_logging(settings: GatewaySettings) -> None:
     """初始化网关日志，确保应用自身的 debug 日志可见。"""
     level_name = (settings.logging.level or "INFO").upper()
     level = getattr(logging, level_name, logging.INFO)
-    logging.basicConfig(level=level, format=settings.logging.format, force=True)
+    logging.basicConfig(
+        level=level,
+        format=settings.logging.format,
+        force=True,
+        handlers=[logging.StreamHandler()],
+    )
 
 
 app = create_app()

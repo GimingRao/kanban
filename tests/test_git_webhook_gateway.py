@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from fastapi import FastAPI
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.utils import Normalizer
 from git_webhook_gateway.app.api.webhooks import build_router
 from git_webhook_gateway.app.core.config import GatewaySettings, GitLabSettings, KafkaSettings, LoggingSettings, RepoSettings
+from git_webhook_gateway.app.core import error_archive as gateway_error_archive
 from git_webhook_gateway.app.schemas import GitLabPushContext
 from git_webhook_gateway.app.services.delivery import KafkaEventProducer
 from git_webhook_gateway.app.services.event_builder import (
@@ -476,6 +478,55 @@ def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, capl
     assert response.json() == {"received": 2, "queued": 1, "skipped": 1}
     assert captured["commit_shas"] == ["abc123", "def456"]
     assert "continue without pre-dedup" in caplog.text
+
+
+def test_receive_push_archives_error_to_daily_jsonl(monkeypatch, tmp_path) -> None:
+    """验证 webhook 请求报错时会按天落盘到固定 JSONL 文件。"""
+    monkeypatch.setattr(gateway_error_archive, "WEBHOOK_ERROR_ARCHIVE_DIR", tmp_path)
+
+    settings = GatewaySettings(
+        gitlab=GitLabSettings(webhook_token="secret"),
+        repos=[
+            RepoSettings(
+                key="group/demo",
+                web_url="https://gitlab.example.com/group/project",
+                token="gitlab-token",
+            )
+        ],
+        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
+        logging=LoggingSettings(),
+    )
+    app = FastAPI()
+    app.include_router(build_router(settings))
+    client = TestClient(app)
+
+    response = client.post(
+        "/webhooks/gitlab/push",
+        headers={
+            "X-Gitlab-Event": "Push Hook",
+            "X-Gitlab-Token": "bad-token",
+            "X-Gitlab-Event-UUID": "evt-archive-1",
+        },
+        json={
+            "project": {"web_url": "https://gitlab.example.com/group/project"},
+            "ref": "refs/heads/main",
+            "before": "old",
+            "after": "new",
+            "total_commits_count": 1,
+            "commits": [{"id": "abc123"}],
+        },
+    )
+
+    assert response.status_code == 401
+
+    archived_files = list(tmp_path.glob("*.jsonl"))
+    assert len(archived_files) == 1
+
+    archived_record = json.loads(archived_files[0].read_text(encoding="utf-8").strip())
+    assert archived_record["error_type"] == "http_exception"
+    assert archived_record["status_code"] == 401
+    assert archived_record["path"] == "/webhooks/gitlab/push"
+    assert archived_record["detail"] == "Invalid webhook token"
 
 
 def test_kafka_event_producer_uses_author_email_as_key() -> None:
