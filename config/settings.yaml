@@ -10,7 +10,7 @@ app:
   root_path: "/api"
 
 logging:
-  level: INFO
+  level: ERROR
   format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
   directory: "logs"
   error_filename: "error.log"
