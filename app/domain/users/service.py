@@ -4,6 +4,7 @@ import logging
 import re
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.models import Department, Repo, User
@@ -21,7 +22,7 @@ def resolve_repo(
     repo_key: str | None,
     repo_url: str | None = None,
 ) -> Repo | None:
-    """按仓库 URL 优先解析仓库实体，未命中时再创建。"""
+    """优先按 repo_key 解析仓库实体，未命中时再按仓库 URL 复用。"""
     normalized_key = Normalizer.optional_string(repo_key)
     normalized_url = Normalizer.repo_url(repo_url)
 
@@ -29,15 +30,27 @@ def resolve_repo(
         stmt = select(Repo).where(func.lower(Repo.web_url) == normalized_url.lower())
         repo = session.execute(stmt).scalars().first()
         if repo is not None:
-            _sync_repo_key(repo, normalized_key)
+            return repo
+
+    if normalized_key:
+        stmt = select(Repo).where(func.lower(Repo.repo_key) == normalized_key.lower())
+        repo = session.execute(stmt).scalars().first()
+        if repo is not None:
             return repo
 
     if not normalized_key:
         return None
 
     repo = Repo(repo_key=normalized_key, name=normalized_key, web_url=normalized_url)
-    session.add(repo)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(repo)
+            session.flush()
+    except IntegrityError:
+        stmt = select(Repo).where(func.lower(Repo.repo_key) == normalized_key.lower())
+        repo = session.execute(stmt).scalars().first()
+        if repo is None:
+            raise
     return repo
 
 

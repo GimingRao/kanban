@@ -53,6 +53,7 @@ class AppSettings(BaseModel):
     """应用基础配置。"""
 
     timezone: str = Field("Asia/Shanghai", description="时区")
+    root_path: str = Field("/api", description="反向代理部署时的 URL 前缀")
 
 
 class LoggingSettings(BaseModel):

@@ -7,10 +7,16 @@ database:
 
 app:
   timezone: Asia/Shanghai
+  root_path: "/api"
 
 logging:
   level: INFO
   format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  directory: "Logs"
+  error_filename: "error.log"
+  rotation_when: "midnight"
+  rotation_interval: 1
+  backup_count: 30
 
 feishu:
   app_id: "cli_a885fb789730500c"

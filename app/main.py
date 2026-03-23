@@ -7,7 +7,8 @@ from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.lifecycle import lifespan
 
-setup_logging(get_settings().logging)
+setting = get_settings()
+setup_logging(setting.logging)
 
 app = create_app(
     require_auth=True,
@@ -33,6 +34,7 @@ app = create_app(
         AI 代码事件 HTTP 入队接口
         """,
         "version": "1.0.0",
+        "root_path": setting.app.root_path,
         "docs_url": "/docs",
         "redoc_url": "/redoc",
         "lifespan": lifespan,

@@ -201,6 +201,34 @@ def test_resolve_repo_prefers_web_url_and_reuses_existing_repo() -> None:
         Base.metadata.drop_all(bind=engine)
 
 
+def test_resolve_repo_prefers_repo_key_and_updates_web_url() -> None:
+    """验证同一 repo_key 在 URL 不同的情况下仍会复用已有仓库。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        existing_repo = Repo(
+            repo_key="os/ronds.os.kernel",
+            name="os/ronds.os.kernel",
+            web_url="http://172.16.0.9:30000/os/ronds.os.kernel",
+        )
+        session.add(existing_repo)
+        session.commit()
+
+        repo = resolve_repo(
+            session,
+            repo_key="os/ronds.os.kernel",
+            repo_url="ssh://git@172.16.0.9:30001/os/ronds.os.kernel.git",
+        )
+
+        assert repo is not None
+        assert repo.id == existing_repo.id
+        assert repo.repo_key == "os/ronds.os.kernel"
+        assert repo.web_url == "ssh://git@172.16.0.9:30001/os/ronds.os.kernel"
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
 def test_normalizer_repo_key_from_url_extracts_path_without_host() -> None:
     """验证 repo_key 会从 URL 中提取去掉域名后的路径。"""
     assert (
