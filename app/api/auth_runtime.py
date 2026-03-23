@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import get_current_session_token
 from app.core.db import get_session_factory
+from app.core.jsonl_archive import append_daily_jsonl_record
 from app.domain.auth import service as auth_service
 
 
@@ -121,14 +122,7 @@ def _load_auth_context(raw_token: str | None) -> auth_service.SessionAuthContext
 async def _archive_failed_request(request: Request, *, reason: str, detail: Any) -> None:
     """将 422 请求的原始 body 与上下文按 UTF-8 落盘。"""
     archive_dir = _build_failed_request_dir()
-    archive_dir.mkdir(parents=True, exist_ok=True)
-
     now = datetime.now()
-    file_path = archive_dir / (
-        f"failed_{now.strftime('%Y%m%d_%H%M%S_%f')}"
-        f"_{_sanitize_file_component(request.method)}"
-        f"_{_sanitize_file_component(request.url.path.strip('/') or 'root')}.json"
-    )
 
     body_bytes = await request.body()
     body_text = body_bytes.decode("utf-8", errors="replace")
@@ -139,21 +133,23 @@ async def _archive_failed_request(request: Request, *, reason: str, detail: Any)
         except json.JSONDecodeError:
             parsed_body = body_text
 
-    with file_path.open("w", encoding="utf-8") as handle:
-        json.dump(
-            {
-                "archived_at": now.isoformat(),
-                "reason": reason,
-                "method": request.method,
-                "path": request.url.path,
-                "query": request.url.query,
-                "detail": _make_json_safe(detail),
-                "body": _make_json_safe(parsed_body),
-            },
-            handle,
-            ensure_ascii=False,
-            indent=2,
-        )
+    append_daily_jsonl_record(
+        archive_dir,
+        {
+            "archived_at": now.isoformat(),
+            "reason": reason,
+            "method": request.method,
+            "path": request.url.path,
+            "query": request.url.query,
+            "detail": _make_json_safe(detail),
+            "body": _make_json_safe(parsed_body),
+            "request_key": (
+                f"{_sanitize_file_component(request.method)}"
+                f"_{_sanitize_file_component(request.url.path.strip('/') or 'root')}"
+            ),
+        },
+        now=now,
+    )
 
 
 def _build_failed_request_dir() -> Path:

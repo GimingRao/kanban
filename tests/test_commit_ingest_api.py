@@ -130,9 +130,11 @@ def test_check_commits_exist_archives_failed_request_body(
     response = client.post("/api/v1/commits/exists", json={"commit_urls": ["", "   "]})
 
     assert response.status_code == 422
-    archived_files = list(tmp_path.glob("*.json"))
+    archived_files = list(tmp_path.glob("*.jsonl"))
     assert len(archived_files) == 1
-    archived = json.loads(archived_files[0].read_text(encoding="utf-8"))
+    archived_lines = archived_files[0].read_text(encoding="utf-8").splitlines()
+    assert len(archived_lines) == 1
+    archived = json.loads(archived_lines[0])
     assert archived["path"] == "/api/v1/commits/exists"
     assert archived["body"]["commit_urls"] == ["", "   "]
     assert archived["reason"] == "request_validation_error"

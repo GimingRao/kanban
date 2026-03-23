@@ -12,8 +12,8 @@ services:
     volumes:
       - ../config:/app/config
       - ../logs:/app/logs
-      - ../data/kafka_failed_messages:/app/logs/ai_code_consumer/failed_messages
-      - ../data/failed_request:/app/logs/ai_code_consumer/failed_request
+      - ../logs/kafka_failed_messages:/app/logs/ai_code_consumer/failed_messages
+      - ../logs/failed_request:/app/logs/ai_code_consumer/failed_request
     environment:
       CONFIG_PATH: /app/config/settings.yaml
 

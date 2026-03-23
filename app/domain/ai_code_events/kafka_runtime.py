@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import KafkaSettings, get_settings
 from app.core.db import get_session_factory
+from app.core.jsonl_archive import append_daily_jsonl_record
 from app.domain.ai_code_events.parser import AICodeEventParser
 from app.domain.ai_code_events.storage import AICodeEventStorage
 from app.domain.commit_ingest import ingest_commit_events
@@ -410,34 +411,25 @@ class AICodeEventKafkaConsumerRunner:
     def _archive_failed_message(self, *, message: Any, event_id: str, error: Exception) -> str:
         """将处理失败的消息按天写入目录，避免单条坏消息反复阻塞消费。"""
         archive_dir = self._build_failed_messages_dir()
-        archive_dir.mkdir(parents=True, exist_ok=True)
-
         now = datetime.now()
-        day_dir = archive_dir / now.strftime("%Y-%m-%d")
-        day_dir.mkdir(parents=True, exist_ok=True)
-        file_path = day_dir / (
-            f"failed_{now.strftime('%Y%m%d_%H%M%S_%f')}"
-            f"_{self._sanitize_file_component(event_id or 'unknown')}.json"
-        )
 
-        with file_path.open("w", encoding="utf-8") as handle:
-            json.dump(
-                {
-                    "archived_at": now.isoformat(),
-                    "event_id": event_id,
-                    "error": str(error),
-                    "message": {
-                        "topic": getattr(message, "topic", ""),
-                        "partition": getattr(message, "partition", ""),
-                        "offset": getattr(message, "offset", ""),
-                        "key": self._normalize_message_key(getattr(message, "key", None)),
-                        "value": self._serialize_message_value(getattr(message, "value", None)),
-                    },
+        file_path = append_daily_jsonl_record(
+            archive_dir,
+            {
+                "archived_at": now.isoformat(),
+                "event_id": event_id,
+                "error": str(error),
+                "message_key": self._sanitize_file_component(event_id or "unknown"),
+                "message": {
+                    "topic": getattr(message, "topic", ""),
+                    "partition": getattr(message, "partition", ""),
+                    "offset": getattr(message, "offset", ""),
+                    "key": self._normalize_message_key(getattr(message, "key", None)),
+                    "value": self._serialize_message_value(getattr(message, "value", None)),
                 },
-                handle,
-                ensure_ascii=False,
-                indent=2,
-            )
+            },
+            now=now,
+        )
         return str(file_path)
 
     def _build_failed_messages_dir(self) -> Path:

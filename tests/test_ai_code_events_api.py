@@ -237,9 +237,11 @@ def test_ingest_ai_code_event_archives_failed_request_body(
     response = client.post("/api/v1/ai-code-events", json=payload)
 
     assert response.status_code == 422
-    archived_files = list(tmp_path.glob("*.json"))
+    archived_files = list(tmp_path.glob("*.jsonl"))
     assert len(archived_files) == 1
-    archived = json.loads(archived_files[0].read_text(encoding="utf-8"))
+    archived_lines = archived_files[0].read_text(encoding="utf-8").splitlines()
+    assert len(archived_lines) == 1
+    archived = json.loads(archived_lines[0])
     assert archived["path"] == "/api/v1/ai-code-events"
     assert archived["body"]["event_id"] == payload["event_id"]
     assert archived["detail"]["status"] == "discarded"

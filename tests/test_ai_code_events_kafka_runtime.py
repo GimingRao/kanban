@@ -197,9 +197,11 @@ def test_kafka_consumer_process_message_archives_failed_message_without_blocking
 
     assert runner.process_message(message) is True
 
-    archived_files = list(tmp_path.glob("*/*.json"))
+    archived_files = list(tmp_path.glob("*.jsonl"))
     assert len(archived_files) == 1
-    archived_payload = json.loads(archived_files[0].read_text(encoding="utf-8"))
+    archived_lines = archived_files[0].read_text(encoding="utf-8").splitlines()
+    assert len(archived_lines) == 1
+    archived_payload = json.loads(archived_lines[0])
     assert archived_payload["message"]["offset"] == 21
     assert archived_payload["message"]["value"]["body"] == "invalid-payload"
 
@@ -259,7 +261,7 @@ def test_kafka_consumer_run_commits_failed_message_after_archiving(tmp_path: Pat
     metadata = consumer.committed[_SimpleTopicPartition("code-events", 0)]
     assert metadata.offset == 35
     assert consumer.seek_calls == []
-    assert list(tmp_path.glob("*/*.json"))
+    assert list(tmp_path.glob("*.jsonl"))
 
 
 def test_lifespan_starts_and_stops_ai_code_event_consumer(monkeypatch) -> None:

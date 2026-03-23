@@ -12,7 +12,7 @@ app:
 logging:
   level: INFO
   format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-  directory: "Logs"
+  directory: "logs"
   error_filename: "error.log"
   rotation_when: "midnight"
   rotation_interval: 1
