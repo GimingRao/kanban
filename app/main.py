@@ -3,7 +3,11 @@ from __future__ import annotations
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import create_app
+from app.core.config import get_settings
+from app.core.logging import setup_logging
 from app.lifecycle import lifespan
+
+setup_logging(get_settings().logging)
 
 app = create_app(
     require_auth=True,

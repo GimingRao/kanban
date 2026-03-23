@@ -63,6 +63,11 @@ class LoggingSettings(BaseModel):
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         description="日志格式",
     )
+    directory: str = Field("Logs", description="日志文件目录")
+    error_filename: str = Field("error.log", description="Error 日志文件名")
+    rotation_when: str = Field("midnight", description="日志轮转周期")
+    rotation_interval: int = Field(1, description="日志轮转间隔")
+    backup_count: int = Field(30, description="保留的旧日志文件数量")
 
 
 class FeishuSettings(BaseModel):
