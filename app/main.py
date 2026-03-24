@@ -42,7 +42,12 @@ app = create_app(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://192.168.2.121:3000",
+        "http://192.168.2.121:13136",
+        "https://aihub.ronds.com",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
