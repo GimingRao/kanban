@@ -39,7 +39,8 @@ def login(
         key=auth_service.SESSION_COOKIE_NAME,
         value=result.session_token,
         httponly=True,
-        samesite="lax",
+        samesite="none",
+        secure=True,
         max_age=auth_service.SESSION_TTL_DAYS * 24 * 60 * 60,
         path="/",
     )
