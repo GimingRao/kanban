@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import HTTPException
 
 
@@ -70,4 +72,20 @@ def validate_date_range(
         raise HTTPException(
             status_code=400,
             detail=f"Start date ({start_year}-{start_month}) must be before or equal to end date ({end_year}-{end_month})",
+        )
+
+
+def validate_real_date_range(start_date: date, end_date: date) -> None:
+    """验证真实日期区间是否合法。"""
+    # 结束日期不能晚于今天，且开始日期不能晚于结束日期。
+    today = date.today()
+    if start_date > end_date:
+        raise HTTPException(
+            status_code=400,
+            detail=f"start_date ({start_date.isoformat()}) must be before or equal to end_date ({end_date.isoformat()})",
+        )
+    if end_date > today:
+        raise HTTPException(
+            status_code=400,
+            detail=f"end_date ({end_date.isoformat()}) cannot be later than today ({today.isoformat()})",
         )

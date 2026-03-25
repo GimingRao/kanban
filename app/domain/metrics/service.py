@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -50,7 +50,12 @@ def _build_summary_and_points(
             total_lines=int(dp["total_lines"]),
             ai_lines=int(dp["ai_lines"]),
             human_lines=int(dp["human_lines"]),
-            ai_ratio=round((int(dp["ai_lines"]) / int(dp["total_lines"]) * 100) if int(dp["total_lines"]) > 0 else 0.0, 2),
+            ai_ratio=round(
+                (int(dp["ai_lines"]) / int(dp["total_lines"]) * 100)
+                if int(dp["total_lines"]) > 0
+                else 0.0,
+                2,
+            ),
             commits_count=int(dp["commits_count"]),
             active_users=int(dp["active_users"]),
             workdays=int(dp["workdays"]),
@@ -72,12 +77,10 @@ def _build_summary_and_points(
 def get_department_trend(
     session: Session,
     department_id: int,
-    start_year: int,
-    start_month: int,
-    end_year: int,
-    end_month: int,
+    start_date: date,
+    end_date: date,
 ) -> DepartmentTrendResponse:
-    """查询部门按日趋势统计。"""
+    """查询部门按天趋势统计。"""
     if department_id != -1:
         department = session.get(Department, department_id)
         if department is None:
@@ -86,14 +89,14 @@ def get_department_trend(
     else:
         department_name = UNASSIGNED_DEPARTMENT_NAME
 
-    start_date = date(start_year, start_month, 1)
-    end_date = date(end_year + 1, 1, 1) if end_month == 12 else date(end_year, end_month + 1, 1)
-    trend_data = get_department_trend_data(session, department_id, start_date, end_date)
+    # 查询层统一使用左闭右开区间，这里把包含尾日的结束日期转换为次日。
+    query_end_date = end_date + timedelta(days=1)
+    trend_data = get_department_trend_data(session, department_id, start_date, query_end_date)
     data_points, summary = _build_summary_and_points(trend_data)
 
     return DepartmentTrendResponse(
         entity=EntityInfo(type="department", id=department_id, name=department_name),
-        period=PeriodInfo(start=f"{start_year:04d}-{start_month:02d}-01", end=f"{end_year:04d}-{end_month:02d}-01"),
+        period=PeriodInfo(start=start_date.isoformat(), end=end_date.isoformat()),
         data_points=data_points,
         summary=summary,
     )
@@ -102,12 +105,10 @@ def get_department_trend(
 def get_repo_trend(
     session: Session,
     repo_id: int,
-    start_year: int,
-    start_month: int,
-    end_year: int,
-    end_month: int,
+    start_date: date,
+    end_date: date,
 ) -> RepoTrendResponse:
-    """查询仓库按日趋势统计。"""
+    """查询仓库按天趋势统计。"""
     if repo_id != -1:
         repo = session.get(Repo, repo_id)
         if repo is None:
@@ -116,14 +117,14 @@ def get_repo_trend(
     else:
         repo_name = ALL_REPOS_NAME
 
-    start_date = date(start_year, start_month, 1)
-    end_date = date(end_year + 1, 1, 1) if end_month == 12 else date(end_year, end_month + 1, 1)
-    trend_data = get_repo_trend_data(session, repo_id, start_date, end_date)
+    # 查询层统一使用左闭右开区间，这里把包含尾日的结束日期转换为次日。
+    query_end_date = end_date + timedelta(days=1)
+    trend_data = get_repo_trend_data(session, repo_id, start_date, query_end_date)
     data_points, summary = _build_summary_and_points(trend_data)
 
     return RepoTrendResponse(
         entity=EntityInfo(type="repo", id=repo_id, name=repo_name),
-        period=PeriodInfo(start=f"{start_year:04d}-{start_month:02d}-01", end=f"{end_year:04d}-{end_month:02d}-01"),
+        period=PeriodInfo(start=start_date.isoformat(), end=end_date.isoformat()),
         data_points=data_points,
         summary=summary,
     )
@@ -133,12 +134,10 @@ def get_user_trend(
     session: Session,
     user_id: int,
     repo_id: int,
-    start_year: int,
-    start_month: int,
-    end_year: int,
-    end_month: int,
+    start_date: date,
+    end_date: date,
 ) -> UserTrendResponse:
-    """查询个人按日趋势统计。"""
+    """查询个人按天趋势统计。"""
     user = session.get(User, user_id)
     if user is None:
         raise ValueError("User not found")
@@ -148,16 +147,16 @@ def get_user_trend(
         if repo is None:
             raise ValueError(f"Repository {repo_id} not found")
 
-    start_date = date(start_year, start_month, 1)
-    end_date = date(end_year + 1, 1, 1) if end_month == 12 else date(end_year, end_month + 1, 1)
-    trend_data = get_user_trend_data(session, user_id, repo_id, start_date, end_date)
+    # 查询层统一使用左闭右开区间，这里把包含尾日的结束日期转换为次日。
+    query_end_date = end_date + timedelta(days=1)
+    trend_data = get_user_trend_data(session, user_id, repo_id, start_date, query_end_date)
     data_points, summary = _build_summary_and_points(trend_data)
 
     department_name = user.department.name if user.department is not None else UNASSIGNED_DEPARTMENT_NAME
     user_name = user.name or user.git_name or f"User {user.id}"
     return UserTrendResponse(
         entity=UserInfo(type="user", id=user_id, name=user_name, department_name=department_name),
-        period=PeriodInfo(start=f"{start_year:04d}-{start_month:02d}-01", end=f"{end_year:04d}-{end_month:02d}-01"),
+        period=PeriodInfo(start=start_date.isoformat(), end=end_date.isoformat()),
         data_points=data_points,
         summary=summary,
     )

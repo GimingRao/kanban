@@ -99,23 +99,22 @@ def _seed_trend_data(db_session: Session) -> dict[str, int]:
 
 
 def test_repo_trend_returns_daily_points(client: TestClient, db_session: Session) -> None:
-    """仓库趋势接口应按天返回连续日期点。"""
+    """仓库趋势接口应按真实日期区间返回连续日点。"""
     seeded = _seed_trend_data(db_session)
 
     response = client.get(
         "/metrics/repos/trend",
         params={
             "repo_id": seeded["repo_id"],
-            "start_year": 2026,
-            "start_month": 2,
-            "end_year": 2026,
-            "end_month": 2,
+            "start_date": "2026-02-10",
+            "end_date": "2026-02-11",
         },
     )
     assert response.status_code == 200
     data = response.json()
 
-    assert data["data_points"][0]["date"] == "2026-02-01"
+    assert data["period"] == {"start": "2026-02-10", "end": "2026-02-11"}
+    assert [point["date"] for point in data["data_points"]] == ["2026-02-10", "2026-02-11"]
     day10 = next(point for point in data["data_points"] if point["date"] == "2026-02-10")
     day11 = next(point for point in data["data_points"] if point["date"] == "2026-02-11")
     assert day10["total_lines"] == 160
@@ -134,10 +133,8 @@ def test_user_trend_returns_only_selected_user_data(client: TestClient, db_sessi
         params={
             "user_id": seeded["alice_id"],
             "repo_id": seeded["repo_id"],
-            "start_year": 2026,
-            "start_month": 2,
-            "end_year": 2026,
-            "end_month": 2,
+            "start_date": "2026-02-10",
+            "end_date": "2026-02-11",
         },
     )
     assert response.status_code == 200
@@ -152,3 +149,56 @@ def test_user_trend_returns_only_selected_user_data(client: TestClient, db_sessi
     assert day10["active_users"] == 1
     assert day11["total_lines"] == 40
     assert day11["ai_lines"] == 10
+
+
+def test_department_trend_includes_end_date(client: TestClient, db_session: Session) -> None:
+    """部门趋势接口应按包含尾日的真实日期区间返回数据。"""
+    seeded = _seed_trend_data(db_session)
+
+    response = client.get(
+        "/metrics/departments/trend",
+        params={
+            "department_id": seeded["department_id"],
+            "start_date": "2026-02-10",
+            "end_date": "2026-02-10",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["period"] == {"start": "2026-02-10", "end": "2026-02-10"}
+    assert [point["date"] for point in data["data_points"]] == ["2026-02-10"]
+    assert data["data_points"][0]["total_lines"] == 160
+    assert data["data_points"][0]["ai_lines"] == 45
+
+
+def test_repo_trend_rejects_future_end_date(client: TestClient, db_session: Session) -> None:
+    """仓库趋势接口不允许结束日期晚于今天。"""
+    seeded = _seed_trend_data(db_session)
+
+    response = client.get(
+        "/metrics/repos/trend",
+        params={
+            "repo_id": seeded["repo_id"],
+            "start_date": "2026-03-24",
+            "end_date": "2026-03-26",
+        },
+    )
+    assert response.status_code == 400
+    assert "cannot be later than today" in response.json()["detail"]
+
+
+def test_repo_trend_rejects_start_date_after_end_date(client: TestClient, db_session: Session) -> None:
+    """仓库趋势接口不允许开始日期晚于结束日期。"""
+    seeded = _seed_trend_data(db_session)
+
+    response = client.get(
+        "/metrics/repos/trend",
+        params={
+            "repo_id": seeded["repo_id"],
+            "start_date": "2026-02-12",
+            "end_date": "2026-02-11",
+        },
+    )
+    assert response.status_code == 400
+    assert "must be before or equal to end_date" in response.json()["detail"]
