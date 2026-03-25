@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -14,6 +15,7 @@ from app.domain.ai_code_events import (
 )
 
 router = APIRouter(prefix="/api/v1/ai-code-events", tags=["ai-code-events"])
+logger = logging.getLogger(__name__)
 
 
 class GitPayload(BaseModel):
@@ -116,11 +118,13 @@ def ingest_ai_code_event(
             key=_build_ai_event_key(payload_dict),
         )
     except KafkaRuntimeError as exc:
+        logger.error("Kafka runtime error during ai code event enqueue: %s", exc, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"status": "unavailable", "message": str(exc)},
         ) from exc
     except Exception as exc:
+        logger.error("Unexpected error during ai code event enqueue: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="ai code event enqueue failed") from exc
 
     return {
