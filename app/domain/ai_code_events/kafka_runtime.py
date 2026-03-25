@@ -135,6 +135,7 @@ class AICodeEventKafkaProducer:
                     bootstrap_servers=bootstrap_servers,
                     value_serializer=_json_serializer,
                     acks="all",
+                    max_request_size=10 * 1024 * 1024,
                 )
                 return self._producer
 
@@ -143,6 +144,7 @@ class AICodeEventKafkaProducer:
                 bootstrap_servers=bootstrap_servers,
                 value_serializer=_json_serializer,
                 acks="all",
+                max_request_size=10 * 1024 * 1024,
             )
             return self._producer
 
