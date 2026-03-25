@@ -13,6 +13,7 @@ import httpx
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
+ROOT_COMPANY_NAME = "安徽容知日新科技股份有限公司"
 
 
 def _configure_logging(settings: Any) -> None:
@@ -167,6 +168,8 @@ class FeishuDirectoryExporter:
         """从根部门开始收集整棵部门树。"""
         root_detail = self._client.get_department_detail(root_department_id)
         root_name = str(root_detail.get("name") or "").strip()
+        if(root_department_id.__eq__("0")):
+            root_name = "安徽容知日新科技股份有限公司"
         if not root_name:
             raise RuntimeError(f"飞书根部门缺少名称: {root_department_id}")
 
@@ -350,8 +353,10 @@ class FeishuDirectoryExporter:
                 return department_id
         return None
 
-    @staticmethod
+
+
     def _build_department_path(
+        self,
         *,
         root_department_id: str,
         primary_department_id: str | None,
@@ -370,7 +375,8 @@ class FeishuDirectoryExporter:
             department = department_map.get(current_department_id)
             if department is None:
                 break
-            path.append(department.name)
+            if department.name != ROOT_COMPANY_NAME:
+                path.append(department.name)
             if current_department_id == root_department_id:
                 break
             current_department_id = department.parent_open_department_id

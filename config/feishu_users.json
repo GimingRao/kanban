@@ -1,9 +1,23 @@
 {
+  "000001": {
+    "email": "weihua.nie@ronds.com.cn",
+    "name": "聂卫华",
+    "department_path": [
+      "董事长"
+    ]
+  },
   "000002": {
     "email": "weiyin.jia@ronds.com.cn",
     "name": "贾维银",
     "department_path": [
       "研发中心"
+    ]
+  },
+  "000003": {
+    "email": "huaizhen.tang@ronds.com.cn",
+    "name": "唐怀珍",
+    "department_path": [
+      "服务中心"
     ]
   },
   "000004": {
@@ -12,6 +26,37 @@
     "department_path": [
       "研发中心",
       "系统架构设计部"
+    ]
+  },
+  "000006": {
+    "email": "binglu.wang@ronds.com.cn",
+    "name": "王秉露",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "商务组"
+    ]
+  },
+  "000008": {
+    "email": "xiaowei.xu@ronds.com.cn",
+    "name": "徐孝卫",
+    "department_path": [
+      "全球营销中心",
+      "核电&芯片行业系统部"
+    ]
+  },
+  "000010": {
+    "email": "haifeng.song@ronds.com.cn",
+    "name": "宋海峰",
+    "department_path": [
+      "服务中心"
+    ]
+  },
+  "000011": {
+    "email": "yihua.mei@ronds.com.cn",
+    "name": "梅益华",
+    "department_path": [
+      "制造中心"
     ]
   },
   "000012": {
@@ -38,12 +83,105 @@
       "风光产品线"
     ]
   },
+  "000016": {
+    "email": "yuansong.li@ronds.com.cn",
+    "name": "李愿松",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "仓储物流组"
+    ]
+  },
+  "000018": {
+    "email": "junhan.xu@ronds.com.cn",
+    "name": "徐俊汉",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部"
+    ]
+  },
+  "000019": {
+    "email": "long.li@ronds.com.cn",
+    "name": "李龙",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部"
+    ]
+  },
+  "000021": {
+    "email": "rong.rong@ronds.com.cn",
+    "name": "戎蓉",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "000022": {
+    "email": "min.ma@ronds.com.cn",
+    "name": "马敏",
+    "department_path": [
+      "制造中心",
+      "制造部"
+    ]
+  },
+  "000023": {
+    "email": "youfeng.zhang@ronds.com.cn",
+    "name": "张有峰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "交付标准组"
+    ]
+  },
+  "000024": {
+    "email": "zhen.wang@ronds.com.cn",
+    "name": "王震",
+    "department_path": [
+      "服务中心",
+      "运维数据部"
+    ]
+  },
+  "000028": {
+    "email": "ying.xie@ronds.com.cn",
+    "name": "谢瑛",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "000029": {
+    "email": "qiao.li@ronds.com.cn",
+    "name": "李巧",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "案例跟踪组"
+    ]
+  },
   "000031": {
     "email": "zhijian.wang@ronds.com.cn",
     "name": "王之剑",
     "department_path": [
       "研发中心",
       "硬件产品部"
+    ]
+  },
+  "000033": {
+    "email": "lei.zhang@ronds.com.cn",
+    "name": "张雷",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部"
+    ]
+  },
+  "000035": {
+    "email": "min.wang@ronds.com.cn",
+    "name": "王民",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部"
     ]
   },
   "000038": {
@@ -55,12 +193,71 @@
       "软件平台产品组"
     ]
   },
+  "000040": {
+    "email": "chenlin.yang@ronds.com.cn",
+    "name": "杨臣林",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部"
+    ]
+  },
+  "000041": {
+    "email": "kun.feng@ronds.com.cn",
+    "name": "冯坤",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000042": {
+    "email": "xiaoyu.diao@ronds.com.cn",
+    "name": "刁晓玉",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "000045": {
+    "email": "liangliang.li@ronds.com.cn",
+    "name": "李亮亮",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部"
+    ]
+  },
+  "000048": {
+    "email": "xingxing.li@ronds.com.cn",
+    "name": "李星星",
+    "department_path": [
+      "全球营销中心",
+      "北京办事处"
+    ]
+  },
   "000049": {
     "email": "qiankun.xu@ronds.com.cn",
     "name": "徐乾坤",
     "department_path": [
       "研发中心",
       "应用软件开发部"
+    ]
+  },
+  "000051": {
+    "email": "xiaowei.jiang@ronds.com.cn",
+    "name": "江啸玮",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁山东区域"
+    ]
+  },
+  "000054": {
+    "email": "dongyou.zhang@ronds.com.cn",
+    "name": "张冬友",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "协议与方案组"
     ]
   },
   "000055": {
@@ -72,6 +269,40 @@
       "软件产品开发组"
     ]
   },
+  "000058": {
+    "email": "bin.chen@ronds.com.cn",
+    "name": "陈彬",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部",
+      "有色西南大区"
+    ]
+  },
+  "000065": {
+    "email": "wenping.hao@ronds.com.cn",
+    "name": "郝文平",
+    "department_path": [
+      "服务中心"
+    ]
+  },
+  "000069": {
+    "email": "tingting.ding@ronds.com.cn",
+    "name": "丁婷婷",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "综合管理部"
+    ]
+  },
+  "000070": {
+    "email": "mengying.tang@ronds.com.cn",
+    "name": "唐梦颖",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
   "000073": {
     "email": "lingbo.xu@ronds.com.cn",
     "name": "许凌波",
@@ -79,6 +310,14 @@
       "研发中心",
       "硬件产品部",
       "硬件产品开发部"
+    ]
+  },
+  "000074": {
+    "email": "li.huang@ronds.com.cn",
+    "name": "黄莉丽",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力"
     ]
   },
   "000077": {
@@ -97,6 +336,24 @@
       "智能算法部"
     ]
   },
+  "000080": {
+    "email": "dechun.du@ronds.com.cn",
+    "name": "杜德春",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "000081": {
+    "email": "kai.kong@ronds.com.cn",
+    "name": "孔凯",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "证券部"
+    ]
+  },
   "000082": {
     "email": "shuqing.qian@ronds.com.cn",
     "name": "钱树清",
@@ -105,12 +362,47 @@
       "智慧输送系统重量级团队"
     ]
   },
+  "000087": {
+    "email": "xiaofang.li@ronds.com.cn",
+    "name": "李小芳",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "000088": {
+    "email": "yuntan.jia@ronds.com.cn",
+    "name": "贾韵坛",
+    "department_path": [
+      "智能运维研究院",
+      "培训部"
+    ]
+  },
   "000089": {
     "email": "tingchao.xu@ronds.com.cn",
     "name": "许廷超",
     "department_path": [
       "研发中心",
       "测试与集成验证部"
+    ]
+  },
+  "000091": {
+    "email": "chunyuan.feng@ronds.com.cn",
+    "name": "冯春远",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "000098": {
+    "email": "xin.wang@ronds.com.cn",
+    "name": "王鑫",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
     ]
   },
   "000107": {
@@ -122,6 +414,22 @@
       "石化风电开发组"
     ]
   },
+  "000111": {
+    "email": "chao.song@ronds.com.cn",
+    "name": "宋超",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "000114": {
+    "email": "lei.wang@ronds.com.cn",
+    "name": "王磊",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
   "000122": {
     "email": "pengkun.he@ronds.com.cn",
     "name": "何鹏坤",
@@ -129,6 +437,57 @@
       "研发中心",
       "硬件产品部",
       "工艺开发组"
+    ]
+  },
+  "000129": {
+    "email": "gang.li@ronds.com.cn",
+    "name": "李刚",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
+    ]
+  },
+  "000132": {
+    "email": "manman.luo@ronds.com.cn",
+    "name": "罗曼曼",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合"
+    ]
+  },
+  "000147": {
+    "email": "tao.huang@ronds.com.cn",
+    "name": "黄涛",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "风电运维组"
+    ]
+  },
+  "000148": {
+    "email": "penghai.yang@ronds.com.cn",
+    "name": "杨鹏海",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000149": {
+    "email": "defu.song@ronds.com.cn",
+    "name": "宋德夫",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部"
+    ]
+  },
+  "000153": {
+    "email": "zhe.zhao@ronds.com.cn",
+    "name": "赵哲",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "招投标组"
     ]
   },
   "000170": {
@@ -140,6 +499,56 @@
       "算法Lab组"
     ]
   },
+  "000171": {
+    "email": "qian.wang@ronds.com.cn",
+    "name": "汪潜",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000177": {
+    "email": "shouzhi.xu@ronds.com.cn",
+    "name": "徐守志",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "综合诊断组"
+    ]
+  },
+  "000180": {
+    "email": "zhen.gao@ronds.com.cn",
+    "name": "高振",
+    "department_path": [
+      "服务中心",
+      "区域运营部"
+    ]
+  },
+  "000182": {
+    "email": "jinshui.lv@ronds.com.cn",
+    "name": "吕金水",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部"
+    ]
+  },
+  "000186": {
+    "email": "xuelei.chu@ronds.com.cn",
+    "name": "初雪蕾",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华北&山东一区"
+    ]
+  },
+  "000189": {
+    "email": "tianyu.mao@ronds.com.cn",
+    "name": "毛天宇",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部"
+    ]
+  },
   "000195": {
     "email": "wenjun.liu@ronds.com.cn",
     "name": "刘文俊",
@@ -149,12 +558,39 @@
       "煤炭轨交有色开发组"
     ]
   },
+  "000202": {
+    "email": "haishan.zhao@ronds.com.cn",
+    "name": "赵海山",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化上海区域"
+    ]
+  },
+  "000203": {
+    "email": "yang.zhao@ronds.com.cn",
+    "name": "赵阳",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
   "000205": {
     "email": "yalin.fang@ronds.com.cn",
     "name": "方亚林",
     "department_path": [
       "研发中心",
       "油液产品重量级团队"
+    ]
+  },
+  "000208": {
+    "email": "jian.gao@ronds.com.cn",
+    "name": "高健",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "煤炭煤化工诊断组"
     ]
   },
   "000210": {
@@ -174,6 +610,24 @@
       "系统架构设计部"
     ]
   },
+  "000213": {
+    "email": "wei.guo@ronds.com.cn",
+    "name": "郭伟",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "000215": {
+    "email": "xiaonian.zhang@ronds.com.cn",
+    "name": "章小年",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
+    ]
+  },
   "000217": {
     "email": "kexing.zhu@ronds.com.cn",
     "name": "朱克兴",
@@ -181,6 +635,84 @@
       "研发中心",
       "硬件产品部",
       "硬件产品开发部"
+    ]
+  },
+  "000218": {
+    "email": "xiang.xu@ronds.com.cn",
+    "name": "徐翔",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部"
+    ]
+  },
+  "000222": {
+    "email": "yan.li@ronds.com.cn",
+    "name": "李艳",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
+    ]
+  },
+  "000223": {
+    "email": "ruijun.niu@ronds.com.cn",
+    "name": "牛瑞军",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部"
+    ]
+  },
+  "000233": {
+    "email": "rongzheng.liao@ronds.com.cn",
+    "name": "廖荣政",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
+    ]
+  },
+  "000236": {
+    "email": "haijun.yuan@ronds.com.cn",
+    "name": "袁海军",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000242": {
+    "email": "yadong.zhang@ronds.com.cn",
+    "name": "张亚东",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部"
+    ]
+  },
+  "000243": {
+    "email": "chen.cheng@ronds.com.cn",
+    "name": "程陈",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华中大区"
+    ]
+  },
+  "000252": {
+    "email": "qun.li@ronds.com.cn",
+    "name": "李群",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "000253": {
+    "email": "tao.zhou@ronds.com.cn",
+    "name": "周涛",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
     ]
   },
   "000258": {
@@ -198,6 +730,42 @@
       "研发中心",
       "业务软件开发部",
       "无线产品开发组"
+    ]
+  },
+  "000267": {
+    "email": "kun.wang@ronds.com.cn",
+    "name": "王坤",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电中南大区"
+    ]
+  },
+  "000268": {
+    "email": "mingchao.zhang@ronds.com.cn",
+    "name": "张明超",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭国能大客户"
+    ]
+  },
+  "000269": {
+    "email": "rengang.yuan@ronds.com.cn",
+    "name": "袁仁刚",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁中特大客户"
+    ]
+  },
+  "000270": {
+    "email": "aijun.xu@ronds.com.cn",
+    "name": "许爱君",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
     ]
   },
   "000276": {
@@ -234,6 +802,14 @@
       "研发中心",
       "智能算法部",
       "PHM振温算法研发部"
+    ]
+  },
+  "000298": {
+    "email": "fuchun.sun@ronds.com.cn",
+    "name": "孙福春",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
     ]
   },
   "000307": {
@@ -291,12 +867,48 @@
       "数据中心开发组"
     ]
   },
+  "000321": {
+    "email": "jielong.ye@ronds.com.cn",
+    "name": "叶结龙",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "000323": {
+    "email": "rongjun.li@ronds.com.cn",
+    "name": "李荣军",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "000325": {
+    "email": "mingsheng.qian@ronds.com.cn",
+    "name": "钱明生",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁宝武大客户"
+    ]
+  },
   "000326": {
     "email": "wenfen.xie@ronds.com.cn",
     "name": "谢文奋",
     "department_path": [
       "研发中心",
       "系统架构设计部"
+    ]
+  },
+  "000332": {
+    "email": "lei.zhu@ronds.com.cn",
+    "name": "祝磊",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
     ]
   },
   "000341": {
@@ -308,6 +920,32 @@
       "物联网平台开发组"
     ]
   },
+  "000344": {
+    "email": "wenfan.huang@ronds.com.cn",
+    "name": "黄文范",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化西北区域"
+    ]
+  },
+  "000346": {
+    "email": "hao.li@ronds.com.cn",
+    "name": "李浩",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部"
+    ]
+  },
+  "000349": {
+    "email": "xiaochun.zhang@ronds.com.cn",
+    "name": "张晓春",
+    "department_path": [
+      "管理平台",
+      "运营管理办公室"
+    ]
+  },
   "000353": {
     "email": "lingmei.kong@ronds.com.cn",
     "name": "孔令妹",
@@ -317,6 +955,17 @@
       "产品认证组"
     ]
   },
+  "000355": {
+    "email": "ye.wang@ronds.com.cn",
+    "name": "汪叶",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "市场部",
+      "市场宣传组"
+    ]
+  },
   "000377": {
     "email": "shi.cheng@ronds.com.cn",
     "name": "程石",
@@ -324,6 +973,25 @@
       "研发中心",
       "应用软件开发部",
       "软件设计组"
+    ]
+  },
+  "000381": {
+    "email": "pei.pan@ronds.com.cn",
+    "name": "潘佩",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华北&东北区域"
+    ]
+  },
+  "000382": {
+    "email": "miaolin.li@ronds.com.cn",
+    "name": "李淼林",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "协议与方案组"
     ]
   },
   "000384": {
@@ -351,6 +1019,33 @@
       "智能算法部",
       "PHM振温算法研发部",
       "关键设备开发组"
+    ]
+  },
+  "000392": {
+    "email": "jingxuan.zhao@ronds.com.cn",
+    "name": "赵静璇",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "商务组"
+    ]
+  },
+  "000393": {
+    "email": "wangchao.hu@ronds.com.cn",
+    "name": "胡王超",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "000402": {
+    "email": "xingliang.xia@ronds.com.cn",
+    "name": "夏兴亮",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
     ]
   },
   "000405": {
@@ -389,12 +1084,144 @@
       "PHM振温算法研发部"
     ]
   },
+  "000415": {
+    "email": "shenlin.zhang@ronds.com.cn",
+    "name": "张神林",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
   "000416": {
     "email": "chuanlin.rong@ronds.com.cn",
     "name": "戎传林",
     "department_path": [
       "研发中心",
       "智慧输送系统重量级团队"
+    ]
+  },
+  "000418": {
+    "email": "longbin.he@ronds.com.cn",
+    "name": "何龙斌",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部"
+    ]
+  },
+  "000423": {
+    "email": "baolu.liu@ronds.com.cn",
+    "name": "刘保路",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产技术组"
+    ]
+  },
+  "000426": {
+    "email": "panpan.ruan@ronds.com.cn",
+    "name": "阮盼盼",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "风电行业"
+    ]
+  },
+  "000427": {
+    "email": "zhicheng.fan@ronds.com.cn",
+    "name": "范志成",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "000429": {
+    "email": "kaicheng.wang@ronds.com.cn",
+    "name": "汪开成",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部"
+    ]
+  },
+  "000434": {
+    "email": "wenwu.he@ronds.com.cn",
+    "name": "何文武",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "000436": {
+    "email": "shaoming.wang@ronds.com.cn",
+    "name": "汪绍明",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "综合管理部"
+    ]
+  },
+  "000438": {
+    "email": "hao.tao@ronds.com.cn",
+    "name": "陶昊",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
+  "000440": {
+    "email": "shu.chen@ronds.com.cn",
+    "name": "陈姝",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "商务组"
+    ]
+  },
+  "000441": {
+    "email": "song.jin@ronds.com.cn",
+    "name": "金松",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "000448": {
+    "email": "shaokui.wang@ronds.com.cn",
+    "name": "王少奎",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部"
+    ]
+  },
+  "000449": {
+    "email": "zhonglin.pan@ronds.com.cn",
+    "name": "潘忠林",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭华中&西南区域"
+    ]
+  },
+  "000453": {
+    "email": "qiang.qin@ronds.com.cn",
+    "name": "秦强",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部"
+    ]
+  },
+  "000467": {
+    "email": "desheng.li@ronds.com.cn",
+    "name": "李德生",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁西北区域"
     ]
   },
   "000468": {
@@ -404,6 +1231,33 @@
       "研发中心",
       "硬件产品部",
       "硬件产品开发部"
+    ]
+  },
+  "000469": {
+    "email": "haiqiang.yang@ronds.com.cn",
+    "name": "杨海强",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华北区域"
+    ]
+  },
+  "000470": {
+    "email": "tao.zheng@ronds.com.cn",
+    "name": "郑涛",
+    "department_path": [
+      "服务中心",
+      "海外服务部"
+    ]
+  },
+  "000473": {
+    "email": "wencanlan.zhu@ronds.com.cn",
+    "name": "朱文灿烂",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
     ]
   },
   "000476": {
@@ -433,6 +1287,34 @@
       "石化风电开发组"
     ]
   },
+  "000482": {
+    "email": "yaozong.wang@ronds.com.cn",
+    "name": "汪耀宗",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
+    ]
+  },
+  "000483": {
+    "email": "dong.li@ronds.com.cn",
+    "name": "李栋",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
+  "000488": {
+    "email": "peng.jiang@ronds.com.cn",
+    "name": "江鹏",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭山西区域"
+    ]
+  },
   "000489": {
     "email": "shudong.jia@ronds.com.cn",
     "name": "贾书东",
@@ -440,6 +1322,14 @@
       "研发中心",
       "软件平台开发部",
       "数据中心开发组"
+    ]
+  },
+  "000492": {
+    "email": "zhiquan.wang@ronds.com.cn",
+    "name": "王志权",
+    "department_path": [
+      "全球营销中心",
+      "核电&芯片行业系统部"
     ]
   },
   "000494": {
@@ -477,6 +1367,85 @@
       "无线产品开发组"
     ]
   },
+  "000498": {
+    "email": "jian.liu@ronds.com.cn",
+    "name": "刘健",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "风电行业"
+    ]
+  },
+  "000501": {
+    "email": "peng.qian@ronds.com.cn",
+    "name": "钱鹏",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000506": {
+    "email": "min.wu@ronds.com.cn",
+    "name": "吴敏",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "客户工程部"
+    ]
+  },
+  "000507": {
+    "email": "xiaowei.nian@ronds.com.cn",
+    "name": "年小伟",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "000512": {
+    "email": "zeng.xiong@ronds.com.cn",
+    "name": "熊增",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000515": {
+    "email": "xuemei.lu@ronds.com.cn",
+    "name": "鲁雪梅",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
+    ]
+  },
+  "000520": {
+    "email": "di.fan@ronds.com.cn",
+    "name": "樊迪",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "招投标组"
+    ]
+  },
+  "000524": {
+    "email": "shengbin.yan@ronds.com.cn",
+    "name": "严胜斌",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电华北大区"
+    ]
+  },
+  "000531": {
+    "email": "zhuang.zhao@ronds.com.cn",
+    "name": "赵庄",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁东北区域"
+    ]
+  },
   "000532": {
     "email": "yahui.wu@ronds.com.cn",
     "name": "吴亚会",
@@ -484,6 +1453,69 @@
       "研发中心",
       "风光产品线",
       "硬件组"
+    ]
+  },
+  "000533": {
+    "email": "dinghui.yue@ronds.com.cn",
+    "name": "岳丁辉",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "风电运维组"
+    ]
+  },
+  "000535": {
+    "email": "tianyi.wei@ronds.com.cn",
+    "name": "魏天毅",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "协议与方案组"
+    ]
+  },
+  "000536": {
+    "email": "chun.yuan@ronds.com.cn",
+    "name": "袁春",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "案例跟踪组"
+    ]
+  },
+  "000540": {
+    "email": "shengwei.li@ronds.com.cn",
+    "name": "李胜伟",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电主机厂"
+    ]
+  },
+  "000541": {
+    "email": "chuanbing.jiang@ronds.com.cn",
+    "name": "蒋传兵",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "000542": {
+    "email": "hongchang.yang@ronds.com.cn",
+    "name": "杨宏昌",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭华中&西南区域"
+    ]
+  },
+  "000543": {
+    "email": "nan.chen@ronds.com.cn",
+    "name": "陈楠",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部"
     ]
   },
   "000546": {
@@ -513,6 +1545,41 @@
       "自动化测试组"
     ]
   },
+  "000552": {
+    "email": "wanxin.zhu@ronds.com.cn",
+    "name": "朱万鑫",
+    "department_path": [
+      "服务中心",
+      "海外服务部"
+    ]
+  },
+  "000555": {
+    "email": "yu.zhang@ronds.com.cn",
+    "name": "张俞",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部"
+    ]
+  },
+  "000561": {
+    "email": "li.yang@ronds.com.cn",
+    "name": "李杨",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电主机厂"
+    ]
+  },
+  "000566": {
+    "email": "jingran.wang@ronds.com.cn",
+    "name": "王景然",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭内蒙古区域"
+    ]
+  },
   "000570": {
     "email": "junjie.zhang@ronds.com.cn",
     "name": "张俊杰",
@@ -540,12 +1607,82 @@
       "风光产品线"
     ]
   },
+  "000574": {
+    "email": "jian.han@ronds.com.cn",
+    "name": "韩健",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
   "000576": {
     "email": "chen.liu@ronds.com.cn",
     "name": "刘晨",
     "department_path": [
       "研发中心",
       "应用软件开发部"
+    ]
+  },
+  "000578": {
+    "email": "mingming.yu@ronds.com.cn",
+    "name": "于明明",
+    "department_path": [
+      "全球营销中心",
+      "新疆办事处"
+    ]
+  },
+  "000582": {
+    "email": "quanliang.chen@ronds.com.cn",
+    "name": "陈全亮",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭国能大客户"
+    ]
+  },
+  "000583": {
+    "email": "xiongfeng.ma@ronds.com.cn",
+    "name": "马雄风",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华南&西南大区"
+    ]
+  },
+  "000584": {
+    "email": "dewang.chen@ronds.com.cn",
+    "name": "陈得旺",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部",
+      "有色西南大区"
+    ]
+  },
+  "000585": {
+    "email": "jin.wang@ronds.com.cn",
+    "name": "王进",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电东南大区"
+    ]
+  },
+  "000586": {
+    "email": "zhiyi.zhao@ronds.com.cn",
+    "name": "赵指毅",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电东北&内蒙古大区"
+    ]
+  },
+  "000595": {
+    "email": "qianzhen.ling@ronds.com.cn",
+    "name": "凌钱镇",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
     ]
   },
   "000599": {
@@ -566,12 +1703,38 @@
       "石化风电开发组"
     ]
   },
+  "000602": {
+    "email": "ruifeng.zhang@ronds.com.cn",
+    "name": "张锐锋",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "000603": {
+    "email": "xu.wan@ronds.com.cn",
+    "name": "万旭",
+    "department_path": [
+      "全球营销中心",
+      "北京办事处"
+    ]
+  },
   "000606": {
     "email": "quanquan.jiang@ronds.com.cn",
     "name": "蒋全全",
     "department_path": [
       "研发中心",
       "风光产品线"
+    ]
+  },
+  "000610": {
+    "email": "haoran.hong@ronds.com.cn",
+    "name": "洪浩然",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
     ]
   },
   "000611": {
@@ -600,6 +1763,15 @@
       "软件设计组"
     ]
   },
+  "000625": {
+    "email": "xiaoming.li@ronds.com.cn",
+    "name": "李小明",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
   "000626": {
     "email": "sheng.hong@ronds.com.cn",
     "name": "洪升",
@@ -607,6 +1779,15 @@
       "研发中心",
       "软件平台开发部",
       "物联网平台开发组"
+    ]
+  },
+  "000628": {
+    "email": "jingjing.lu@ronds.com.cn",
+    "name": "鲁竞",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产技术组"
     ]
   },
   "000633": {
@@ -617,6 +1798,31 @@
       "硬件产品部",
       "硬件产品开发部",
       "BSP开发组"
+    ]
+  },
+  "000634": {
+    "email": "jiang.wu@ronds.com.cn",
+    "name": "吴江",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000637": {
+    "email": "xingju.zhang@ronds.com.cn",
+    "name": "张兴局",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000639": {
+    "email": "sixuan.zhang@ronds.com.cn",
+    "name": "张思选",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "综合诊断组"
     ]
   },
   "000641": {
@@ -671,6 +1877,77 @@
       "硬件产品开发部"
     ]
   },
+  "000660": {
+    "email": "xiaomei.wu@ronds.com.cn",
+    "name": "吴孝梅",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "客户响应组"
+    ]
+  },
+  "000661": {
+    "email": "jiaolong.li@ronds.com.cn",
+    "name": "李娇龙",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "PMO"
+    ]
+  },
+  "000665": {
+    "email": "yue.zhi@ronds.com.cn",
+    "name": "陟岳",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "产品技术组"
+    ]
+  },
+  "000666": {
+    "email": "jing.zeng@ronds.com.cn",
+    "name": "曾静",
+    "department_path": [
+      "管理平台",
+      "采购部",
+      "策略组"
+    ]
+  },
+  "000667": {
+    "email": "weiling.hu@ronds.com.cn",
+    "name": "胡伟玲",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
+    ]
+  },
+  "000668": {
+    "email": "yanli.lu@ronds.com.cn",
+    "name": "卢燕莉",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "000669": {
+    "email": "rui.yang@ronds.com.cn",
+    "name": "杨瑞",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "000672": {
+    "email": "ji.wang@ronds.com.cn",
+    "name": "王吉",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华南区域"
+    ]
+  },
   "000673": {
     "email": "haoyue.luo@ronds.com.cn",
     "name": "骆皓月",
@@ -687,6 +1964,70 @@
       "研发中心",
       "软件平台开发部",
       "PHM开发组"
+    ]
+  },
+  "000687": {
+    "email": "peng.zhang@ronds.com.cn",
+    "name": "章鹏",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "000696": {
+    "email": "peng.li@ronds.com.cn",
+    "name": "李朋",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西北区域"
+    ]
+  },
+  "000697": {
+    "email": "runsheng.zhou@ronds.com.cn",
+    "name": "周润生",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西南区域"
+    ]
+  },
+  "000700": {
+    "email": "xuefeng.liu@ronds.com.cn",
+    "name": "刘雪峰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "东北区域"
+    ]
+  },
+  "000701": {
+    "email": "xianxiang.li@ronds.com.cn",
+    "name": "李先想",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西北区域"
+    ]
+  },
+  "000707": {
+    "email": "ping.wang@ronds.com.cn",
+    "name": "王平",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "北部区域"
+    ]
+  },
+  "000708": {
+    "email": "chao.wang@ronds.com.cn",
+    "name": "王超",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
     ]
   },
   "000711": {
@@ -716,6 +2057,51 @@
       "硬件组"
     ]
   },
+  "000714": {
+    "email": "min.wei@ronds.com.cn",
+    "name": "魏民",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000715": {
+    "email": "si.wang@ronds.com.cn",
+    "name": "王思",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "000717": {
+    "email": "bao.zhang@ronds.com.cn",
+    "name": "张宝",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华北&东北区域"
+    ]
+  },
+  "000722": {
+    "email": "lele.zhang@ronds.com.cn",
+    "name": "张乐乐",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "协议与方案组"
+    ]
+  },
+  "000724": {
+    "email": "ziwei.gui@ronds.com.cn",
+    "name": "桂子伟",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
+    ]
+  },
   "000725": {
     "email": "mengwei.tao@ronds.com.cn",
     "name": "陶孟伟",
@@ -734,12 +2120,41 @@
       "软件平台测试组"
     ]
   },
+  "000728": {
+    "email": "biao.geng@ronds.com.cn",
+    "name": "耿彪",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "协议与方案组"
+    ]
+  },
   "000732": {
     "email": "wenhua.fei@ronds.com.cn",
     "name": "费文华",
     "department_path": [
       "研发中心",
       "智能算法部"
+    ]
+  },
+  "000733": {
+    "email": "xiaoqiang.ma@ronds.com.cn",
+    "name": "马小强",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "000737": {
+    "email": "tianbin.yang@ronds.com.cn",
+    "name": "杨天斌",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "钢铁解决方案组"
     ]
   },
   "000742": {
@@ -751,6 +2166,93 @@
       "传感器产品组"
     ]
   },
+  "000744": {
+    "email": "jie.lu@ronds.com.cn",
+    "name": "陆杰",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "仓储物流组"
+    ]
+  },
+  "000745": {
+    "email": "huihui.cui@ronds.com.cn",
+    "name": "崔辉辉",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "仓储物流组"
+    ]
+  },
+  "000750": {
+    "email": "yuzhen.wang@ronds.com.cn",
+    "name": "王雨震",
+    "department_path": [
+      "全球营销中心",
+      "核电&芯片行业系统部"
+    ]
+  },
+  "000751": {
+    "email": "guoqing.xiao@ronds.com.cn",
+    "name": "肖国庆",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华中大区"
+    ]
+  },
+  "000753": {
+    "email": "chengcheng.huo@ronds.com.cn",
+    "name": "霍程程",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部"
+    ]
+  },
+  "000757": {
+    "email": "zeyu.zhang@ronds.com.cn",
+    "name": "张泽宇",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产技术组"
+    ]
+  },
+  "000758": {
+    "email": "wei.wu@ronds.com.cn",
+    "name": "吴伟",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "000761": {
+    "email": "hao.wu@ronds.com.cn",
+    "name": "吴浩",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "000765": {
+    "email": "jun.jiao@ronds.com.cn",
+    "name": "焦俊",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
+    ]
+  },
+  "000772": {
+    "email": "hong.zhou@ronds.com.cn",
+    "name": "周虹",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "仓储物流组"
+    ]
+  },
   "000775": {
     "email": "pengfei.gao@ronds.com.cn",
     "name": "高鹏飞",
@@ -758,6 +2260,31 @@
       "研发中心",
       "硬件产品部",
       "硬件测试组"
+    ]
+  },
+  "000778": {
+    "email": "wang.jie@ronds.com.cn",
+    "name": "王杰",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
+  "000783": {
+    "email": "chao.xia@ronds.com.cn",
+    "name": "夏潮",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "000788": {
+    "email": "xiaohui.lai@ronds.com.cn",
+    "name": "赖小辉",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部"
     ]
   },
   "000790": {
@@ -769,6 +2296,15 @@
       "无线产品开发组"
     ]
   },
+  "000793": {
+    "email": "min.luo@ronds.com.cn",
+    "name": "罗敏",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "品牌与传播部"
+    ]
+  },
   "000801": {
     "email": "min.fang@ronds.com.cn",
     "name": "方敏",
@@ -776,6 +2312,33 @@
       "研发中心",
       "硬件产品部",
       "传感器产品组"
+    ]
+  },
+  "000803": {
+    "email": "zhuming.zhang@ronds.com.cn",
+    "name": "章铸明",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华南区域"
+    ]
+  },
+  "000804": {
+    "email": "li.jun@ronds.com.cn",
+    "name": "李俊",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "产品技术组"
+    ]
+  },
+  "000807": {
+    "email": "guoding.huang@ronds.com.cn",
+    "name": "黄国定",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "交付标准组"
     ]
   },
   "000808": {
@@ -797,6 +2360,32 @@
       "无线产品开发组"
     ]
   },
+  "000811": {
+    "email": "shuai.yang@ronds.com.cn",
+    "name": "杨帅",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "招投标组"
+    ]
+  },
+  "000812": {
+    "email": "jinbo.hua@ronds.com.cn",
+    "name": "花锦波",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部"
+    ]
+  },
+  "000813": {
+    "email": "fei.xu@ronds.com.cn",
+    "name": "徐飞",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "风电诊断组"
+    ]
+  },
   "000814": {
     "email": "jun.ke@ronds.com.cn",
     "name": "柯军",
@@ -804,6 +2393,42 @@
       "研发中心",
       "应用软件开发部",
       "煤炭轨交有色开发组"
+    ]
+  },
+  "000816": {
+    "email": "xiaoqiang.li@ronds.com.cn",
+    "name": "李晓强",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "案例跟踪组"
+    ]
+  },
+  "000823": {
+    "email": "jiangfeng.xia@ronds.com.cn",
+    "name": "夏江峰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "交付标准组"
+    ]
+  },
+  "000825": {
+    "email": "shisheng.yin@ronds.com.cn",
+    "name": "殷世胜",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "000830": {
+    "email": "rui.mao@ronds.com.cn",
+    "name": "毛锐",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
     ]
   },
   "000831": {
@@ -849,6 +2474,23 @@
       "软件平台开发部"
     ]
   },
+  "000842": {
+    "email": "xu2.chen@ronds.com.cn",
+    "name": "陈旭",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "000843": {
+    "email": "yongming.zhang@ronds.com.cn",
+    "name": "张永明",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
   "000844": {
     "email": "yang.jie@ronds.com.cn",
     "name": "杨杰",
@@ -867,12 +2509,38 @@
       "应用软件测试组"
     ]
   },
+  "000846": {
+    "email": "xin.zhang@ronds.com.cn",
+    "name": "张鑫",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西北区域"
+    ]
+  },
   "000848": {
     "email": "jingjing.zhou@ronds.com.cn",
     "name": "周晶晶",
     "department_path": [
       "研发中心",
       "项目管理部"
+    ]
+  },
+  "000849": {
+    "email": "quan.wang@ronds.com.cn",
+    "name": "王拳",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
+  "000850": {
+    "email": "jianping@ronds.com.cn",
+    "name": "叶健平",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
     ]
   },
   "000854": {
@@ -882,6 +2550,15 @@
       "研发中心",
       "测试与集成验证部",
       "产品测试组"
+    ]
+  },
+  "000858": {
+    "email": "wen.xu@ronds.com.cn",
+    "name": "徐文",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "煤炭煤化工诊断组"
     ]
   },
   "000863": {
@@ -904,6 +2581,44 @@
       "关键设备开发组"
     ]
   },
+  "000869": {
+    "email": "yu.peng@ronds.com.cn",
+    "name": "彭雨",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
+  "000876": {
+    "email": "hao2.chen@ronds.com.cn",
+    "name": "陈浩",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "远程交付组"
+    ]
+  },
+  "000877": {
+    "email": "jun.li@ronds.com.cn",
+    "name": "李军",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "远程交付组"
+    ]
+  },
+  "000878": {
+    "email": "wenju.wang@ronds.com.cn",
+    "name": "王文举",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
   "000883": {
     "email": "siyu.sha@ronds.com.cn",
     "name": "沙思宇",
@@ -911,6 +2626,15 @@
       "研发中心",
       "软件平台开发部",
       "PHM开发组"
+    ]
+  },
+  "000884": {
+    "email": "yaozeng.ji@ronds.com.cn",
+    "name": "季耀增",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华南区域"
     ]
   },
   "000885": {
@@ -922,12 +2646,58 @@
       "软件规划&视觉设计组"
     ]
   },
+  "000886": {
+    "email": "ming.wei@ronds.com.cn",
+    "name": "魏明",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "000888": {
+    "email": "yong.chen@ronds.com.cn",
+    "name": "陈雍",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
+  "000892": {
+    "email": "chengshu.yu@ronds.com.cn",
+    "name": "余成澍",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "产品技术组"
+    ]
+  },
+  "000893": {
+    "email": "kaiming.wang@ronds.com.cn",
+    "name": "王开明",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
   "000894": {
     "email": "sansi.yan@ronds.com.cn",
     "name": "严三思",
     "department_path": [
       "研发中心",
       "硬件产品部"
+    ]
+  },
+  "000902": {
+    "email": "peng.cheng@ronds.com.cn",
+    "name": "程鹏",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "西部区域"
     ]
   },
   "000905": {
@@ -946,6 +2716,24 @@
       "研发中心",
       "软件平台开发部",
       "物联网平台开发组"
+    ]
+  },
+  "000909": {
+    "email": "zhicheng.wen@ronds.com.cn",
+    "name": "温志成",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
+  "000910": {
+    "email": "feng.zhang@ronds.com.cn",
+    "name": "张凤",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "案例跟踪组"
     ]
   },
   "000914": {
@@ -975,12 +2763,91 @@
       "钢铁水泥开发组"
     ]
   },
+  "000921": {
+    "email": "jinlong.deng@ronds.com.cn",
+    "name": "邓金龙",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "综合管理部"
+    ]
+  },
+  "000924": {
+    "email": "yang.xiao@ronds.com.cn",
+    "name": "肖旸",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部"
+    ]
+  },
+  "000927": {
+    "email": "jianhua.zhang@ronds.com.cn",
+    "name": "张建华",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "北部区域"
+    ]
+  },
+  "000928": {
+    "email": "rui.wang@ronds.com.cn",
+    "name": "汪锐",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
+  "000929": {
+    "email": "kai.sun@ronds.com.cn",
+    "name": "孙凯",
+    "department_path": [
+      "服务中心",
+      "区域运营部"
+    ]
+  },
+  "000942": {
+    "email": "zhe.geng@ronds.com.cn",
+    "name": "耿哲",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "仓储物流组"
+    ]
+  },
   "000944": {
     "email": "yang.hu@ronds.com.cn",
     "name": "胡杨",
     "department_path": [
       "研发中心",
       "风光产品线"
+    ]
+  },
+  "000946": {
+    "email": "bing.wang@ronds.com.cn",
+    "name": "王冰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华南区域"
+    ]
+  },
+  "000947": {
+    "email": "mingen.gu@ronds.com.cn",
+    "name": "谷明恩",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华南区域"
+    ]
+  },
+  "000949": {
+    "email": "zixuan.chen@ronds.com.cn",
+    "name": "陈子旋",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
     ]
   },
   "000952": {
@@ -992,6 +2859,163 @@
       "产品测试组"
     ]
   },
+  "000953": {
+    "email": "zhenzhen.li@ronds.com.cn",
+    "name": "李珍珍",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "客户响应组"
+    ]
+  },
+  "000954": {
+    "email": "shiwen.shen@ronds.com.cn",
+    "name": "沈诗文",
+    "department_path": [
+      "智能运维研究院",
+      "战略规划与咨询部"
+    ]
+  },
+  "000958": {
+    "email": "yu.zai@ronds.com.cn",
+    "name": "宰玉",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
+  "000960": {
+    "email": "xiaoqian.hu@ronds.com.cn",
+    "name": "胡晓倩",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "商务组"
+    ]
+  },
+  "000961": {
+    "email": "yigang.hu@ronds.com.cn",
+    "name": "胡义刚",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部"
+    ]
+  },
+  "000962": {
+    "email": "yongfu.zhang@ronds.com.cn",
+    "name": "张永福",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化山东二区"
+    ]
+  },
+  "000969": {
+    "email": "dongdong.ma@ronds.com.cn",
+    "name": "马东东",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "新疆区域"
+    ]
+  },
+  "000971": {
+    "email": "weilin.fan@ronds.com.cn",
+    "name": "范伟林",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华南区域"
+    ]
+  },
+  "000972": {
+    "email": "jianxun.tong@ronds.com.cn",
+    "name": "佟建勋",
+    "department_path": [
+      "全球营销中心",
+      "港口行业系统部"
+    ]
+  },
+  "000974": {
+    "email": "jianlong.chen@ronds.com.cn",
+    "name": "陈建龙",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁山东区域"
+    ]
+  },
+  "000975": {
+    "email": "menglei.ni@ronds.com.cn",
+    "name": "倪梦磊",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化江苏福建区域"
+    ]
+  },
+  "000976": {
+    "email": "zhuang.hu@ronds.com.cn",
+    "name": "胡壮",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华北&山东一区"
+    ]
+  },
+  "000980": {
+    "email": "xuan.shi@ronds.com.cn",
+    "name": "施璇",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "000982": {
+    "email": "weilong.sun@ronds.com.cn",
+    "name": "孙伟龙",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "西北&华中区域"
+    ]
+  },
+  "000988": {
+    "email": "junfeng.huang@ronds.com.cn",
+    "name": "黄俊峰",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭华中&西南区域"
+    ]
+  },
+  "000989": {
+    "email": "hang.cheng@ronds.com.cn",
+    "name": "程航",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化浙江区域"
+    ]
+  },
+  "000990": {
+    "email": "kai.li@ronds.com.cn",
+    "name": "李凯",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "风电运维组"
+    ]
+  },
+  "000991": {
+    "email": "peng.ye@ronds.com.cn",
+    "name": "叶鹏",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电华北大区"
+    ]
+  },
   "000992": {
     "email": "zhouxiang.yu@ronds.com.cn",
     "name": "俞宙翔",
@@ -1001,6 +3025,87 @@
       "产品测试组"
     ]
   },
+  "000993": {
+    "email": "yuliang.wang@ronds.com.cn",
+    "name": "王欲亮",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华南区域"
+    ]
+  },
+  "000994": {
+    "email": "zhuangzhuang.zhao@ronds.com.cn",
+    "name": "赵壮壮",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭山西区域"
+    ]
+  },
+  "000995": {
+    "email": "yong.wang2@ronds.com.cn",
+    "name": "王泳",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "风电诊断组"
+    ]
+  },
+  "000996": {
+    "email": "shanshan.shi@ronds.com.cn",
+    "name": "史珊珊",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "商务组"
+    ]
+  },
+  "000997": {
+    "email": "shanyong.tao@ronds.com.cn",
+    "name": "陶善勇",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "东北区域"
+    ]
+  },
+  "000999": {
+    "email": "yuanyang.he@ronds.com.cn",
+    "name": "何远洋",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
+  "001008": {
+    "email": "liyong.gu@ronds.com.cn",
+    "name": "顾立勇",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电东南大区"
+    ]
+  },
+  "001009": {
+    "email": "xiaoyu.bie@ronds.com.cn",
+    "name": "别晓宇",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁宝武大客户"
+    ]
+  },
+  "001013": {
+    "email": "zhongnan.guo@ronds.com.cn",
+    "name": "郭中南",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭国能大客户"
+    ]
+  },
   "001020": {
     "email": "li.guo@ronds.com.cn",
     "name": "郭力",
@@ -1008,6 +3113,24 @@
       "研发中心",
       "硬件产品部",
       "机械结构开发组"
+    ]
+  },
+  "001022": {
+    "email": "nenggui.xia@ronds.com.cn",
+    "name": "夏能贵",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "001024": {
+    "email": "yongqiang.zhang@ronds.com.cn",
+    "name": "张勇强",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
     ]
   },
   "001025": {
@@ -1036,6 +3159,25 @@
       "软件产品运维组"
     ]
   },
+  "001029": {
+    "email": "xin.yang@ronds.com.cn",
+    "name": "杨鑫",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "有色与新行业解决方案组"
+    ]
+  },
+  "001031": {
+    "email": "gui.li@ronds.com.cn",
+    "name": "李桂",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
   "001035": {
     "email": "yongsheng.zhang@ronds.com.cn",
     "name": "张永生",
@@ -1043,6 +3185,15 @@
       "研发中心",
       "硬件产品部",
       "传感器产品组"
+    ]
+  },
+  "001039": {
+    "email": "jianjian.shi@ronds.com.cn",
+    "name": "时建建",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华北&东北区域"
     ]
   },
   "001042": {
@@ -1054,6 +3205,15 @@
       "自动化测试组"
     ]
   },
+  "001045": {
+    "email": "xiaojuan.jiang@ronds.com.cn",
+    "name": "江晓娟",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
   "001046": {
     "email": "zixuan.qiu@ronds.com.cn",
     "name": "邱子旋",
@@ -1063,6 +3223,24 @@
       "软件平台测试组"
     ]
   },
+  "001047": {
+    "email": "siyuan.tu@ronds.com.cn",
+    "name": "屠思远",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭陕西区域"
+    ]
+  },
+  "001048": {
+    "email": "yunfei.wang@ronds.com.cn",
+    "name": "王云飞",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
   "001052": {
     "email": "pei.zhang@ronds.com.cn",
     "name": "张培",
@@ -1070,6 +3248,15 @@
       "研发中心",
       "智能算法部",
       "算法AI组"
+    ]
+  },
+  "001055": {
+    "email": "hao.chen2@ronds.com.cn",
+    "name": "陈浩",
+    "department_path": [
+      "全球营销中心",
+      "新疆办事处",
+      "新疆办煤炭组"
     ]
   },
   "001057": {
@@ -1088,12 +3275,49 @@
       "智慧输送系统重量级团队"
     ]
   },
+  "001063": {
+    "email": "shaohui.zhou@ronds.com.cn",
+    "name": "周少辉",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "证券部"
+    ]
+  },
   "001065": {
     "email": "wei.sang@ronds.com.cn",
     "name": "桑伟",
     "department_path": [
       "研发中心",
       "项目管理部"
+    ]
+  },
+  "001066": {
+    "email": "lei.fan@ronds.com.cn",
+    "name": "凡磊",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华南&西南区域"
+    ]
+  },
+  "001068": {
+    "email": "zhenxing.cao@ronds.com.cn",
+    "name": "操振兴",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部"
+    ]
+  },
+  "001074": {
+    "email": "shuai.wang@ronds.com.cn",
+    "name": "王帅",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
     ]
   },
   "001075": {
@@ -1103,6 +3327,25 @@
       "研发中心",
       "智能算法部",
       "算法AI组"
+    ]
+  },
+  "001077": {
+    "email": "jian.hu@ronds.com.cn",
+    "name": "胡健",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "南部区域"
+    ]
+  },
+  "001078": {
+    "email": "yufeng.yuan@ronds.com.cn",
+    "name": "袁宇峰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
     ]
   },
   "001084": {
@@ -1149,6 +3392,23 @@
       "业务软件开发部"
     ]
   },
+  "001091": {
+    "email": "xiaodong.si@ronds.com.cn",
+    "name": "司晓东",
+    "department_path": [
+      "服务中心",
+      "客户成功部"
+    ]
+  },
+  "001093": {
+    "email": "lei.zhang2@ronds.com.cn",
+    "name": "张磊",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
   "001099": {
     "email": "qiliang.cheng@ronds.com.cn",
     "name": "程启亮",
@@ -1156,6 +3416,24 @@
       "研发中心",
       "智能算法部",
       "算法Lab组"
+    ]
+  },
+  "001102": {
+    "email": "ka.zhang@ronds.com.cn",
+    "name": "张卡",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "风电诊断组"
+    ]
+  },
+  "001104": {
+    "email": "huan.mao@ronds.com.cn",
+    "name": "毛欢",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
     ]
   },
   "001107": {
@@ -1167,6 +3445,33 @@
       "机械结构开发组"
     ]
   },
+  "001109": {
+    "email": "zenglei.zhang@ronds.com.cn",
+    "name": "张增磊",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "001111": {
+    "email": "quanbao.zhang@ronds.com.cn",
+    "name": "张全保",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "综合管理部"
+    ]
+  },
+  "001112": {
+    "email": "kun.xu@ronds.com.cn",
+    "name": "徐昆",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "新疆区域"
+    ]
+  },
   "001117": {
     "email": "shengming.chen@ronds.com.cn",
     "name": "陈升明",
@@ -1174,6 +3479,70 @@
       "研发中心",
       "硬件产品部",
       "机械结构开发组"
+    ]
+  },
+  "001122": {
+    "email": "yunlong.song@ronds.com.cn",
+    "name": "宋云龙",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
+    ]
+  },
+  "001124": {
+    "email": "songyun.yang@ronds.com.cn",
+    "name": "杨宋云",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "客户响应组"
+    ]
+  },
+  "001125": {
+    "email": "xing.gao@ronds.com.cn",
+    "name": "高星",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "商务组"
+    ]
+  },
+  "001127": {
+    "email": "longfei.gao@ronds.com.cn",
+    "name": "高龙飞",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001128": {
+    "email": "qingjie.xu@ronds.com.cn",
+    "name": "徐庆杰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
+    ]
+  },
+  "001129": {
+    "email": "mengmeng.zhang@ronds.com.cn",
+    "name": "张蒙蒙",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "风电运维组"
+    ]
+  },
+  "001130": {
+    "email": "jie.fang@ronds.com.cn",
+    "name": "方杰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西南区域"
     ]
   },
   "001132": {
@@ -1185,12 +3554,39 @@
       "有线&巡检产品组"
     ]
   },
+  "001135": {
+    "email": "gang.zhao@ronds.com.cn",
+    "name": "赵刚",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
   "001136": {
     "email": "shuang.xu@ronds.com.cn",
     "name": "徐爽",
     "department_path": [
       "研发中心",
       "产品解决方案开发部"
+    ]
+  },
+  "001138": {
+    "email": "taijun.huang@ronds.com.cn",
+    "name": "黄太俊",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001139": {
+    "email": "lingqiang.meng@ronds.com.cn",
+    "name": "孟令强",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
     ]
   },
   "001143": {
@@ -1200,6 +3596,33 @@
       "研发中心",
       "智能算法部",
       "算法Lab组"
+    ]
+  },
+  "001144": {
+    "email": "mengqi.bao@ronds.com.cn",
+    "name": "鲍梦琪",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "001146": {
+    "email": "zhishang.lin@ronds.com.cn",
+    "name": "林志尚",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西南区域"
+    ]
+  },
+  "001147": {
+    "email": "shouqiang.jiao@ronds.com.cn",
+    "name": "焦寿强",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
     ]
   },
   "001148": {
@@ -1227,6 +3650,23 @@
       "算法AI组"
     ]
   },
+  "001159": {
+    "email": "jinfeng.li@ronds.com.cn",
+    "name": "李金峰",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭陕西区域"
+    ]
+  },
+  "001160": {
+    "email": "liyun.qian@ronds.com.cn",
+    "name": "钱立云",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
   "001162": {
     "email": "yunqi.dai@ronds.com.cn",
     "name": "代云启",
@@ -1234,6 +3674,15 @@
       "研发中心",
       "硬件产品部",
       "硬件产品开发部"
+    ]
+  },
+  "001164": {
+    "email": "kun.jiao@ronds.com.cn",
+    "name": "焦坤",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电主机厂"
     ]
   },
   "001169": {
@@ -1254,6 +3703,33 @@
       "产品认证组"
     ]
   },
+  "001171": {
+    "email": "huihui.wu@ronds.com.cn",
+    "name": "武惠惠",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "001173": {
+    "email": "xinlei.bu@ronds.com.cn",
+    "name": "卜新磊",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产技术组"
+    ]
+  },
+  "001180": {
+    "email": "lirui.he@ronds.com.cn",
+    "name": "何力瑞",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
   "001187": {
     "email": "weixin.zhang@ronds.com.cn",
     "name": "张维新",
@@ -1261,6 +3737,133 @@
       "研发中心",
       "软件平台开发部",
       "PHM开发组"
+    ]
+  },
+  "001189": {
+    "email": "lei.gui@ronds.com.cn",
+    "name": "桂磊",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华东&中原区域"
+    ]
+  },
+  "001191": {
+    "email": "quanbing.rao@ronds.com.cn",
+    "name": "饶权兵",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "仓储物流组"
+    ]
+  },
+  "001194": {
+    "email": "hongtao.li@ronds.com.cn",
+    "name": "李泓滔",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电东北&内蒙古大区"
+    ]
+  },
+  "001196": {
+    "email": "meng.zhang@ronds.com.cn",
+    "name": "张猛",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "交付标准组"
+    ]
+  },
+  "001202": {
+    "email": "yang.su@ronds.com.cn",
+    "name": "苏杨",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电西南大区"
+    ]
+  },
+  "001205": {
+    "email": "hui.li@ronds.com.cn",
+    "name": "李慧",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "北部区域"
+    ]
+  },
+  "001209": {
+    "email": "lizhu.yue@ronds.com.cn",
+    "name": "岳立柱",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "北部区域"
+    ]
+  },
+  "001212": {
+    "email": "lu.gao@ronds.com.cn",
+    "name": "高璐",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
+  "001213": {
+    "email": "le.sun@ronds.com.cn",
+    "name": "孙乐",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
+  "001214": {
+    "email": "biao.yuan@ronds.com.cn",
+    "name": "袁标",
+    "department_path": [
+      "服务中心",
+      "客户成功部"
+    ]
+  },
+  "001215": {
+    "email": "xin.gao@ronds.com.cn",
+    "name": "高鑫",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "风电诊断组"
+    ]
+  },
+  "001216": {
+    "email": "tao.chen@ronds.com.cn",
+    "name": "陈涛",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
+  "001217": {
+    "email": "kankan.pei@ronds.com.cn",
+    "name": "裴看看",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "综合诊断组"
+    ]
+  },
+  "001218": {
+    "email": "xiangling.zeng@ronds.com.cn",
+    "name": "曾祥领",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西南区域"
     ]
   },
   "001220": {
@@ -1271,12 +3874,84 @@
       "系统架构设计部"
     ]
   },
+  "001225": {
+    "email": "heling.hui@ronds.com.cn",
+    "name": "惠鹤龄",
+    "department_path": [
+      "全球营销中心",
+      "轨道交通行业系统部"
+    ]
+  },
+  "001226": {
+    "email": "lanfeng.zhao@ronds.com.cn",
+    "name": "赵岚峰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "东北区域"
+    ]
+  },
+  "001227": {
+    "email": "libing.zhao@ronds.com.cn",
+    "name": "赵利兵",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "西部区域"
+    ]
+  },
+  "001230": {
+    "email": "hao.cheng@ronds.com.cn",
+    "name": "程浩",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华东&中原区域"
+    ]
+  },
   "001231": {
     "email": "hao.mu@ronds.com.cn",
     "name": "穆昊",
     "department_path": [
       "研发中心",
       "风光产品线"
+    ]
+  },
+  "001235": {
+    "email": "qipeng.wang@ronds.com.cn",
+    "name": "王启鹏",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁东北区域"
+    ]
+  },
+  "001237": {
+    "email": "baofeng.xu@ronds.com.cn",
+    "name": "许宝峰",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华北区域"
+    ]
+  },
+  "001240": {
+    "email": "guangrui.fan@ronds.com.cn",
+    "name": "樊广锐",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭华中&西南区域"
+    ]
+  },
+  "001243": {
+    "email": "cheng.zhu@ronds.com.cn",
+    "name": "朱成",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
     ]
   },
   "001244": {
@@ -1288,6 +3963,115 @@
       "钢铁水泥开发组"
     ]
   },
+  "001245": {
+    "email": "mengyuan.yang@ronds.com.cn",
+    "name": "杨梦圆",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "客户工程部"
+    ]
+  },
+  "001248": {
+    "email": "zitan.wang@ronds.com.cn",
+    "name": "王子坦",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电华北大区"
+    ]
+  },
+  "001249": {
+    "email": "shuang.gao@ronds.com.cn",
+    "name": "高爽",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁西北区域"
+    ]
+  },
+  "001252": {
+    "email": "qiheng.yin@ronds.com.cn",
+    "name": "殷屺衡",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "001254": {
+    "email": "zhijie.yang@ronds.com.cn",
+    "name": "杨志杰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "南部区域"
+    ]
+  },
+  "001255": {
+    "email": "lichao.zhu@ronds.com.cn",
+    "name": "朱立超",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "001261": {
+    "email": "shuo.chen@ronds.com.cn",
+    "name": "陈硕",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "001263": {
+    "email": "kaijian.chen@ronds.com.cn",
+    "name": "陈凯健",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华南&西南大区"
+    ]
+  },
+  "001264": {
+    "email": "junyi.wang@ronds.com.cn",
+    "name": "王俊逸",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华南&西南大区"
+    ]
+  },
+  "001267": {
+    "email": "tao.xia@ronds.com.cn",
+    "name": "夏涛",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
+    ]
+  },
+  "001268": {
+    "email": "tao.chen2@ronds.com.cn",
+    "name": "陈涛",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "新疆区域"
+    ]
+  },
+  "001269": {
+    "email": "jinze.liu@ronds.com.cn",
+    "name": "刘金泽",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
   "001270": {
     "email": "yu.yang2@ronds.com.cn",
     "name": "阳玉",
@@ -1297,6 +4081,32 @@
       "软件设计组"
     ]
   },
+  "001271": {
+    "email": "chuanci.yu@ronds.com.cn",
+    "name": "余传刺",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001272": {
+    "email": "wanwan.zhan@ronds.com.cn",
+    "name": "詹皖皖",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "001273": {
+    "email": "hao.xiong@ronds.com.cn",
+    "name": "熊浩",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
   "001276": {
     "email": "yu.huang@ronds.com.cn",
     "name": "黄予",
@@ -1304,6 +4114,25 @@
       "研发中心",
       "业务软件开发部",
       "无线产品开发组"
+    ]
+  },
+  "001287": {
+    "email": "dongcao.zhang@ronds.com.cn",
+    "name": "张东操",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "西北&华中区域"
+    ]
+  },
+  "001290": {
+    "email": "pan.wang@ronds.com.cn",
+    "name": "王盼",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
     ]
   },
   "001291": {
@@ -1323,6 +4152,23 @@
       "项目管理部"
     ]
   },
+  "001293": {
+    "email": "haobo.lu@ronds.com.cn",
+    "name": "芦浩博",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化西北区域"
+    ]
+  },
+  "001294": {
+    "email": "jin.zhang@ronds.com.cn",
+    "name": "张进",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
   "001295": {
     "email": "guanghui.jia@ronds.com.cn",
     "name": "贾光辉",
@@ -1330,6 +4176,14 @@
       "研发中心",
       "业务软件开发部",
       "智能策略开发组"
+    ]
+  },
+  "001296": {
+    "email": "feng.xu2@ronds.com.cn",
+    "name": "许峰",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
     ]
   },
   "001300": {
@@ -1350,6 +4204,33 @@
       "有线产品开发组"
     ]
   },
+  "001306": {
+    "email": "liangpeng.wei@ronds.com.cn",
+    "name": "韦良鹏",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华东&中原区域"
+    ]
+  },
+  "001308": {
+    "email": "zhaonan.chen@ronds.com.cn",
+    "name": "陈兆楠",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华北区域"
+    ]
+  },
+  "001310": {
+    "email": "bo.zhu@ronds.com.cn",
+    "name": "朱波",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "煤炭煤化工诊断组"
+    ]
+  },
   "001312": {
     "email": "jie.lu2@ronds.com.cn",
     "name": "卢杰",
@@ -1357,6 +4238,15 @@
       "研发中心",
       "业务软件开发部",
       "智能策略开发组"
+    ]
+  },
+  "001313": {
+    "email": "yuxuan.zhao@ronds.com.cn",
+    "name": "赵玉旋",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产技术组"
     ]
   },
   "001314": {
@@ -1368,6 +4258,24 @@
       "软件平台测试组"
     ]
   },
+  "001318": {
+    "email": "zifei.tian@ronds.com.cn",
+    "name": "田子飞",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "东北区域"
+    ]
+  },
+  "001320": {
+    "email": "lianhua.qi@ronds.com.cn",
+    "name": "齐连花",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
+    ]
+  },
   "001325": {
     "email": "jing.lv@ronds.com.cn",
     "name": "吕晶",
@@ -1375,6 +4283,15 @@
       "研发中心",
       "硬件产品部",
       "机械结构开发组"
+    ]
+  },
+  "001326": {
+    "email": "chuanxiang.zhu@ronds.com.cn",
+    "name": "朱传祥",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
     ]
   },
   "001329": {
@@ -1411,6 +4328,15 @@
       "算法Lab组"
     ]
   },
+  "001336": {
+    "email": "yu.zhang1@ronds.com.cn",
+    "name": "张宇",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
   "001337": {
     "email": "ling.yi@ronds.com.cn",
     "name": "易岭",
@@ -1418,6 +4344,17 @@
       "研发中心",
       "硬件产品部",
       "产品认证组"
+    ]
+  },
+  "001339": {
+    "email": "jiaqi.cui@ronds.com.cn",
+    "name": "崔嘉棋",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "市场部",
+      "行业支持组"
     ]
   },
   "001340": {
@@ -1437,6 +4374,23 @@
       "智能算法部",
       "PHM振温算法研发部",
       "关键设备开发组"
+    ]
+  },
+  "001344": {
+    "email": "wenting.lu@ronds.com.cn",
+    "name": "卢文庭",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "风电诊断组"
+    ]
+  },
+  "001347": {
+    "email": "jinqiu.huang@ronds.com.cn",
+    "name": "黄金秋",
+    "department_path": [
+      "服务中心",
+      "海外服务部"
     ]
   },
   "001350": {
@@ -1467,6 +4421,32 @@
       "巡检监测产品组"
     ]
   },
+  "001353": {
+    "email": "liu.ma@ronds.com.cn",
+    "name": "马骝",
+    "department_path": [
+      "管理平台",
+      "审计监察部"
+    ]
+  },
+  "001354": {
+    "email": "shuaiqiang.xu@ronds.com.cn",
+    "name": "徐帅强",
+    "department_path": [
+      "服务中心",
+      "客户成功部"
+    ]
+  },
+  "001358": {
+    "email": "shi.yin@ronds.com.cn",
+    "name": "尹诗",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "钢铁解决方案组"
+    ]
+  },
   "001359": {
     "email": "baoxi.wang@ronds.com.cn",
     "name": "王宝喜",
@@ -1484,6 +4464,34 @@
       "硬件产品部",
       "硬件产品开发部",
       "无线监测产品组"
+    ]
+  },
+  "001362": {
+    "email": "yaomin.shao@ronds.com.cn",
+    "name": "邵耀民",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
+  "001363": {
+    "email": "jiang.wang@ronds.com.cn",
+    "name": "王江",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
+  "001365": {
+    "email": "nuo.duan@ronds.com.cn",
+    "name": "段诺",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "电力解决方案组"
     ]
   },
   "001366": {
@@ -1513,6 +4521,33 @@
       "算法AI组"
     ]
   },
+  "001369": {
+    "email": "shanxue.ke@ronds.com.cn",
+    "name": "可善雪",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "001370": {
+    "email": "jun.fang@ronds.com.cn",
+    "name": "方俊",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "煤炭煤化工诊断组"
+    ]
+  },
+  "001371": {
+    "email": "weihai.duan@ronds.com.cn",
+    "name": "端维海",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
   "001374": {
     "email": "fulin.jiang@ronds.com.cn",
     "name": "蒋福临",
@@ -1538,6 +4573,41 @@
       "研发中心",
       "硬件产品部",
       "硬件测试组"
+    ]
+  },
+  "001378": {
+    "email": "fangquan.wang@ronds.com.cn",
+    "name": "王方全",
+    "department_path": [
+      "服务中心",
+      "客户成功部"
+    ]
+  },
+  "001379": {
+    "email": "tao.yang2@ronds.com.cn",
+    "name": "杨涛",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
+  "001380": {
+    "email": "zhuo.kong@ronds.com.cn",
+    "name": "孔卓",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
+  "001381": {
+    "email": "keji.song@ronds.com.cn",
+    "name": "宋科技",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "合作伙伴发展部"
     ]
   },
   "001382": {
@@ -1577,6 +4647,32 @@
       "关键设备开发组"
     ]
   },
+  "001386": {
+    "email": "zeyu.chen@ronds.com.cn",
+    "name": "陈泽宇",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "综合诊断组"
+    ]
+  },
+  "001387": {
+    "email": "fan.wang@ronds.com.cn",
+    "name": "王凡",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "新疆区域"
+    ]
+  },
+  "001388": {
+    "email": "miao.chen@ronds.com.cn",
+    "name": "陈缪",
+    "department_path": [
+      "服务中心",
+      "客户成功部"
+    ]
+  },
   "001393": {
     "email": "jiayou.quan@ronds.com.cn",
     "name": "权家友",
@@ -1584,6 +4680,42 @@
       "研发中心",
       "业务软件开发部",
       "巡检产品开发组"
+    ]
+  },
+  "001394": {
+    "email": "wei.chen@ronds.com.cn",
+    "name": "陈威",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "风电诊断组"
+    ]
+  },
+  "001395": {
+    "email": "zhitian.song@ronds.com.cn",
+    "name": "宋志天",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
+  "001396": {
+    "email": "ayan.tang@ronds.com.cn",
+    "name": "唐阿妍",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "001397": {
+    "email": "erlei.he@ronds.com.cn",
+    "name": "何尔磊",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "石化解决方案组"
     ]
   },
   "001398": {
@@ -1603,6 +4735,33 @@
       "硬件产品部",
       "硬件产品开发部",
       "无线监测产品组"
+    ]
+  },
+  "001400": {
+    "email": "simin.zhang@ronds.com.cn",
+    "name": "章思敏",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "001403": {
+    "email": "xiaotao.xie@ronds.com.cn",
+    "name": "谢小涛",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化东北区域"
+    ]
+  },
+  "001404": {
+    "email": "hongwei.yuan@ronds.com.cn",
+    "name": "袁宏伟",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华南区域"
     ]
   },
   "001405": {
@@ -1632,6 +4791,32 @@
       "算法AI组"
     ]
   },
+  "001409": {
+    "email": "changhai.yu@ronds.com.cn",
+    "name": "俞长海",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "煤炭煤化工诊断组"
+    ]
+  },
+  "001410": {
+    "email": "liangjie.luo@ronds.com.cn",
+    "name": "罗亮洁",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "钢铁冶金诊断组"
+    ]
+  },
+  "001412": {
+    "email": "jiale.tong@ronds.com.cn",
+    "name": "童佳乐",
+    "department_path": [
+      "服务中心",
+      "客户成功部"
+    ]
+  },
   "001416": {
     "email": "qunqun.wu@ronds.com.cn",
     "name": "吴群群",
@@ -1650,6 +4835,32 @@
       "算法Lab组"
     ]
   },
+  "001419": {
+    "email": "shengwang.zhu@ronds.com.cn",
+    "name": "朱升旺",
+    "department_path": [
+      "服务中心",
+      "海外服务部"
+    ]
+  },
+  "001420": {
+    "email": "hui.liu@ronds.com.cn",
+    "name": "刘慧",
+    "department_path": [
+      "服务中心",
+      "诊断服务二部",
+      "石化诊断组"
+    ]
+  },
+  "001421": {
+    "email": "wei.luo@ronds.com.cn",
+    "name": "罗伟",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "综合诊断组"
+    ]
+  },
   "001423": {
     "email": "kuixiang.liu@ronds.com.cn",
     "name": "刘奎响",
@@ -1657,6 +4868,16 @@
       "研发中心",
       "智能算法部",
       "算法AI组"
+    ]
+  },
+  "001424": {
+    "email": "hong.xi@ronds.com.cn",
+    "name": "习宏",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "南部区域"
     ]
   },
   "001425": {
@@ -1668,6 +4889,34 @@
       "算法AI组"
     ]
   },
+  "001427": {
+    "email": "shirui.yao@ronds.com.cn",
+    "name": "姚式芮",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "案例跟踪组"
+    ]
+  },
+  "001431": {
+    "email": "lunyang.chai@ronds.com.cn",
+    "name": "柴伦洋",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
+    ]
+  },
+  "001432": {
+    "email": "jiyuan.zhou@ronds.com.cn",
+    "name": "周纪元",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部"
+    ]
+  },
   "001434": {
     "email": "chao.zhang@ronds.com.cn",
     "name": "张超",
@@ -1675,6 +4924,24 @@
       "研发中心",
       "硬件产品部",
       "工艺开发组"
+    ]
+  },
+  "001437": {
+    "email": "shuai.li@ronds.com.cn",
+    "name": "李帅",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "001440": {
+    "email": "liang.wang@ronds.com.cn",
+    "name": "汪亮",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭内蒙古区域"
     ]
   },
   "001441": {
@@ -1686,6 +4953,24 @@
       "智能策略开发组"
     ]
   },
+  "001445": {
+    "email": "ting.tang@ronds.com.cn",
+    "name": "唐婷",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "招投标组"
+    ]
+  },
+  "001447": {
+    "email": "chenguang.deng@ronds.com.cn",
+    "name": "邓晨光",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "仓储物流组"
+    ]
+  },
   "001449": {
     "email": "shuai.wang2@ronds.com.cn",
     "name": "王帅",
@@ -1693,6 +4978,97 @@
       "研发中心",
       "应用软件开发部",
       "软件设计组"
+    ]
+  },
+  "001450": {
+    "email": "youbin.xu@ronds.com.cn",
+    "name": "许有斌",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "新疆区域"
+    ]
+  },
+  "001452": {
+    "email": "liming.liu@ronds.com.cn",
+    "name": "刘力铭",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西北区域"
+    ]
+  },
+  "001453": {
+    "email": "yunting.li@ronds.com.cn",
+    "name": "李运廷",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "PMO"
+    ]
+  },
+  "001454": {
+    "email": "xuezhong.ren@ronds.com.cn",
+    "name": "任学忠",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电西北大区"
+    ]
+  },
+  "001455": {
+    "email": "hui.jiang@ronds.com.cn",
+    "name": "姜辉",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001456": {
+    "email": "zhipeng.bai@ronds.com.cn",
+    "name": "白智鹏",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电西北大区"
+    ]
+  },
+  "001458": {
+    "email": "zhi.cao@ronds.com.cn",
+    "name": "曹志",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
+    ]
+  },
+  "001459": {
+    "email": "dongsheng.liu@ronds.com.cn",
+    "name": "刘东升",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "001460": {
+    "email": "zhenpeng.lai@ronds.com.cn",
+    "name": "赖振鹏",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
+    ]
+  },
+  "001462": {
+    "email": "yufei.ren@ronds.com.cn",
+    "name": "任宇飞",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电西北大区"
     ]
   },
   "001463": {
@@ -1704,6 +5080,23 @@
       "软件产品运维组"
     ]
   },
+  "001464": {
+    "email": "haonan.zhang@ronds.com.cn",
+    "name": "张浩楠",
+    "department_path": [
+      "全球营销中心",
+      "轨道交通行业系统部"
+    ]
+  },
+  "001465": {
+    "email": "dapei.xu@ronds.com.cn",
+    "name": "徐大培",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
   "001466": {
     "email": "junyong.shang@ronds.com.cn",
     "name": "商隽永",
@@ -1711,6 +5104,114 @@
       "研发中心",
       "业务软件开发部",
       "巡检产品开发组"
+    ]
+  },
+  "001467": {
+    "email": "zhi.xia@ronds.com.cn",
+    "name": "夏志",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "001468": {
+    "email": "gang.yin@ronds.com.cn",
+    "name": "尹刚",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "001469": {
+    "email": "yuan.gong@ronds.com.cn",
+    "name": "宫源",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "001470": {
+    "email": "wenjie.shi@ronds.com.cn",
+    "name": "石文杰",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "001471": {
+    "email": "mingcan.chen@ronds.com.cn",
+    "name": "陈明灿",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "001472": {
+    "email": "xuemei.wang@ronds.com.cn",
+    "name": "王雪梅",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001473": {
+    "email": "guobao.sun@ronds.com.cn",
+    "name": "孙国宝",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001474": {
+    "email": "xiaoqiang.wang@ronds.com.cn",
+    "name": "王晓强",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001475": {
+    "email": "heng.ma@ronds.com.cn",
+    "name": "马亨",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "001476": {
+    "email": "yulin.zhang@ronds.com.cn",
+    "name": "张玉林",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
+  "001477": {
+    "email": "wusheng.ruan@ronds.com.cn",
+    "name": "阮午生",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部",
+      "供应链&生产质量组"
+    ]
+  },
+  "001479": {
+    "email": "changhong.zhang@ronds.com.cn",
+    "name": "张长宏",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "环新车间"
     ]
   },
   "001480": {
@@ -1740,6 +5241,49 @@
       "软件规划&视觉设计组"
     ]
   },
+  "001483": {
+    "email": "zhen.wang2@ronds.com.cn",
+    "name": "王震",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
+  "001484": {
+    "email": "hongbo.yang@ronds.com.cn",
+    "name": "杨宏博",
+    "department_path": [
+      "全球营销中心",
+      "新疆办事处",
+      "新疆办风电组"
+    ]
+  },
+  "001486": {
+    "email": "baihua.chen@ronds.com.cn",
+    "name": "陈白华",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "001487": {
+    "email": "yueyue.liang@ronds.com.cn",
+    "name": "梁月月",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产组件车间"
+    ]
+  },
+  "001489": {
+    "email": "junbao.tie@ronds.com.cn",
+    "name": "帖俊宝",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "风电运维组"
+    ]
+  },
   "001490": {
     "email": "yang.xu2@ronds.com.cn",
     "name": "徐洋",
@@ -1749,6 +5293,42 @@
       "巡检产品开发组"
     ]
   },
+  "001492": {
+    "email": "hao.pan@ronds.com.cn",
+    "name": "潘浩",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华南&西南区域"
+    ]
+  },
+  "001493": {
+    "email": "hao.zhou@ronds.com.cn",
+    "name": "周浩",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部"
+    ]
+  },
+  "001495": {
+    "email": "dongdong.yan@ronds.com.cn",
+    "name": "严东东",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部",
+      "综合项目组"
+    ]
+  },
+  "001497": {
+    "email": "xi.song@ronds.com.cn",
+    "name": "宋曦",
+    "department_path": [
+      "服务中心",
+      "海外服务部"
+    ]
+  },
   "001499": {
     "email": "yifang.zhang@ronds.com.cn",
     "name": "张义方",
@@ -1756,6 +5336,15 @@
       "研发中心",
       "业务软件开发部",
       "有线产品开发组"
+    ]
+  },
+  "001500": {
+    "email": "rujun.zhou@ronds.com.cn",
+    "name": "周儒君",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
     ]
   },
   "001501": {
@@ -1830,12 +5419,240 @@
       "产品测试组"
     ]
   },
+  "001510": {
+    "email": "rui.liu@ronds.com.cn",
+    "name": "刘锐",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "001511": {
+    "email": "tao.han@ronds.com.cn",
+    "name": "韩涛",
+    "department_path": [
+      "制造中心",
+      "计划与仓储物流部",
+      "生产计划组"
+    ]
+  },
+  "001512": {
+    "email": "zhonghao.huang@ronds.com.cn",
+    "name": "黄忠浩",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "001513": {
+    "email": "zhiyang.zheng@ronds.com.cn",
+    "name": "郑志洋",
+    "department_path": [
+      "服务中心",
+      "诊断服务一部",
+      "综合诊断组"
+    ]
+  },
   "001514": {
     "email": "xin.chang@ronds.com.cn",
     "name": "常鑫",
     "department_path": [
       "研发中心",
       "智慧输送系统重量级团队"
+    ]
+  },
+  "001515": {
+    "email": "ankang.wei@ronds.com.cn",
+    "name": "韦安康",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "市场部",
+      "市场产品组"
+    ]
+  },
+  "001517": {
+    "email": "jinsong.liu@ronds.com.cn",
+    "name": "刘劲松",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "数字化运营部",
+      "PMO"
+    ]
+  },
+  "001518": {
+    "email": "zhijun.qian@ronds.com.cn",
+    "name": "钱志军",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西北区域"
+    ]
+  },
+  "001521": {
+    "email": "rongrong.wu@ronds.com.cn",
+    "name": "吴荣荣",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "001524": {
+    "email": "xujiang.liu@ronds.com.cn",
+    "name": "刘绪江",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电主机厂"
+    ]
+  },
+  "001525": {
+    "email": "jiefu.wang@ronds.com.cn",
+    "name": "王介甫",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电西北大区"
+    ]
+  },
+  "001527": {
+    "email": "jie.ling@ronds.com.cn",
+    "name": "凌杰",
+    "department_path": [
+      "管理平台",
+      "质量流程AI部"
+    ]
+  },
+  "001528": {
+    "email": "houtao.duan@ronds.com.cn",
+    "name": "段厚涛",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电西北大区"
+    ]
+  },
+  "001534": {
+    "email": "hanran.zhu@ronds.com.cn",
+    "name": "朱浩然",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部"
+    ]
+  },
+  "001535": {
+    "email": "runze.li@ronds.com.cn",
+    "name": "李润泽",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "煤炭解决方案组"
+    ]
+  },
+  "001536": {
+    "email": "jincheng.guo@ronds.com.cn",
+    "name": "郭建成",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "西部区域"
+    ]
+  },
+  "001537": {
+    "email": "ziming.wang@ronds.com.cn",
+    "name": "王子明",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化江苏福建区域"
+    ]
+  },
+  "001541": {
+    "email": "gongqiang.zhang@ronds.com.cn",
+    "name": "张弓强",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭国能大客户"
+    ]
+  },
+  "001542": {
+    "email": "ya.yao@ronds.com.cn",
+    "name": "姚亚",
+    "department_path": [
+      "全球营销中心",
+      "北京办事处"
+    ]
+  },
+  "001543": {
+    "email": "jiaqing.chen@ronds.com.cn",
+    "name": "陈佳庆",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电东南大区"
+    ]
+  },
+  "001545": {
+    "email": "jin.wang1@ronds.com.cn",
+    "name": "汪近",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "001546": {
+    "email": "ganggang.xu@ronds.com.cn",
+    "name": "徐刚刚",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "电力解决方案组"
+    ]
+  },
+  "001547": {
+    "email": "xinchen.liu@ronds.com.cn",
+    "name": "刘鑫晨",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "市场部",
+      "行业支持组"
+    ]
+  },
+  "001548": {
+    "email": "aerman.ailixiati@ronds.com.cn",
+    "name": "阿尔曼·艾力夏提",
+    "department_path": [
+      "全球营销中心",
+      "新疆办事处",
+      "新疆办风电组"
+    ]
+  },
+  "001549": {
+    "email": "xiaolong.gan@ronds.com.cn",
+    "name": "甘小龙",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "综合管理部"
+    ]
+  },
+  "001550": {
+    "email": "yuejin.xue@ronds.com.cn",
+    "name": "薛月进",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电华北大区"
     ]
   },
   "001551": {
@@ -1845,6 +5662,42 @@
       "研发中心",
       "测试与集成验证部",
       "应用软件测试组"
+    ]
+  },
+  "001552": {
+    "email": "wei.wu2@ronds.com.cn",
+    "name": "吴伟2",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化江苏福建区域"
+    ]
+  },
+  "001553": {
+    "email": "tengsheng.wang@ronds.com.cn",
+    "name": "王腾升",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "001554": {
+    "email": "yudi.wang@ronds.com.cn",
+    "name": "王玉迪",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "品牌与传播部"
+    ]
+  },
+  "001555": {
+    "email": "ziyue.zhang@ronds.com.cn",
+    "name": "张子悦",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "商务组"
     ]
   },
   "001556": {
@@ -1865,6 +5718,14 @@
       "智能策略开发组"
     ]
   },
+  "001558": {
+    "email": "minghui.lu@ronds.com.cn",
+    "name": "陆明辉",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
   "001559": {
     "email": "yanqing.li@ronds.com.cn",
     "name": "李艳庆",
@@ -1881,6 +5742,22 @@
       "研发中心",
       "业务软件开发部",
       "无线产品开发组"
+    ]
+  },
+  "001561": {
+    "email": "chaobao.deng@ronds.com.cn",
+    "name": "邓超宝",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "001563": {
+    "email": "ziyan.gong@ronds.com.cn",
+    "name": "宫紫嫣",
+    "department_path": [
+      "智能运维研究院",
+      "培训部"
     ]
   },
   "001564": {
@@ -1908,6 +5785,17 @@
       "智慧输送系统重量级团队"
     ]
   },
+  "001567": {
+    "email": "yafan.cao@ronds.com.cn",
+    "name": "曹雅凡",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "市场部",
+      "市场宣传组"
+    ]
+  },
   "001568": {
     "email": "tianhao.liu@ronds.com.cn",
     "name": "刘天浩",
@@ -1926,6 +5814,69 @@
       "算法组"
     ]
   },
+  "001571": {
+    "email": "dongxiang.yang@ronds.com.cn",
+    "name": "杨东祥",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "电力解决方案组"
+    ]
+  },
+  "001572": {
+    "email": "junzhang.xue@ronds.com.cn",
+    "name": "薛军章",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "电力解决方案组"
+    ]
+  },
+  "001573": {
+    "email": "shilei.yang@ronds.com.cn",
+    "name": "杨石磊",
+    "department_path": [
+      "全球营销中心",
+      "新疆办事处",
+      "新疆办煤炭组"
+    ]
+  },
+  "001576": {
+    "email": "heng.bao@ronds.com.cn",
+    "name": "包恒",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "001577": {
+    "email": "ya.wang@ronds.com.cn",
+    "name": "王娅",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭华中&西南区域"
+    ]
+  },
+  "001579": {
+    "email": "nana.shen@ronds.com.cn",
+    "name": "沈娜娜",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "001580": {
+    "email": "yansong.sun@ronds.com.cn",
+    "name": "孙岩松",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电东北&内蒙古大区"
+    ]
+  },
   "001582": {
     "email": "kun.shen@ronds.com.cn",
     "name": "沈坤",
@@ -1935,12 +5886,36 @@
       "有线产品开发组"
     ]
   },
+  "001583": {
+    "email": "haifei.zheng@ronds.com.cn",
+    "name": "郑海飞",
+    "department_path": [
+      "服务中心",
+      "场景规划部"
+    ]
+  },
+  "001584": {
+    "email": "xiaotian.zhang@ronds.com.cn",
+    "name": "张啸天",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部"
+    ]
+  },
   "001585": {
     "email": "jiadong.wang@ronds.com.cn",
     "name": "王佳东",
     "department_path": [
       "研发中心",
       "软件产品部"
+    ]
+  },
+  "001586": {
+    "email": "guosheng.zhang@ronds.com.cn",
+    "name": "张国胜",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部"
     ]
   },
   "001587": {
@@ -1952,12 +5927,57 @@
       "有线产品开发组"
     ]
   },
+  "001588": {
+    "email": "qiannan.zhou@ronds.com.cn",
+    "name": "周倩男",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "品牌与传播部"
+    ]
+  },
+  "001589": {
+    "email": "xinyue.cui@ronds.com.cn",
+    "name": "崔馨月",
+    "department_path": [
+      "服务中心",
+      "客户成功部",
+      "案例跟踪组"
+    ]
+  },
+  "001590": {
+    "email": "yuxiao.bao@ronds.com.cn",
+    "name": "鲍雨萧",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "风电主机厂"
+    ]
+  },
   "001592": {
     "email": "shijie.zhang@ronds.com.cn",
     "name": "张诗洁",
     "department_path": [
       "研发中心",
       "软件产品部"
+    ]
+  },
+  "001593": {
+    "email": "xiaochen.wu@ronds.com.cn",
+    "name": "吴晓晨",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化浙江区域"
+    ]
+  },
+  "001594": {
+    "email": "lin.wang@ronds.com.cn",
+    "name": "汪琳",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "客户工程部"
     ]
   },
   "001595": {
@@ -1969,6 +5989,32 @@
       "石化风电开发组"
     ]
   },
+  "001596": {
+    "email": "mengjie.yang@ronds.com.cn",
+    "name": "杨梦杰",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部"
+    ]
+  },
+  "001597": {
+    "email": "huoling.fan@ronds.com.cn",
+    "name": "樊伙玲",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "001598": {
+    "email": "jin.jing@ronds.com.cn",
+    "name": "景仅",
+    "department_path": [
+      "制造中心",
+      "制造部",
+      "生产总装车间"
+    ]
+  },
   "001599": {
     "email": "xiang.xu2@ronds.com.cn",
     "name": "徐祥",
@@ -1976,6 +6022,37 @@
       "研发中心",
       "硬件产品部",
       "机械结构开发组"
+    ]
+  },
+  "001600": {
+    "email": "baoqing.oyang@ronds.com.cn",
+    "name": "欧阳葆青",
+    "department_path": [
+      "智能运维研究院"
+    ]
+  },
+  "001601": {
+    "email": "xianfan.feng@ronds.com.cn",
+    "name": "冯贤帆",
+    "department_path": [
+      "全球营销中心",
+      "海外业务部"
+    ]
+  },
+  "001602": {
+    "email": "zhou.xu@ronds.com.cn",
+    "name": "徐州",
+    "department_path": [
+      "智能运维研究院"
+    ]
+  },
+  "001603": {
+    "email": "tao.fang@ronds.com.cn",
+    "name": "方涛",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "招投标组"
     ]
   },
   "001604": {
@@ -1987,6 +6064,144 @@
       "硬件测试组"
     ]
   },
+  "001606": {
+    "email": "ruijie.liu@ronds.com.cn",
+    "name": "刘瑞杰",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭山西区域"
+    ]
+  },
+  "001607": {
+    "email": "zhengnan.liu@ronds.com.cn",
+    "name": "刘正楠",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部"
+    ]
+  },
+  "001608": {
+    "email": "wangcheng.liang@ronds.com.cn",
+    "name": "梁旺称",
+    "department_path": [
+      "全球营销中心",
+      "有色金属行业系统部",
+      "有色西南大区"
+    ]
+  },
+  "001609": {
+    "email": "yu.xiao@ronds.com.cn",
+    "name": "肖雨",
+    "department_path": [
+      "全球营销中心",
+      "轨道交通行业系统部"
+    ]
+  },
+  "001610": {
+    "email": "renzheng.wang@ronds.com.cn",
+    "name": "王仁政",
+    "department_path": [
+      "全球营销中心",
+      "港口行业系统部"
+    ]
+  },
+  "001611": {
+    "email": "qi.wang@ronds.com.cn",
+    "name": "王琦",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华北区域"
+    ]
+  },
+  "001612": {
+    "email": "yurong.wang@ronds.com.cn",
+    "name": "王雨容",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "001613": {
+    "email": "xin.xia@ronds.com.cn",
+    "name": "夏欣",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电中南大区"
+    ]
+  },
+  "001614": {
+    "email": "bo.zhang2@ronds.com.cn",
+    "name": "张波",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化山东二区"
+    ]
+  },
+  "001615": {
+    "email": "mingming.sun@ronds.com.cn",
+    "name": "孙明明",
+    "department_path": [
+      "全球营销中心",
+      "北京办事处"
+    ]
+  },
+  "001616": {
+    "email": "chi.zhang@ronds.com.cn",
+    "name": "张驰",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "煤炭解决方案组"
+    ]
+  },
+  "001617": {
+    "email": "shuhong.huang@ronds.com.cn",
+    "name": "黄书弘",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化江苏福建区域"
+    ]
+  },
+  "001618": {
+    "email": "jing.han@ronds.com.cn",
+    "name": "韩婧",
+    "department_path": [
+      "全球营销中心",
+      "商务与合同管理部",
+      "招投标组"
+    ]
+  },
+  "001619": {
+    "email": "fei.li@ronds.com.cn",
+    "name": "李飞",
+    "department_path": [
+      "顾问"
+    ]
+  },
+  "001620": {
+    "email": "xiangzhen.guo@ronds.com.cn",
+    "name": "郭祥珍",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁山东区域"
+    ]
+  },
+  "001621": {
+    "email": "yujie.wang@ronds.com.cn",
+    "name": "汪钰杰",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
   "001622": {
     "email": "cheng.zhou@ronds.com.cn",
     "name": "周成",
@@ -1994,6 +6209,25 @@
       "研发中心",
       "测试与集成验证部",
       "产品测试组"
+    ]
+  },
+  "001623": {
+    "email": "wenqing.zou@ronds.com.cn",
+    "name": "左文清",
+    "department_path": [
+      "全球营销中心",
+      "煤炭煤化工行业系统部",
+      "煤炭内蒙古区域"
+    ]
+  },
+  "001624": {
+    "email": "zhiyong.song@ronds.com.cn",
+    "name": "宋智勇",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "石化解决方案组"
     ]
   },
   "001625": {
@@ -2023,6 +6257,61 @@
       "BSP开发组"
     ]
   },
+  "001629": {
+    "email": "jiaheng.li@ronds.com.cn",
+    "name": "李佳衡",
+    "department_path": [
+      "全球营销中心",
+      "电力行业系统部",
+      "火电东南大区"
+    ]
+  },
+  "001630": {
+    "email": "zhichao.teng@ronds.com.cn",
+    "name": "滕志超",
+    "department_path": [
+      "全球营销中心",
+      "钢铁行业系统部",
+      "钢铁华北区域"
+    ]
+  },
+  "001631": {
+    "email": "minghui.wang@ronds.com.cn",
+    "name": "王明辉",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化华中大区"
+    ]
+  },
+  "001632": {
+    "email": "xiangdong.li@ronds.com.cn",
+    "name": "李向东",
+    "department_path": [
+      "全球营销中心",
+      "石化行业系统部",
+      "石化西北区域"
+    ]
+  },
+  "001633": {
+    "email": "xingtai.kou@ronds.com.cn",
+    "name": "寇星泰",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "001634": {
+    "email": "zhen.chen@ronds.com.cn",
+    "name": "陈真",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "有色与新行业解决方案组"
+    ]
+  },
   "001635": {
     "email": "ling.ding@ronds.com.cn",
     "name": "丁玲",
@@ -2031,6 +6320,34 @@
       "硬件产品部",
       "硬件产品开发部",
       "BSP开发组"
+    ]
+  },
+  "001636": {
+    "email": "lei.sunintern@ronds.com.cn",
+    "name": "孙磊",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "西北&华中区域"
+    ]
+  },
+  "001637": {
+    "email": null,
+    "name": "凌阳",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "电力解决方案组"
+    ]
+  },
+  "800000070": {
+    "email": null,
+    "name": "陈龙",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "风电运维组"
     ]
   },
   "800000211": {
@@ -2104,12 +6421,120 @@
       "软件规划&视觉设计组"
     ]
   },
+  "900009568": {
+    "email": null,
+    "name": "楚志宏",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "900009591": {
+    "email": "shuwan.zhaointern@ronds.com.cn",
+    "name": "赵舒婉",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "900009592": {
+    "email": "junjie.zhaointern@ronds.com.cn",
+    "name": "赵俊杰",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华南&西南区域"
+    ]
+  },
+  "900009594": {
+    "email": "bingwei.wangintern@ronds.com.cn",
+    "name": "汪炳炜",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华东&中原区域"
+    ]
+  },
+  "900009599": {
+    "email": null,
+    "name": "贾君杰",
+    "department_path": [
+      "管理平台",
+      "采购部"
+    ]
+  },
+  "900009608": {
+    "email": "pingle.yuintern@ronds.com.cn",
+    "name": "余平乐",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
+    ]
+  },
+  "900009614": {
+    "email": "shuyong.chiintern@ronds.com.cn",
+    "name": "池树勇",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部",
+      "远程交付组"
+    ]
+  },
+  "900009615": {
+    "email": "zining.zhouintern@ronds.com.cn",
+    "name": "周子宁",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "900009617": {
+    "email": null,
+    "name": "贾萌萌",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
+  "900009621": {
+    "email": "xiaoya.kangintern@ronds.com.cn",
+    "name": "康筱雅",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "客户响应组"
+    ]
+  },
+  "900009622": {
+    "email": "xiaoxiao.huangintern@ronds.com.cn",
+    "name": "黄箫箫",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华东&中原区域"
+    ]
+  },
   "900009625": {
     "email": null,
     "name": "王子铭",
     "department_path": [
       "研发中心",
       "软件平台开发部"
+    ]
+  },
+  "900009630": {
+    "email": "bingkun.heintern@ronds.com.cn",
+    "name": "何秉坤",
+    "department_path": [
+      "服务中心",
+      "运维数据部",
+      "华北&东北区域"
     ]
   },
   "900009632": {
@@ -2126,6 +6551,87 @@
     "department_path": [
       "研发中心",
       "智能算法部"
+    ]
+  },
+  "900009634": {
+    "email": null,
+    "name": "曾沛铖",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
+    ]
+  },
+  "900009636": {
+    "email": null,
+    "name": "邢广芝",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "900009637": {
+    "email": null,
+    "name": "赵海",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "东北区域"
+    ]
+  },
+  "900009638": {
+    "email": null,
+    "name": "曾强宇",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "900009639": {
+    "email": null,
+    "name": "蒋小勇",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "900009640": {
+    "email": null,
+    "name": "崔小涵",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "中原区域"
+    ]
+  },
+  "900009641": {
+    "email": null,
+    "name": "吴京京",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华南区域"
+    ]
+  },
+  "900009643": {
+    "email": null,
+    "name": "杨帆",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华东区域"
+    ]
+  },
+  "900009644": {
+    "email": null,
+    "name": "侯辰",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
     ]
   },
   "900009646": {
@@ -2145,6 +6651,42 @@
       "钢铁水泥开发组"
     ]
   },
+  "900009648": {
+    "email": null,
+    "name": "陈振聪",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华南区域"
+    ]
+  },
+  "900009649": {
+    "email": null,
+    "name": "张耀辉",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
+  "900009650": {
+    "email": null,
+    "name": "常亮",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "新疆区域"
+    ]
+  },
+  "900009652": {
+    "email": null,
+    "name": "李齐家",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
   "900009653": {
     "email": "zhibin.huintern@ronds.com.cn",
     "name": "胡志斌",
@@ -2159,6 +6701,23 @@
     "department_path": [
       "研发中心",
       "软件产品部"
+    ]
+  },
+  "900009657": {
+    "email": null,
+    "name": "王新智",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "软件项目部"
+    ]
+  },
+  "900009658": {
+    "email": null,
+    "name": "李昕彤",
+    "department_path": [
+      "制造中心",
+      "制造部"
     ]
   },
   "900009659": {
@@ -2179,6 +6738,15 @@
       "数据中心开发组"
     ]
   },
+  "900009662": {
+    "email": null,
+    "name": "刘雨童",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "财务部"
+    ]
+  },
   "900009663": {
     "email": null,
     "name": "闫永友",
@@ -2194,6 +6762,17 @@
     "department_path": [
       "研发中心",
       "测试与集成验证部"
+    ]
+  },
+  "900009665": {
+    "email": null,
+    "name": "邓承烨",
+    "department_path": [
+      "全球营销中心",
+      "伙伴&解决方案市场&数字化运营部",
+      "解决方案与市场部",
+      "市场部",
+      "市场产品组"
     ]
   },
   "900009666": {
@@ -2218,6 +6797,78 @@
     "department_path": [
       "研发中心",
       "智能算法部"
+    ]
+  },
+  "900009669": {
+    "email": null,
+    "name": "李一",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "风电项目部"
+    ]
+  },
+  "900009670": {
+    "email": null,
+    "name": "王莉萱",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "900009671": {
+    "email": null,
+    "name": "王力杰",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "东北区域"
+    ]
+  },
+  "900009672": {
+    "email": null,
+    "name": "邓司坤",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华北区域"
+    ]
+  },
+  "900009673": {
+    "email": null,
+    "name": "张小堡",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "西北区域"
+    ]
+  },
+  "900009674": {
+    "email": null,
+    "name": "李文彬",
+    "department_path": [
+      "管理平台",
+      "财务&证券&人力",
+      "人才运营部"
+    ]
+  },
+  "900009677": {
+    "email": null,
+    "name": "刘瑞成",
+    "department_path": [
+      "服务中心",
+      "区域运营部",
+      "华中区域"
+    ]
+  },
+  "xuwenlong": {
+    "email": "wenlong.xu@ronds.com.cn",
+    "name": "徐文龙",
+    "department_path": [
+      "管理平台",
+      "品牌&客工&综合",
+      "综合管理部"
     ]
   }
 }

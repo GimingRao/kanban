@@ -13,7 +13,7 @@ def test_me_returns_current_user(auth_client, db_session: Session) -> None:
     """登录后访问 me 接口应返回当前用户基础信息。"""
     create_user(db_session, email="alice@example.com", git_name="alice", worker_id="002001")
 
-    login(auth_client, email="alice@example.com")
+    login(auth_client, worker_id="002001")
     response = auth_client.get("/api/v1/auth/me")
 
     assert response.status_code == 200
@@ -35,7 +35,7 @@ def test_me_profile_returns_personal_homepage_payload(auth_client, db_session: S
     """个人主页接口应返回邮箱、工号、部门、提交和 AI 记录摘要。"""
     seed_profile_data(db_session, email="raoyu@example.com")
 
-    login(auth_client, email="raoyu@example.com")
+    login(auth_client, worker_id="001508")
     response = auth_client.get("/api/v1/auth/me/profile", params={"year": 2026, "month": 2})
 
     assert response.status_code == 200

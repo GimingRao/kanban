@@ -134,7 +134,7 @@ def search_worker_profiles(*, query: str | None, limit: int = 20) -> list[dict[s
 
 def bind_user_worker_profile(session: Session, *, user: User, worker_id: str) -> User:
     """为用户绑定有效工号，并按飞书目录回填用户资料。"""
-    normalized_worker_id = _normalize_worker_id(worker_id)
+    normalized_worker_id = normalize_worker_id(worker_id)
     if normalized_worker_id is None:
         raise ValueError("invalid_worker_id")
 
@@ -142,15 +142,31 @@ def bind_user_worker_profile(session: Session, *, user: User, worker_id: str) ->
     if profile is None:
         raise ValueError("worker_id_not_found")
 
+    bind_user_worker_id(session, user=user, worker_id=normalized_worker_id)
+    update_user_from_worker_profile(session, user, normalized_worker_id)
+    session.flush()
+    return user
+
+
+def bind_user_worker_id(session: Session, *, user: User, worker_id: str) -> User:
+    """为用户绑定工号，只校验工号格式与唯一性。"""
+    normalized_worker_id = normalize_worker_id(worker_id)
+    if normalized_worker_id is None:
+        raise ValueError("invalid_worker_id")
+
     stmt = select(User).where(User.worker_id == normalized_worker_id, User.id != user.id)
     existing = session.execute(stmt).scalars().first()
     if existing is not None:
         raise ValueError("worker_id_already_exists")
 
     user.worker_id = normalized_worker_id
-    update_user_from_worker_profile(session, user, normalized_worker_id)
     session.flush()
     return user
+
+
+def normalize_worker_id(worker_id: str | None) -> str | None:
+    """标准化并校验工号，只接受 6 位数字或 9 开头的纯数字。"""
+    return _normalize_worker_id(worker_id)
 
 
 def _resolve_worker_id(worker_id: str | None, email: str | None) -> str | None:

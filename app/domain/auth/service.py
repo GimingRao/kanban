@@ -3,29 +3,30 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.models import AuthSession, User
+from app.core.models import AuthSession, CommitStat, User
 from app.domain.auth.security import (
     generate_session_token,
     hash_password,
     hash_session_token,
     verify_password,
 )
-from app.domain.users.service import bind_user_worker_profile, update_user_from_worker_profile
-from app.domain.users.worker_directory import get_worker_directory
-from app.utils import Normalizer
+from app.domain.users.service import (
+    bind_user_worker_id,
+    bind_user_worker_profile,
+    normalize_worker_id,
+    update_user_from_worker_profile,
+)
+from app.utils import Normalizer, to_app_timezone
 
 
 DEFAULT_PASSWORD = "123456"
 ACTIVE_USER_STATUS = "active"
 SESSION_COOKIE_NAME = "kanban_session"
 SESSION_TTL_DAYS = 7
-LOGIN_EMAIL_HINT = (
-    "开发机上执行 git config user.email 得到的邮箱即为登录邮箱；"
-    "该邮箱已用于 AI 记录分析，后续请勿更改。"
-)
+LOGIN_CANDIDATE_LIMIT = 100
 
 
 @dataclass(slots=True)
@@ -35,6 +36,13 @@ class LoginResult:
     user: User
     session_token: str
     created: bool
+
+
+@dataclass(slots=True)
+class LoginResolution:
+    """封装登录分流结果。"""
+
+    worker_id: str
 
 
 @dataclass(slots=True)
@@ -59,24 +67,23 @@ def normalize_login_email(email: str | None) -> str | None:
     return Normalizer.email(email)
 
 
-def login_with_email(session: Session, *, email: str, password: str) -> LoginResult:
-    """按邮箱登录，未命中用户时自动注册并创建会话。"""
-    normalized_email = normalize_login_email(email)
-    if not normalized_email:
-        raise ValueError("invalid_credentials")
+def login_with_worker_id(
+    session: Session,
+    *,
+    worker_id: str,
+    password: str,
+) -> LoginResult | LoginResolution:
+    """按工号登录，未绑定工号时返回分流结果。"""
+    normalized_worker_id = normalize_worker_id(worker_id)
+    if not normalized_worker_id:
+        raise ValueError("invalid_worker_id")
 
-    user = session.execute(select(User).where(User.email == normalized_email)).scalars().first()
-    created = False
+    user = session.execute(select(User).where(User.worker_id == normalized_worker_id)).scalars().first()
     if user is None:
-        user = _create_user_for_login(session, normalized_email)
-        created = True
+        return LoginResolution(worker_id=normalized_worker_id)
 
     if user.status != ACTIVE_USER_STATUS:
         raise ValueError("unauthorized")
-
-    if not user.password_hash:
-        user.password_hash = hash_password(DEFAULT_PASSWORD)
-        user.must_change_password = True
 
     if not verify_password(password, user.password_hash):
         raise ValueError("invalid_credentials")
@@ -84,7 +91,108 @@ def login_with_email(session: Session, *, email: str, password: str) -> LoginRes
     user.last_login_at = datetime.utcnow()
     session_token = create_session(session, user)
     session.flush()
-    return LoginResult(user=user, session_token=session_token, created=created)
+    return LoginResult(user=user, session_token=session_token, created=False)
+
+
+def search_login_candidates(
+    session: Session,
+    *,
+    query: str | None,
+    limit: int = 20,
+) -> list[dict[str, object]]:
+    """搜索尚未绑定工号的历史账号，并附带提交统计。"""
+    normalized_query = Normalizer.optional_string(query)
+    normalized_limit = max(1, min(limit, LOGIN_CANDIDATE_LIMIT))
+    if not normalized_query:
+        return []
+
+    lowered_query = normalized_query.lower()
+    email_expr = func.lower(func.coalesce(User.email, ""))
+    git_name_expr = func.lower(func.coalesce(User.git_name, ""))
+    name_expr = func.lower(func.coalesce(User.name, ""))
+
+    commit_stats_subquery = (
+        select(
+            CommitStat.user_id.label("user_id"),
+            func.count(CommitStat.id).label("commit_count"),
+            func.max(CommitStat.committed_at).label("last_commit_at"),
+        )
+        .group_by(CommitStat.user_id)
+        .subquery()
+    )
+    commit_count_expr = func.coalesce(commit_stats_subquery.c.commit_count, 0)
+
+    ranking = case(
+        (email_expr.startswith(lowered_query), 0),
+        (git_name_expr.startswith(lowered_query), 1),
+        (name_expr.startswith(lowered_query), 2),
+        (email_expr.contains(lowered_query), 3),
+        (git_name_expr.contains(lowered_query), 4),
+        (name_expr.contains(lowered_query), 5),
+        else_=6,
+    )
+
+    stmt = (
+        select(
+            User.id,
+            User.name,
+            User.email,
+            User.git_name,
+            commit_count_expr.label("commit_count"),
+            commit_stats_subquery.c.last_commit_at.label("last_commit_at"),
+            ranking.label("search_rank"),
+        )
+        .outerjoin(commit_stats_subquery, commit_stats_subquery.c.user_id == User.id)
+        .where(User.worker_id.is_(None))
+        .where(
+            or_(
+                email_expr.contains(lowered_query),
+                git_name_expr.contains(lowered_query),
+                name_expr.contains(lowered_query),
+            )
+        )
+        .order_by(ranking.asc(), commit_count_expr.desc(), User.id.asc())
+        .limit(normalized_limit)
+    )
+    rows = session.execute(stmt).all()
+
+    return [
+        {
+            "id": int(row.id),
+            "name": row.name,
+            "email": row.email,
+            "git_name": row.git_name,
+            "has_commits": int(row.commit_count or 0) > 0,
+            "commit_count": int(row.commit_count or 0),
+            "last_commit_at": _serialize_optional_datetime(row.last_commit_at),
+        }
+        for row in rows
+    ]
+
+
+def resolve_login(
+    session: Session,
+    *,
+    worker_id: str,
+    password: str,
+    action: str,
+    candidate_user_id: int | None = None,
+) -> LoginResult:
+    """处理工号登录的认领或新建分流。"""
+    normalized_worker_id = normalize_worker_id(worker_id)
+    if not normalized_worker_id:
+        raise ValueError("invalid_worker_id")
+
+    if action == "claim_existing":
+        return _claim_login_candidate(
+            session,
+            worker_id=normalized_worker_id,
+            password=password,
+            candidate_user_id=candidate_user_id,
+        )
+    if action == "create_new":
+        return _create_login_user(session, worker_id=normalized_worker_id, password=password)
+    raise ValueError("invalid_action")
 
 
 def create_session(session: Session, user: User) -> str:
@@ -167,24 +275,68 @@ def change_password(session: Session, *, user: User, old_password: str, new_pass
 
 
 def bind_current_user_worker_profile(session: Session, *, user: User, worker_id: str) -> User:
-    """为当前登录用户绑定工号。"""
+    """为当前登录用户绑定工号，只校验格式与唯一性。"""
     return bind_user_worker_profile(session, user=user, worker_id=worker_id)
 
 
-def _create_user_for_login(session: Session, email: str) -> User:
-    """首次登录自动创建用户，并尽量按邮箱补齐工号与组织信息。"""
+def _claim_login_candidate(
+    session: Session,
+    *,
+    worker_id: str,
+    password: str,
+    candidate_user_id: int | None,
+) -> LoginResult:
+    """认领未绑定工号的历史账号并直接登录。"""
+    if candidate_user_id is None:
+        raise ValueError("candidate_not_found")
+
+    _ensure_worker_id_available(session, worker_id)
+    user = session.get(User, candidate_user_id)
+    if user is None or user.worker_id is not None:
+        raise ValueError("candidate_not_found")
+    if user.status != ACTIVE_USER_STATUS:
+        raise ValueError("unauthorized")
+
+    bind_user_worker_id(session, user=user, worker_id=worker_id)
+    update_user_from_worker_profile(session, user, worker_id)
+    user.password_hash = hash_password(password)
+    user.must_change_password = password == DEFAULT_PASSWORD
+    user.last_login_at = datetime.utcnow()
+    session_token = create_session(session, user)
+    session.flush()
+    return LoginResult(user=user, session_token=session_token, created=False)
+
+
+def _create_login_user(session: Session, *, worker_id: str, password: str) -> LoginResult:
+    """创建绑定指定工号的新账号并直接登录。"""
+    _ensure_worker_id_available(session, worker_id)
+
     user = User(
-        email=email,
-        password_hash=hash_password(DEFAULT_PASSWORD),
-        must_change_password=True,
+        worker_id=worker_id,
+        password_hash=hash_password(password),
+        must_change_password=password == DEFAULT_PASSWORD,
         status=ACTIVE_USER_STATUS,
+        last_login_at=datetime.utcnow(),
     )
     session.add(user)
     session.flush()
+    update_user_from_worker_profile(session, user, worker_id)
 
-    profile = get_worker_directory().get_by_email(email)
-    if profile is not None:
-        user.git_name = user.git_name or email.split("@", 1)[0]
-        bind_user_worker_profile(session, user=user, worker_id=profile.worker_id)
-        update_user_from_worker_profile(session, user, profile.worker_id)
-    return user
+    session_token = create_session(session, user)
+    session.flush()
+    return LoginResult(user=user, session_token=session_token, created=True)
+
+
+def _ensure_worker_id_available(session: Session, worker_id: str) -> None:
+    """确保工号尚未被其他账号占用。"""
+    existing = session.execute(select(User.id).where(User.worker_id == worker_id)).scalars().first()
+    if existing is not None:
+        raise ValueError("worker_id_already_bound")
+
+
+def _serialize_optional_datetime(value: datetime | None) -> str | None:
+    """将可选时间字段转换为应用时区的 ISO 字符串。"""
+    normalized_value = to_app_timezone(value)
+    if normalized_value is None:
+        return None
+    return normalized_value.isoformat()

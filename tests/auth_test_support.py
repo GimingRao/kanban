@@ -60,7 +60,6 @@ def worker_directory(monkeypatch: pytest.MonkeyPatch) -> WorkerDirectory:
         }
     )
     monkeypatch.setattr("app.domain.users.service.get_worker_directory", lambda: directory)
-    monkeypatch.setattr("app.domain.auth.service.get_worker_directory", lambda: directory)
     return directory
 
 
@@ -76,14 +75,15 @@ def auth_client(
     app = create_app(require_auth=True)
     app.dependency_overrides[get_db_session] = lambda: db_session
     monkeypatch.setattr("app.api.auth_runtime.get_session_factory", lambda: (lambda: db_session))
-    return TestClient(app)
+    return TestClient(app, base_url="https://testserver")
 
 
 def create_user(
     db_session: Session,
     *,
-    email: str,
+    email: str | None = None,
     git_name: str | None = None,
+    name: str | None = None,
     worker_id: str | None = None,
     password: str = auth_service.DEFAULT_PASSWORD,
     must_change_password: bool = True,
@@ -93,6 +93,7 @@ def create_user(
     user = User(
         email=email,
         git_name=git_name,
+        name=name,
         worker_id=worker_id,
         password_hash=hash_password(password),
         must_change_password=must_change_password,
@@ -107,11 +108,11 @@ def create_user(
 def login(
     client: TestClient,
     *,
-    email: str,
+    worker_id: str,
     password: str = auth_service.DEFAULT_PASSWORD,
 ) -> dict:
     """调用登录接口并返回响应对象的 JSON 数据。"""
-    response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    response = client.post("/api/v1/auth/login", json={"worker_id": worker_id, "password": password})
     assert response.status_code == 200
     return response.json()
 
