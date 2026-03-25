@@ -134,7 +134,9 @@ class AICodeEventKafkaProducer:
                 self._producer = self._producer_factory(
                     bootstrap_servers=bootstrap_servers,
                     value_serializer=_json_serializer,
-                    acks="all",
+                    acks=1,
+                    retries=5,
+                    retry_backoff_ms=100,
                     max_request_size=10 * 1024 * 1024,
                 )
                 return self._producer
@@ -143,7 +145,9 @@ class AICodeEventKafkaProducer:
             self._producer = KafkaProducer(
                 bootstrap_servers=bootstrap_servers,
                 value_serializer=_json_serializer,
-                acks="all",
+                acks=1,
+                retries=5,
+                retry_backoff_ms=100,
                 max_request_size=10 * 1024 * 1024,
             )
             return self._producer
