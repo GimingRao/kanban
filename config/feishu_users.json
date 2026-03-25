@@ -131,15 +131,6 @@
       "工艺开发组"
     ]
   },
-  "000148": {
-    "email": "penghai.yang@ronds.com.cn",
-    "name": "杨鹏海",
-    "department_path": [
-      "研发中心",
-      "智能算法部",
-      "PHM振温算法研发部"
-    ]
-  },
   "000170": {
     "email": "feibai.zhu@ronds.com.cn",
     "name": "朱非白",
@@ -398,16 +389,6 @@
       "PHM振温算法研发部"
     ]
   },
-  "000415": {
-    "email": "shenlin.zhang@ronds.com.cn",
-    "name": "张神林",
-    "department_path": [
-      "研发中心",
-      "智能算法部",
-      "PHM振温算法研发部",
-      "通用设备开发组"
-    ]
-  },
   "000416": {
     "email": "chuanlin.rong@ronds.com.cn",
     "name": "戎传林",
@@ -494,16 +475,6 @@
       "研发中心",
       "业务软件开发部",
       "无线产品开发组"
-    ]
-  },
-  "000512": {
-    "email": "zeng.xiong@ronds.com.cn",
-    "name": "熊增",
-    "department_path": [
-      "研发中心",
-      "智能算法部",
-      "PHM振温算法研发部",
-      "关键设备开发组"
     ]
   },
   "000532": {
@@ -648,16 +619,6 @@
       "BSP开发组"
     ]
   },
-  "000637": {
-    "email": "xingju.zhang@ronds.com.cn",
-    "name": "张兴局",
-    "department_path": [
-      "研发中心",
-      "智能算法部",
-      "PHM振温算法研发部",
-      "通用设备开发组"
-    ]
-  },
   "000641": {
     "email": "hongkun.deng@ronds.com.cn",
     "name": "邓鸿坤",
@@ -753,14 +714,6 @@
       "研发中心",
       "风光产品线",
       "硬件组"
-    ]
-  },
-  "000714": {
-    "email": "min.wei@ronds.com.cn",
-    "name": "魏民",
-    "department_path": [
-      "研发中心",
-      "智能算法部"
     ]
   },
   "000725": {
@@ -885,8 +838,7 @@
     "name": "王万喜",
     "department_path": [
       "研发中心",
-      "风光产品线",
-      "算法组"
+      "风光产品线"
     ]
   },
   "000841": {
@@ -921,16 +873,6 @@
     "department_path": [
       "研发中心",
       "项目管理部"
-    ]
-  },
-  "000850": {
-    "email": "jianping@ronds.com.cn",
-    "name": "叶健平",
-    "department_path": [
-      "研发中心",
-      "智能算法部",
-      "PHM振温算法研发部",
-      "通用设备开发组"
     ]
   },
   "000854": {
@@ -978,6 +920,14 @@
       "研发中心",
       "软件产品部",
       "软件规划&视觉设计组"
+    ]
+  },
+  "000894": {
+    "email": "sansi.yan@ronds.com.cn",
+    "name": "严三思",
+    "department_path": [
+      "研发中心",
+      "硬件产品部"
     ]
   },
   "000905": {
@@ -1311,14 +1261,6 @@
       "研发中心",
       "软件平台开发部",
       "PHM开发组"
-    ]
-  },
-  "001208": {
-    "email": "yuan.lv@ronds.com.cn",
-    "name": "吕远",
-    "department_path": [
-      "研发中心",
-      "项目管理部"
     ]
   },
   "001220": {
@@ -2081,6 +2023,16 @@
       "BSP开发组"
     ]
   },
+  "001635": {
+    "email": "ling.ding@ronds.com.cn",
+    "name": "丁玲",
+    "department_path": [
+      "研发中心",
+      "硬件产品部",
+      "硬件产品开发部",
+      "BSP开发组"
+    ]
+  },
   "800000211": {
     "email": null,
     "name": "范俊",
@@ -2193,14 +2145,6 @@
       "钢铁水泥开发组"
     ]
   },
-  "900009651": {
-    "email": null,
-    "name": "张扬",
-    "department_path": [
-      "研发中心",
-      "应用软件开发部"
-    ]
-  },
   "900009653": {
     "email": "zhibin.huintern@ronds.com.cn",
     "name": "胡志斌",
@@ -2224,15 +2168,6 @@
       "研发中心",
       "智能算法部",
       "算法Lab组"
-    ]
-  },
-  "900009660": {
-    "email": null,
-    "name": "王先觉",
-    "department_path": [
-      "研发中心",
-      "智能算法部",
-      "PHM振温算法研发部"
     ]
   },
   "900009661": {
@@ -2270,7 +2205,7 @@
     ]
   },
   "900009667": {
-    "email": null,
+    "email": "hengrui.tuintern@ronds.com.cn",
     "name": "涂恒睿",
     "department_path": [
       "研发中心",

@@ -90,6 +90,7 @@ class KafkaSettings(BaseModel):
         description="兼容旧配置字段，未设置 topic_code_events 时会回退使用",
     )
     consumer_group: str = Field("kanban-code-events", description="共享代码事件消费者组")
+    consumer_count: int = Field(3, ge=1, description="同一消费者组内启动的消费者实例数")
     failed_messages_dir: str = Field(
         "logs/ai_code_consumer/failed_messages",
         description="Kafka 消费失败消息的落盘目录",

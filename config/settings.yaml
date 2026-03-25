@@ -7,7 +7,7 @@ database:
 
 app:
   timezone: Asia/Shanghai
-  root_path: "/api"
+  root_path: ""
 
 logging:
   level: ERROR
@@ -21,7 +21,7 @@ logging:
 feishu:
   app_id: "cli_a885fb789730500c"
   app_secret: "f4MFEQ225jkbPgUnJv79udMBwT6RV1ke"
-  root_department_id: "od-3f625417c9fc1b33a59dddb561959f86"
+  root_department_id: "0"
 
 kafka:
   enabled: true
@@ -29,4 +29,5 @@ kafka:
     - "192.168.2.121:9092"
   topic_code_events: "code-events"
   consumer_group: "kanban-code-events"
+  consumer_count: 3
   failed_messages_dir: "logs/ai_code_consumer/failed_messages"

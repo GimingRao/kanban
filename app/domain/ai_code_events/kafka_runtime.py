@@ -168,39 +168,45 @@ class AICodeEventKafkaConsumerRunner:
         self._session_factory = session_factory or get_session_factory()
         self._consumer_factory = consumer_factory
         self._stop_event = threading.Event()
-        self._thread: threading.Thread | None = None
-        self._consumer: Any | None = None
+        self._threads: list[threading.Thread] = []
+        self._consumers: list[Any] = []
+        self._consumer_lock = threading.Lock()
 
     def start(self) -> None:
         """启动后台消费线程。"""
-        if self._thread is not None and self._thread.is_alive():
+        if any(thread.is_alive() for thread in self._threads):
             return
         self._stop_event.clear()
-        self._thread = threading.Thread(
-            target=self._run,
-            name="shared-code-event-kafka-consumer",
-            daemon=True,
-        )
-        self._thread.start()
+        self._threads = []
+        for consumer_index in range(self._settings.consumer_count):
+            thread = threading.Thread(
+                target=self._run,
+                args=(consumer_index,),
+                name=f"shared-code-event-kafka-consumer-{consumer_index + 1}",
+                daemon=True,
+            )
+            self._threads.append(thread)
+            thread.start()
 
     def stop(self) -> None:
         """停止后台消费线程并关闭底层消费者。"""
         self._stop_event.set()
-        if self._consumer is not None:
+        with self._consumer_lock:
+            consumers = list(self._consumers)
+        for consumer in consumers:
             try:
-                self._consumer.wakeup()
+                consumer.wakeup()
             except Exception:
                 logger.debug("Kafka consumer wakeup failed during shutdown", exc_info=True)
-        if self._thread is not None:
-            self._thread.join(timeout=5)
-            self._thread = None
-        if self._consumer is not None:
             try:
-                self._consumer.close()
+                consumer.close()
             except Exception:
                 logger.warning("Failed to close shared code event Kafka consumer", exc_info=True)
-            finally:
-                self._consumer = None
+        for thread in self._threads:
+            thread.join(timeout=5)
+        self._threads = []
+        with self._consumer_lock:
+            self._consumers.clear()
 
     def process_message(self, message: Any) -> bool:
         """处理单条 Kafka 消息，成功或归档失败消息后返回 True。"""
@@ -304,7 +310,7 @@ class AICodeEventKafkaConsumerRunner:
         )
         return True
 
-    def _run(self) -> None:
+    def _run(self, consumer_index: int = 0) -> None:
         """持续轮询 Kafka，并在成功后按消息粒度提交 offset。"""
         if not self._settings.enabled:
             logger.info("Shared code event Kafka consumer is disabled")
@@ -326,8 +332,13 @@ class AICodeEventKafkaConsumerRunner:
             logger.exception("Failed to start shared code event Kafka consumer")
             return
 
-        self._consumer = consumer
-        logger.info("Shared code event Kafka consumer started topic=%s", self._settings.topic_code_events)
+        with self._consumer_lock:
+            self._consumers.append(consumer)
+        logger.info(
+            "Shared code event Kafka consumer started topic=%s consumer_index=%s",
+            self._settings.topic_code_events,
+            consumer_index + 1,
+        )
         try:
             while not self._stop_event.is_set():
                 polled = consumer.poll(timeout_ms=1000, max_records=10)
@@ -344,7 +355,14 @@ class AICodeEventKafkaConsumerRunner:
                                 message,
                             )
         finally:
-            logger.info("Shared code event Kafka consumer stopped")
+            with self._consumer_lock:
+                if consumer in self._consumers:
+                    self._consumers.remove(consumer)
+            logger.info(
+                "Shared code event Kafka consumer stopped topic=%s consumer_index=%s",
+                self._settings.topic_code_events,
+                consumer_index + 1,
+            )
 
     def _create_consumer(self, bootstrap_servers: list[str]) -> tuple[Any, type[Any], type[Any]]:
         """创建底层 KafkaConsumer。"""
