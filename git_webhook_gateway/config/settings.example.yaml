@@ -1,10 +1,24 @@
 gitlab:
   webhook_token: replace-with-your-webhook-token
 
+Ignore:
+  - .md
+  - .markdown
+  - .json
+  - .yml
+  - .yaml
+  - .log
+  - .cursor/
+  - .claude/
+
 repos:
   - key: group/demo-repo
     web_url: http://gitlab.example.com/group/demo-repo.git
     token: replace-with-your-gitlab-token
+    Ignore:
+      - docs/
+      - generated/
+      - "!generated/keep.py"
 
 kafka:
   enabled: true

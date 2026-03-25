@@ -6,7 +6,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+DEFAULT_IGNORE_PATTERNS = [".md", ".markdown", ".json", ".yml", ".yaml"]
 
 
 class GitLabSettings(BaseModel):
@@ -18,9 +20,12 @@ class GitLabSettings(BaseModel):
 class RepoSettings(BaseModel):
     """单仓库配置。"""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     key: str
     web_url: str
     token: str
+    ignore: list[str] = Field(default_factory=list, alias="Ignore", description="仓库级忽略规则，支持类似 .gitignore 的写法")
 
     @model_validator(mode="before")
     @classmethod
@@ -90,7 +95,14 @@ class LoggingSettings(BaseModel):
 class GatewaySettings(BaseModel):
     """网关完整配置。"""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     gitlab: GitLabSettings = GitLabSettings()
+    ignore: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_IGNORE_PATTERNS),
+        alias="Ignore",
+        description="全局忽略规则，支持类似 .gitignore 的写法",
+    )
     repos: list[RepoSettings] = []
     kafka: KafkaSettings = KafkaSettings()
     main_service: MainServiceSettings = MainServiceSettings()

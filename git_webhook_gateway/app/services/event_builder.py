@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from git_webhook_gateway.app.schemas import CommitAuthorEvent, CommitDiffEvent, CommitEvent, CommitInfoEvent, GitLabPushContext, RepoEvent
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
+from git_webhook_gateway.app.services.path_filter import should_ignore_path
 from git_webhook_gateway.app.utils import Normalizer
 
 _MESSAGE_SKIP_KEYWORDS = ("Merge","merge", "合并", "cherry pick", "cherry-pick")
@@ -99,6 +100,8 @@ def build_commit_events(
     delivery_id: str,
     commit_shas: Iterable[str],
     gitlab_service: GitLabService,
+    global_ignore_patterns: Iterable[str] | None = None,
+    repo_ignore_patterns: Iterable[str] | None = None,
 ) -> list[CommitEvent]:
     """拉取 commit 详情和 diff，构造成标准事件。"""
     events: list[CommitEvent] = []
@@ -112,16 +115,11 @@ def build_commit_events(
             continue
         diff_items = gitlab_service.get_commit_diff(commit_sha)
         # 空 diff 提交直接跳过，避免触发 CommitEvent 对 diffs 的非空校验导致 500。
-        commit_diffs = [
-            CommitDiffEvent(
-                file_path=str(item.get("new_path") or item.get("old_path") or ""),
-                old_path=item.get("old_path"),
-                new_path=item.get("new_path"),
-                diff=str(item.get("diff") or ""),
-            )
-            for item in diff_items
-            if item.get("new_path") or item.get("old_path")
-        ]
+        commit_diffs = _build_filtered_commit_diffs(
+            diff_items,
+            global_ignore_patterns=global_ignore_patterns,
+            repo_ignore_patterns=repo_ignore_patterns,
+        )
         if not commit_diffs:
             continue
 
@@ -141,6 +139,36 @@ def build_commit_events(
             )
         )
     return events
+
+
+def _build_filtered_commit_diffs(
+    diff_items: Iterable[dict[str, object]],
+    *,
+    global_ignore_patterns: Iterable[str] | None = None,
+    repo_ignore_patterns: Iterable[str] | None = None,
+) -> list[CommitDiffEvent]:
+    """按忽略规则过滤 diff 文件，避免把不需要的内容投递给主服务。"""
+    commit_diffs: list[CommitDiffEvent] = []
+    for item in diff_items:
+        file_path = str(item.get("new_path") or item.get("old_path") or "")
+        if not file_path:
+            continue
+        normalized_path = Normalizer.file_path(file_path)
+        if should_ignore_path(
+            normalized_path,
+            global_patterns=global_ignore_patterns,
+            repo_patterns=repo_ignore_patterns,
+        ):
+            continue
+        commit_diffs.append(
+            CommitDiffEvent(
+                file_path=normalized_path,
+                old_path=item.get("old_path"),
+                new_path=item.get("new_path"),
+                diff=str(item.get("diff") or ""),
+            )
+        )
+    return commit_diffs
 
 
 def _parse_datetime(value: str | None) -> datetime:

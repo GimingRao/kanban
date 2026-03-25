@@ -19,6 +19,7 @@ from git_webhook_gateway.app.services.event_builder import (
     filter_existing_commit_shas,
     resolve_commit_shas,
 )
+from git_webhook_gateway.app.services.path_filter import should_ignore_path
 from git_webhook_gateway.app.services.main_service_client import MainServiceError
 
 
@@ -85,6 +86,38 @@ class _FakeGitLabServiceWithFilteredMessage:
         raise AssertionError("filtered commit message should be skipped before diff is fetched")
 
 
+class _FakeGitLabServiceWithMarkdownDiff:
+    def get_commit(self, commit_sha: str) -> _FakeCommit:
+        assert commit_sha == "abc123"
+        return _FakeCommit()
+
+    def get_commit_diff(self, commit_sha: str) -> list[dict[str, object]]:
+        assert commit_sha == "abc123"
+        return [
+            {
+                "old_path": "docs/README.md",
+                "new_path": "docs/README.md",
+                "diff": "@@ -1 +1 @@\n-old\n+new",
+            }
+        ]
+
+
+class _FakeGitLabServiceWithRepoIgnoredDiff:
+    def get_commit(self, commit_sha: str) -> _FakeCommit:
+        assert commit_sha == "abc123"
+        return _FakeCommit()
+
+    def get_commit_diff(self, commit_sha: str) -> list[dict[str, object]]:
+        assert commit_sha == "abc123"
+        return [
+            {
+                "old_path": "generated/api/client.py",
+                "new_path": "generated/api/client.py",
+                "diff": "@@ -1 +1 @@\n-old\n+new",
+            }
+        ]
+
+
 class _FakeCompareService:
     def __init__(self, compared: list[str]) -> None:
         self.compared = compared
@@ -130,6 +163,40 @@ def test_build_commit_events_outputs_new_structure() -> None:
     assert event.author.email == "alice@example.com"
     assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
     assert event.diffs[0].file_path == "app/main.py"
+
+
+def test_should_ignore_path_supports_global_and_negated_patterns() -> None:
+    """验证全局规则支持类似 .gitignore 的忽略和反向包含语义。"""
+    assert should_ignore_path("docs/guide.md", global_patterns=["*.md"]) is True
+    assert should_ignore_path("docs/README.md", global_patterns=["*.md", "!README.md"]) is False
+
+
+def test_build_commit_events_skips_global_ignored_diff_path() -> None:
+    """验证全局 Ignore 会在网关侧过滤掉不需要下发的文件。"""
+    events = build_commit_events(
+        repo_key="group/demo",
+        repo_url="https://gitlab.example.com/group/project",
+        delivery_id="evt-1",
+        commit_shas=["abc123"],
+        gitlab_service=_FakeGitLabServiceWithMarkdownDiff(),
+        global_ignore_patterns=[".md"],
+    )
+
+    assert events == []
+
+
+def test_build_commit_events_skips_repo_ignored_diff_path() -> None:
+    """验证仓库级 Ignore 只对当前仓库的 diff 路径生效。"""
+    events = build_commit_events(
+        repo_key="group/demo",
+        repo_url="https://gitlab.example.com/group/project",
+        delivery_id="evt-1",
+        commit_shas=["abc123"],
+        gitlab_service=_FakeGitLabServiceWithRepoIgnoredDiff(),
+        repo_ignore_patterns=["generated/"],
+    )
+
+    assert events == []
 
 
 def test_build_commit_url_strips_git_suffix() -> None:
@@ -405,6 +472,71 @@ def test_receive_push_filters_existing_commits_before_loading_diff(monkeypatch) 
     assert response.status_code == 202
     assert response.json() == {"received": 2, "queued": 0, "skipped": 2}
     assert captured["commit_shas"] == ["def456"]
+
+
+def test_receive_push_passes_global_and_repo_ignore_patterns(monkeypatch) -> None:
+    """验证路由层会把全局和仓库级 Ignore 一并传给事件构建逻辑。"""
+
+    class _FakeKafkaProducer:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def publish_commit_events(self, events) -> dict[str, int]:
+            return {"queued": len(events)}
+
+    class _FakeGitLabServiceForRoute:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+    captured: dict[str, object] = {}
+
+    def _fake_build_commit_events(**kwargs):
+        captured["global_ignore_patterns"] = kwargs["global_ignore_patterns"]
+        captured["repo_ignore_patterns"] = kwargs["repo_ignore_patterns"]
+        return []
+
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: _FakeKafkaProducer())
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.GitLabService", _FakeGitLabServiceForRoute)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.build_commit_events", _fake_build_commit_events)
+
+    settings = GatewaySettings(
+        gitlab=GitLabSettings(webhook_token="secret"),
+        ignore=["*.md", "*.json"],
+        repos=[
+            RepoSettings(
+                key="group/demo",
+                web_url="https://gitlab.example.com/group/project",
+                token="gitlab-token",
+                ignore=["generated/", "!generated/keep.py"],
+            )
+        ],
+        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
+        logging=LoggingSettings(),
+    )
+    app = FastAPI()
+    app.include_router(build_router(settings))
+    client = TestClient(app)
+
+    response = client.post(
+        "/webhooks/gitlab/push",
+        headers={
+            "X-Gitlab-Event": "Push Hook",
+            "X-Gitlab-Token": "secret",
+            "X-Gitlab-Event-UUID": "evt-ignore-1",
+        },
+        json={
+            "project": {"web_url": "https://gitlab.example.com/group/project"},
+            "ref": "refs/heads/main",
+            "before": "old",
+            "after": "new",
+            "total_commits_count": 1,
+            "commits": [{"id": "abc123"}],
+        },
+    )
+
+    assert response.status_code == 202
+    assert captured["global_ignore_patterns"] == ["*.md", "*.json"]
+    assert captured["repo_ignore_patterns"] == ["generated/", "!generated/keep.py"]
 
 
 def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, caplog) -> None:

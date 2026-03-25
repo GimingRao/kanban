@@ -94,6 +94,8 @@ def build_router(settings: GatewaySettings) -> APIRouter:
                 delivery_id=context.delivery_id,
                 commit_shas=filtered_commit_shas,
                 gitlab_service=gitlab_service,
+                global_ignore_patterns=settings.ignore,
+                repo_ignore_patterns=repo_settings.ignore,
             )
             if not events:
                 return {"received": len(commit_shas), "queued": 0, "skipped": len(commit_shas)}
