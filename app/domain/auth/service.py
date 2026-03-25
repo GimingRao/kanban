@@ -85,7 +85,10 @@ def login_with_worker_id(
     if user.status != ACTIVE_USER_STATUS:
         raise ValueError("unauthorized")
 
-    if not verify_password(password, user.password_hash):
+    if not user.password_hash:
+        if password != DEFAULT_PASSWORD:
+            raise ValueError("invalid_credentials")
+    elif not verify_password(password, user.password_hash):
         raise ValueError("invalid_credentials")
 
     user.last_login_at = datetime.utcnow()
