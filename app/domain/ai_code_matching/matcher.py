@@ -59,18 +59,15 @@ def _build_commit_repo_url_map(
 
 
 def _file_path_matches(git_file_path: str, ai_file_path: str) -> bool:
-    """Return True when git relative path can match stored AI path.
-
-    AI file paths may be shorter than Git diff paths when the AI tool was not
-    opened at the repository root. In that case, a suffix match is accepted.
-    """
+    """使用 commit 文件名匹配 AI 记录中的 file_path 后缀。"""
     normalized_git_path = Normalizer.file_path(git_file_path)
     normalized_ai_path = Normalizer.file_path(ai_file_path)
 
     if not normalized_git_path or not normalized_ai_path:
         return False
 
-    return normalized_git_path.endswith(normalized_ai_path)
+    git_file_name = normalized_git_path.rsplit("/", 1)[-1]
+    return normalized_ai_path.endswith(git_file_name)
 
 
 def _group_commits_by_user_repo_name(

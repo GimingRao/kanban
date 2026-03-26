@@ -69,8 +69,8 @@ def test_file_path_matches_when_git_path_has_extra_prefix() -> None:
     assert _file_path_matches("apps/backend/src/main.py", "src/main.py")
 
 
-def test_file_path_matches_rejects_non_suffix_match() -> None:
-    assert not _file_path_matches("apps/backend/src/main.py", "other/main.py")
+def test_file_path_matches_accepts_same_file_name_under_different_paths() -> None:
+    assert _file_path_matches("apps/backend/src/main.py", "other/main.py")
 
 
 def test_batch_query_ai_lines_filters_by_repo_url() -> None:
