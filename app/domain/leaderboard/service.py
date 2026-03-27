@@ -1,6 +1,8 @@
 """Leaderboard domain service."""
 
-from datetime import date
+from __future__ import annotations
+
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -14,6 +16,7 @@ from app.domain.leaderboard.models import (
     DepartmentRef,
     MetricsInfo,
     PaginationInfo,
+    PeriodInfo,
     UserInfo,
     UserLeaderboardItem,
     UserLeaderboardResponse,
@@ -26,19 +29,19 @@ def get_department_leaderboard(
     parent_id: int | None,
     level: int | None,
     sort: str,
-    year: int,
-    month: int,
+    start_date: date,
+    end_date: date,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    """Get department leaderboard data."""
+    """按指定日期区间获取团队排行榜数据。"""
     if parent_id is not None:
         dept = session.get(Department, parent_id)
         if dept is None:
             raise ValueError("department_not_found")
 
-    start_date = date(year, month, 1)
-    end_date = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    # 查询层使用左闭右开的时间窗口，这里将包含结束日的接口语义转换为半开区间。
+    query_end_date = end_date + timedelta(days=1)
 
     query_result = queries.get_department_leaderboard_data(
         session=session,
@@ -47,7 +50,7 @@ def get_department_leaderboard(
         level=level,
         sort=sort,
         start_date=start_date,
-        end_date=end_date,
+        end_date=query_end_date,
         page=page,
         page_size=page_size,
     )
@@ -83,10 +86,12 @@ def get_department_leaderboard(
         )
 
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
-    period = f"{year}-{month:02d}"
     response = DepartmentLeaderboardResponse(
         view="department",
-        period=period,
+        period=PeriodInfo(
+            start_date=start_date.isoformat(),
+            end_date=end_date.isoformat(),
+        ),
         sort=sort,
         items=items,
         pagination=PaginationInfo(
@@ -104,13 +109,13 @@ def get_user_leaderboard(
     repo_id: int | None,
     department_id: int | None,
     sort: str,
-    year: int,
-    month: int,
+    start_date: date,
+    end_date: date,
     search: str | None,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
-    """Get user leaderboard data."""
+    """按指定日期区间获取个人排行榜数据。"""
     if department_id is not None:
         dept = session.get(Department, department_id)
         if dept is None:
@@ -120,8 +125,8 @@ def get_user_leaderboard(
     if normalized_search == "":
         normalized_search = None
 
-    start_date = date(year, month, 1)
-    end_date = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    # 查询层使用左闭右开的时间窗口，这里将包含结束日的接口语义转换为半开区间。
+    query_end_date = end_date + timedelta(days=1)
 
     query_result = queries.get_user_leaderboard_data(
         session=session,
@@ -129,7 +134,7 @@ def get_user_leaderboard(
         department_id=department_id,
         sort=sort,
         start_date=start_date,
-        end_date=end_date,
+        end_date=query_end_date,
         search=normalized_search,
         page=page,
         page_size=page_size,
@@ -167,10 +172,12 @@ def get_user_leaderboard(
         )
 
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
-    period = f"{year}-{month:02d}"
     response = UserLeaderboardResponse(
         view="user",
-        period=period,
+        period=PeriodInfo(
+            start_date=start_date.isoformat(),
+            end_date=end_date.isoformat(),
+        ),
         sort=sort,
         items=items,
         pagination=PaginationInfo(

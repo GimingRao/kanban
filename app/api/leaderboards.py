@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
-from app.api.validators import validate_sort_field, validate_year_month
+from app.api.validators import validate_bounded_date_range, validate_sort_field
 from app.domain.leaderboard import service
 
 router = APIRouter(prefix="/leaderboards", tags=["leaderboards"])
@@ -20,24 +21,16 @@ def get_department_leaderboard_endpoint(
     parent_id: int | None = Query(None, description="父部门ID"),
     level: int | None = Query(None, description="部门层级深度"),
     sort: str = Query("ai_ratio", description="排序字段"),
-    year: int = Query(..., description="查询年份"),
-    month: int = Query(..., ge=1, le=12, description="查询月份"),
+    start_date: date = Query(..., description="开始日期，格式 YYYY-MM-DD"),
+    end_date: date = Query(..., description="结束日期，格式 YYYY-MM-DD"),
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """获取部门排行榜数据。
-
-    返回指定月份的部门排行榜，支持按不同字段排序：
-    - ai_ratio: 按AI生成代码占比排序
-    - ai_lines: 按AI生成代码行数排序
-    - total_lines: 按总代码行数排序
-    """
-    # Validate parameters
+    """获取按日期区间聚合后的团队排行榜数据。"""
     validate_sort_field(sort, {"ai_ratio", "ai_lines", "total_lines"})
-    validate_year_month(year, month)
+    validate_bounded_date_range(start_date, end_date)
 
-    # Convert repo_id=-1 to None for service layer
     repo_id_param = None if repo_id == -1 else repo_id
 
     try:
@@ -47,8 +40,8 @@ def get_department_leaderboard_endpoint(
             parent_id=parent_id,
             level=level,
             sort=sort,
-            year=year,
-            month=month,
+            start_date=start_date,
+            end_date=end_date,
             page=page,
             page_size=page_size,
         )
@@ -64,25 +57,17 @@ def get_user_leaderboard_endpoint(
     repo_id: int = Query(-1, description="仓库ID，-1表示所有仓库"),
     department_id: int | None = Query(None, description="部门ID"),
     sort: str = Query("ai_ratio", description="排序字段"),
-    year: int = Query(..., description="查询年份"),
-    month: int = Query(..., ge=1, le=12, description="查询月份"),
+    start_date: date = Query(..., description="开始日期，格式 YYYY-MM-DD"),
+    end_date: date = Query(..., description="结束日期，格式 YYYY-MM-DD"),
     search: str | None = Query(None, description="搜索关键词"),
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """获取个人排行榜数据。
-
-    返回指定月份的个人排行榜，支持按不同字段排序：
-    - ai_ratio: 按AI生成代码占比排序
-    - ai_lines: 按AI生成代码行数排序
-    - total_lines: 按总代码行数排序
-    """
-    # Validate parameters
+    """获取按日期区间聚合后的个人排行榜数据。"""
     validate_sort_field(sort, {"ai_ratio", "ai_lines", "total_lines"})
-    validate_year_month(year, month)
+    validate_bounded_date_range(start_date, end_date)
 
-    # Convert repo_id=-1 to None for service layer
     repo_id_param = None if repo_id == -1 else repo_id
 
     try:
@@ -91,8 +76,8 @@ def get_user_leaderboard_endpoint(
             repo_id=repo_id_param,
             department_id=department_id,
             sort=sort,
-            year=year,
-            month=month,
+            start_date=start_date,
+            end_date=end_date,
             search=search,
             page=page,
             page_size=page_size,

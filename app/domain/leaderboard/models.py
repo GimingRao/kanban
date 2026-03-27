@@ -62,11 +62,18 @@ class PaginationInfo(BaseModel):
     total_pages: int
 
 
+class PeriodInfo(BaseModel):
+    """时间区间信息。"""
+
+    start_date: str
+    end_date: str
+
+
 class DepartmentLeaderboardResponse(BaseModel):
     """Department leaderboard response."""
 
     view: str
-    period: str
+    period: PeriodInfo
     sort: str
     items: list[DepartmentLeaderboardItem]
     pagination: PaginationInfo
@@ -76,7 +83,7 @@ class UserLeaderboardResponse(BaseModel):
     """User leaderboard response."""
 
     view: str
-    period: str
+    period: PeriodInfo
     sort: str
     items: list[UserLeaderboardItem]
     pagination: PaginationInfo

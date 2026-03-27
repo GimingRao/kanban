@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
-
 from app.api import create_app
 from app.core.db import Base
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
@@ -89,7 +88,10 @@ def _seed_base_data(db_session: Session) -> dict[str, int]:
 def test_users_search_match_name(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
-    response = client.get("/leaderboards/users", params={"year": 2026, "month": 2, "search": "Alice"})
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "search": "Alice"},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -101,7 +103,10 @@ def test_users_search_match_name(client: TestClient, db_session: Session) -> Non
 def test_users_search_match_git_name(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
-    response = client.get("/leaderboards/users", params={"year": 2026, "month": 2, "search": "delta_"})
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "search": "delta_"},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -112,8 +117,14 @@ def test_users_search_match_git_name(client: TestClient, db_session: Session) ->
 def test_users_empty_search_equals_no_search(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
-    base_resp = client.get("/leaderboards/users", params={"year": 2026, "month": 2, "page_size": 50})
-    empty_resp = client.get("/leaderboards/users", params={"year": 2026, "month": 2, "search": "   ", "page_size": 50})
+    base_resp = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "page_size": 50},
+    )
+    empty_resp = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "search": "   ", "page_size": 50},
+    )
 
     assert base_resp.status_code == 200
     assert empty_resp.status_code == 200
@@ -128,7 +139,10 @@ def test_users_empty_search_equals_no_search(client: TestClient, db_session: Ses
 def test_users_exclude_zero_total_lines(client: TestClient, db_session: Session) -> None:
     seeded = _seed_base_data(db_session)
 
-    response = client.get("/leaderboards/users", params={"year": 2026, "month": 2, "page_size": 50})
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "page_size": 50},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -139,7 +153,10 @@ def test_users_exclude_zero_total_lines(client: TestClient, db_session: Session)
 def test_departments_exclude_zero_total_lines(client: TestClient, db_session: Session) -> None:
     seeded = _seed_base_data(db_session)
 
-    response = client.get("/leaderboards/departments", params={"year": 2026, "month": 2, "page_size": 50})
+    response = client.get(
+        "/leaderboards/departments",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "page_size": 50},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -150,7 +167,10 @@ def test_departments_exclude_zero_total_lines(client: TestClient, db_session: Se
 def test_users_pagination_fields_and_rank_offset(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
-    response = client.get("/leaderboards/users", params={"year": 2026, "month": 2, "sort": "total_lines", "page": 2, "page_size": 2})
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "sort": "total_lines", "page": 2, "page_size": 2},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -163,7 +183,10 @@ def test_users_pagination_fields_and_rank_offset(client: TestClient, db_session:
 def test_departments_pagination_fields_and_rank_offset(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
-    response = client.get("/leaderboards/departments", params={"year": 2026, "month": 2, "sort": "total_lines", "page": 2, "page_size": 1})
+    response = client.get(
+        "/leaderboards/departments",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "sort": "total_lines", "page": 2, "page_size": 1},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -200,7 +223,10 @@ def test_departments_level2_includes_direct_child_department_users(client: TestC
     )
     db_session.commit()
 
-    response = client.get("/leaderboards/departments", params={"year": 2026, "month": 2, "level": 2, "sort": "total_lines", "page_size": 50})
+    response = client.get(
+        "/leaderboards/departments",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "level": 2, "sort": "total_lines", "page_size": 50},
+    )
 
     assert response.status_code == 200
     data = response.json()
@@ -248,7 +274,10 @@ def test_departments_level2_sums_direct_and_direct_child_users(client: TestClien
     )
     db_session.commit()
 
-    response = client.get("/leaderboards/departments", params={"year": 2026, "month": 2, "level": 2, "sort": "total_lines", "page_size": 50})
+    response = client.get(
+        "/leaderboards/departments",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "level": 2, "sort": "total_lines", "page_size": 50},
+    )
 
     assert response.status_code == 200
     data = response.json()
@@ -300,7 +329,10 @@ def test_departments_level3_includes_direct_child_department_users(client: TestC
     )
     db_session.commit()
 
-    response = client.get("/leaderboards/departments", params={"year": 2026, "month": 2, "level": 3, "sort": "total_lines", "page_size": 50})
+    response = client.get(
+        "/leaderboards/departments",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "level": 3, "sort": "total_lines", "page_size": 50},
+    )
 
     assert response.status_code == 200
     data = response.json()
@@ -314,9 +346,85 @@ def test_departments_level3_includes_direct_child_department_users(client: TestC
 def test_users_sort_by_ai_ratio_desc(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
-    response = client.get("/leaderboards/users", params={"year": 2026, "month": 2, "sort": "ai_ratio", "page_size": 50})
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "sort": "ai_ratio", "page_size": 50},
+    )
     assert response.status_code == 200
     data = response.json()
 
     ratios = [item["metrics"]["ai_ratio"] for item in data["items"]]
     assert ratios == sorted(ratios, reverse=True)
+
+
+def test_users_leaderboard_aggregates_within_date_range(client: TestClient, db_session: Session) -> None:
+    repo = Repo(repo_key="repo-range", name="Repo Range", web_url="https://example.com/repo-range")
+    dept = Department(name="Dept Range", parent_id=None, path="/10")
+    user = User(git_name="range-user", name="Range User", department_id=None)
+    db_session.add_all([repo, dept, user])
+    db_session.flush()
+    user.department_id = dept.id
+
+    db_session.add_all(
+        [
+            DailyStat(repo_id=repo.id, user_id=user.id, day=date(2026, 3, 1), added=10, commits_count=1),
+            DailyStat(repo_id=repo.id, user_id=user.id, day=date(2026, 3, 5), added=20, commits_count=1),
+            DailyStat(repo_id=repo.id, user_id=user.id, day=date(2026, 3, 6), added=999, commits_count=1),
+        ]
+    )
+    db_session.add_all(
+        [
+            CommitStat(repo_id=repo.id, user_id=user.id, commit_url="range-1", patch_fingerprint="range-fp-1", committed_at=datetime(2026, 3, 1, 10, 0, 0), additions=10, files_changed=1, message="range 1", ai_generated_lines=4),
+            CommitStat(repo_id=repo.id, user_id=user.id, commit_url="range-2", patch_fingerprint="range-fp-2", committed_at=datetime(2026, 3, 5, 10, 0, 0), additions=20, files_changed=1, message="range 2", ai_generated_lines=8),
+            CommitStat(repo_id=repo.id, user_id=user.id, commit_url="range-3", patch_fingerprint="range-fp-3", committed_at=datetime(2026, 3, 6, 10, 0, 0), additions=999, files_changed=1, message="range 3", ai_generated_lines=999),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-03-01", "end_date": "2026-03-05", "page_size": 50},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["period"] == {"start_date": "2026-03-01", "end_date": "2026-03-05"}
+    assert data["items"][0]["metrics"]["total_lines"] == 30
+    assert data["items"][0]["metrics"]["ai_lines"] == 12
+
+
+def test_leaderboards_reject_invalid_date_range(client: TestClient, db_session: Session) -> None:
+    _seed_base_data(db_session)
+
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-03-10", "end_date": "2026-03-05"},
+    )
+
+    assert response.status_code == 400
+    assert "must be before or equal to end_date" in response.json()["detail"]
+
+
+def test_leaderboards_reject_future_end_date(client: TestClient, db_session: Session) -> None:
+    _seed_base_data(db_session)
+
+    response = client.get(
+        "/leaderboards/departments",
+        params={"start_date": "2026-03-01", "end_date": "2026-03-27"},
+    )
+
+    assert response.status_code == 400
+    assert "cannot be later than today" in response.json()["detail"]
+
+
+def test_leaderboards_reject_too_large_date_range(client: TestClient, db_session: Session) -> None:
+    _seed_base_data(db_session)
+
+    response = client.get(
+        "/leaderboards/departments",
+        params={"start_date": "2025-12-01", "end_date": "2026-03-26"},
+    )
+
+    assert response.status_code == 400
+    assert "cannot exceed 93 days" in response.json()["detail"]
+

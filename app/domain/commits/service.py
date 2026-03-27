@@ -1,7 +1,8 @@
 """Commits domain service."""
 
-from datetime import date
-from typing import Any
+from __future__ import annotations
+
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -12,56 +13,34 @@ def get_commits_by_department(
     session: Session,
     repo_id: int,
     department_id: int,
-    year: int,
-    month: int,
+    start_date: date,
+    end_date: date,
     page: int,
     page_size: int,
 ) -> models.CommitsResponse:
-    """Get commits by department for a specific month with pagination.
+    """按指定日期区间获取部门提交明细。"""
+    # 查询层使用左闭右开的时间窗口，这里将包含结束日的接口语义转换为半开区间。
+    query_end_date = end_date + timedelta(days=1)
 
-    Args:
-        session: Database session
-        repo_id: Repository ID (-1 for all repositories)
-        department_id: Department ID (-1 for unassigned users)
-        year: Year for filtering commits
-        month: Month for filtering commits (1-12)
-        page: Page number (1-indexed)
-        page_size: Number of items per page
-
-    Returns:
-        CommitsResponse with paginated commit items
-    """
-    # Calculate date range for the specified month
-    start_date = date(year, month, 1)
-
-    # Calculate the first day of the next month
-    if month == 12:
-        end_date = date(year + 1, 1, 1)
-    else:
-        end_date = date(year, month + 1, 1)
-
-    # Query commits
     result = queries.get_commits_by_department(
         session=session,
         repo_id=repo_id,
         department_id=department_id,
         start_date=start_date,
-        end_date=end_date,
+        end_date=query_end_date,
         page=page,
         page_size=page_size,
     )
 
-    # Calculate total pages
     total = result["total"]
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
 
-    # Build period string
-    period = f"{year}-{month:02d}"
-
-    # Build response
     return models.CommitsResponse(
         view="department",
-        period=period,
+        period=models.PeriodInfo(
+            start_date=start_date.isoformat(),
+            end_date=end_date.isoformat(),
+        ),
         pagination=models.PaginationInfo(
             total=total,
             page=page,
@@ -76,56 +55,34 @@ def get_commits_by_repo(
     session: Session,
     repo_id: int,
     department_id: int | None,
-    year: int,
-    month: int,
+    start_date: date,
+    end_date: date,
     page: int,
     page_size: int,
 ) -> models.CommitsResponse:
-    """Get commits by repository for a specific month with pagination.
+    """按指定日期区间获取仓库提交明细。"""
+    # 查询层使用左闭右开的时间窗口，这里将包含结束日的接口语义转换为半开区间。
+    query_end_date = end_date + timedelta(days=1)
 
-    Args:
-        session: Database session
-        repo_id: Repository ID to filter by
-        department_id: Optional department ID for additional filtering (-1 for unassigned users, None for all)
-        year: Year for filtering commits
-        month: Month for filtering commits (1-12)
-        page: Page number (1-indexed)
-        page_size: Number of items per page
-
-    Returns:
-        CommitsResponse with paginated commit items
-    """
-    # Calculate date range for the specified month
-    start_date = date(year, month, 1)
-
-    # Calculate the first day of the next month
-    if month == 12:
-        end_date = date(year + 1, 1, 1)
-    else:
-        end_date = date(year, month + 1, 1)
-
-    # Query commits
     result = queries.get_commits_by_repo(
         session=session,
         repo_id=repo_id,
         department_id=department_id,
         start_date=start_date,
-        end_date=end_date,
+        end_date=query_end_date,
         page=page,
         page_size=page_size,
     )
 
-    # Calculate total pages
     total = result["total"]
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
 
-    # Build period string
-    period = f"{year}-{month:02d}"
-
-    # Build response
     return models.CommitsResponse(
         view="repo",
-        period=period,
+        period=models.PeriodInfo(
+            start_date=start_date.isoformat(),
+            end_date=end_date.isoformat(),
+        ),
         pagination=models.PaginationInfo(
             total=total,
             page=page,
@@ -140,56 +97,34 @@ def get_commits_by_user(
     session: Session,
     repo_id: int,
     user_id: int,
-    year: int,
-    month: int,
+    start_date: date,
+    end_date: date,
     page: int,
     page_size: int,
 ) -> models.CommitsResponse:
-    """Get commits by user for a specific month with pagination.
+    """按指定日期区间获取个人提交明细。"""
+    # 查询层使用左闭右开的时间窗口，这里将包含结束日的接口语义转换为半开区间。
+    query_end_date = end_date + timedelta(days=1)
 
-    Args:
-        session: Database session
-        repo_id: Repository ID (-1 for all repositories)
-        user_id: User ID to filter by
-        year: Year for filtering commits
-        month: Month for filtering commits (1-12)
-        page: Page number (1-indexed)
-        page_size: Number of items per page
-
-    Returns:
-        CommitsResponse with paginated commit items
-    """
-    # Calculate date range for specified month
-    start_date = date(year, month, 1)
-
-    # Calculate first day of next month
-    if month == 12:
-        end_date = date(year + 1, 1, 1)
-    else:
-        end_date = date(year, month + 1, 1)
-
-    # Query commits
     result = queries.get_commits_by_user(
         session=session,
         repo_id=repo_id,
         user_id=user_id,
         start_date=start_date,
-        end_date=end_date,
+        end_date=query_end_date,
         page=page,
         page_size=page_size,
     )
 
-    # Calculate total pages
     total = result["total"]
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
 
-    # Build period string
-    period = f"{year}-{month:02d}"
-
-    # Build response
     return models.CommitsResponse(
         view="user",
-        period=period,
+        period=models.PeriodInfo(
+            start_date=start_date.isoformat(),
+            end_date=end_date.isoformat(),
+        ),
         pagination=models.PaginationInfo(
             total=total,
             page=page,

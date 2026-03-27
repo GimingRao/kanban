@@ -63,11 +63,9 @@ def validate_date_range(
     Raises:
         HTTPException: If date range is invalid (status 400)
     """
-    # Validate individual year/month values
     validate_year_month(start_year, start_month)
     validate_year_month(end_year, end_month)
 
-    # Validate end date is not before start date
     if (start_year, start_month) > (end_year, end_month):
         raise HTTPException(
             status_code=400,
@@ -76,8 +74,17 @@ def validate_date_range(
 
 
 def validate_real_date_range(start_date: date, end_date: date) -> None:
-    """验证真实日期区间是否合法。"""
-    # 结束日期不能晚于今天，且开始日期不能晚于结束日期。
+    """校验真实日期区间是否合法。"""
+    _validate_real_date_range(start_date, end_date, max_days=93)
+
+
+def validate_bounded_date_range(start_date: date, end_date: date, max_days: int = 93) -> None:
+    """校验带跨度限制的真实日期区间是否合法。"""
+    _validate_real_date_range(start_date, end_date, max_days=max_days)
+
+
+def _validate_real_date_range(start_date: date, end_date: date, max_days: int) -> None:
+    """统一校验日期先后关系、未来日期和最大跨度。"""
     today = date.today()
     if start_date > end_date:
         raise HTTPException(
@@ -88,4 +95,11 @@ def validate_real_date_range(start_date: date, end_date: date) -> None:
         raise HTTPException(
             status_code=400,
             detail=f"end_date ({end_date.isoformat()}) cannot be later than today ({today.isoformat()})",
+        )
+
+    span_days = (end_date - start_date).days + 1
+    if span_days > max_days:
+        raise HTTPException(
+            status_code=400,
+            detail=f"date range cannot exceed {max_days} days, got {span_days} days",
         )

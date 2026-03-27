@@ -66,10 +66,17 @@ class PaginationInfo(BaseModel):
     total_pages: int
 
 
+class PeriodInfo(BaseModel):
+    """时间区间信息。"""
+
+    start_date: str
+    end_date: str
+
+
 class CommitsResponse(BaseModel):
     """Commits response."""
 
     view: str
-    period: str
+    period: PeriodInfo
     pagination: PaginationInfo
     items: list[CommitItem]

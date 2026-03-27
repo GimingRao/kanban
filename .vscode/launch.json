@@ -10,7 +10,7 @@
             "request": "launch",
             "program": "${file}",
             "args": [
-                "--user-access-token", "u-dVIy6byl593Uex7MnNxEKLlhn0L4ghMhroayERMw07Tw"
+                //"--user-access-token", "u-dVIy6byl593Uex7MnNxEKLlhn0L4ghMhroayERMw07Tw"
                 // 可以继续添加其他参数，例如:
                 // "--dept-name", "产品研发中心",
                 // "--config", "部门结构.xlsx"
