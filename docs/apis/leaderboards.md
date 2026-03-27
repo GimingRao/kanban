@@ -12,13 +12,14 @@
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `repo_id` | integer | No | 仓库ID，`-1` 表示所有仓库，默认 `-1` |
-| `parent_id` | integer | No | 父部门ID，用于筛选子部门 |
+| `repo_id` | integer | No | 仓库 ID，`-1` 表示所有仓库，默认 `-1` |
+| `parent_id` | integer | No | 父部门 ID，用于筛选子部门 |
 | `level` | integer | No | 部门层级深度 |
 | `sort` | string | No | 排序字段，默认 `ai_ratio` |
-| `year` | integer | Yes | 查询年份 |
-| `month` | integer | Yes | 查询月份（1-12） |
-| `limit` | integer | No | 返回结果数量，默认 20，最大 100 |
+| `start_date` | date | Yes | 开始日期，格式 `YYYY-MM-DD` |
+| `end_date` | date | Yes | 结束日期，格式 `YYYY-MM-DD` |
+| `page` | integer | No | 页码，默认 `1` |
+| `page_size` | integer | No | 每页数量，默认 `20`，最大 `100` |
 
 ### sort 可选值
 
@@ -33,7 +34,10 @@
 ```json
 {
   "view": "department",
-  "period": "2026-02",
+  "period": {
+    "start_date": "2026-02-01",
+    "end_date": "2026-02-28"
+  },
   "sort": "ai_ratio",
   "items": [
     {
@@ -51,7 +55,13 @@
         "ai_ratio": 0.24
       }
     }
-  ]
+  ],
+  "pagination": {
+    "total": 1,
+    "page": 1,
+    "page_size": 20,
+    "total_pages": 1
+  }
 }
 ```
 
@@ -71,12 +81,14 @@
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `repo_id` | integer | No | 仓库ID，`-1` 表示所有仓库，默认 `-1` |
-| `department_id` | integer | No | 部门ID，用于筛选部门内用户 |
+| `repo_id` | integer | No | 仓库 ID，`-1` 表示所有仓库，默认 `-1` |
+| `department_id` | integer | No | 部门 ID，筛选该部门及其所有子部门 |
 | `sort` | string | No | 排序字段，默认 `ai_ratio` |
-| `year` | integer | Yes | 查询年份 |
-| `month` | integer | Yes | 查询月份（1-12） |
-| `limit` | integer | No | 返回结果数量，默认 20，最大 100 |
+| `start_date` | date | Yes | 开始日期，格式 `YYYY-MM-DD` |
+| `end_date` | date | Yes | 结束日期，格式 `YYYY-MM-DD` |
+| `search` | string | No | 兼容旧版的姓名/用户名搜索关键词 |
+| `page` | integer | No | 页码，默认 `1` |
+| `page_size` | integer | No | 每页数量，默认 `20`，最大 `100` |
 
 ### sort 可选值
 
@@ -91,16 +103,18 @@
 ```json
 {
   "view": "user",
-  "period": "2026-02",
+  "period": {
+    "start_date": "2026-02-01",
+    "end_date": "2026-02-28"
+  },
   "sort": "ai_ratio",
   "items": [
     {
       "rank": 1,
       "user": {
         "id": 1001,
-        "gitlab_user_id": 12345,
-        "name": "Alice",
-        "username": "alice",
+        "name": "Alice Chen",
+        "git_name": "alice",
         "department": {
           "id": 2,
           "name": "Platform"
@@ -113,7 +127,13 @@
         "ai_ratio": 0.23
       }
     }
-  ]
+  ],
+  "pagination": {
+    "total": 1,
+    "page": 1,
+    "page_size": 20,
+    "total_pages": 1
+  }
 }
 ```
 
@@ -141,9 +161,8 @@
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | integer | 内部用户 ID |
-| `gitlab_user_id` | integer | GitLab 用户 ID |
 | `name` | string | 用户姓名 |
-| `username` | string | 用户名 |
+| `git_name` | string | Git 用户名 |
 | `department` | object | 所属部门信息 |
 
 ### 指标信息 (metrics)
@@ -162,10 +181,10 @@
 ### 数据口径
 
 - 仅统计新增代码行数（additions）
-- `total_lines` = 当月新增代码总行数
+- `total_lines` = 统计区间内新增代码总行数
 - `ai_lines` = AI 生成的代码行数
-- `ai_ratio` = ai_lines / total_lines
-- `human_lines` = total_lines - ai_lines
+- `ai_ratio` = `ai_lines / total_lines`
+- `human_lines` = `total_lines - ai_lines`
 
 ### 排名规则
 

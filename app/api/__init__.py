@@ -14,6 +14,7 @@ from .leaderboards import router as leaderboards_router
 from .mcp import router as mcp_router
 from .mcpcatalog import router as mcpcatalog_router
 from .metrics import router as metrics_router
+from .reports import router as reports_router
 from .routes import router
 from .routes import router as main_router
 from .skills import router as skills_router
@@ -35,6 +36,7 @@ def create_app(*, require_auth: bool = False, app_kwargs: dict[str, Any] | None 
     app.include_router(commit_ingest_router)
     app.include_router(department_metrics_router)
     app.include_router(leaderboards_router)
+    app.include_router(reports_router)
     app.include_router(metrics_router)
     app.include_router(commits_router)
     app.include_router(skills_router, prefix="/api/v1")

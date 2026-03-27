@@ -1,8 +1,9 @@
-"""Tests for leaderboard API pagination/search behavior."""
+"""Tests for leaderboard API pagination and department filtering behavior."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
@@ -19,6 +20,8 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engin
 
 @pytest.fixture
 def db_session() -> Session:
+    Path("test_leaderboards.db").unlink(missing_ok=True)
+    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     session = TestingSessionLocal()
     try:
@@ -26,6 +29,7 @@ def db_session() -> Session:
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
+        Path("test_leaderboards.db").unlink(missing_ok=True)
 
 
 @pytest.fixture
@@ -112,6 +116,113 @@ def test_users_search_match_git_name(client: TestClient, db_session: Session) ->
 
     assert data["pagination"]["total"] == 1
     assert data["items"][0]["user"]["git_name"] == "delta_x"
+
+
+def test_users_department_filter_includes_descendants(client: TestClient, db_session: Session) -> None:
+    repo = Repo(repo_key="repo-dept-tree", name="Repo Dept Tree", web_url="https://example.com/repo-dept-tree")
+    db_session.add(repo)
+    db_session.flush()
+
+    root = Department(name="Root Dept", parent_id=None, path="100/")
+    db_session.add(root)
+    db_session.flush()
+
+    child = Department(name="Child Dept", parent_id=root.id, path=f"{root.path}101/")
+    grandchild = Department(name="Grandchild Dept", parent_id=child.id, path=f"{child.path}102/")
+    other = Department(name="Other Dept", parent_id=None, path="200/")
+    db_session.add_all([child, grandchild, other])
+    db_session.flush()
+
+    root_user = User(git_name="root-user", name="Root User", department_id=root.id)
+    child_user = User(git_name="child-user", name="Child User", department_id=child.id)
+    grandchild_user = User(git_name="grandchild-user", name="Grandchild User", department_id=grandchild.id)
+    other_user = User(git_name="other-user", name="Other User", department_id=other.id)
+    db_session.add_all([root_user, child_user, grandchild_user, other_user])
+    db_session.flush()
+
+    target_day = date(2026, 2, 10)
+    db_session.add_all(
+        [
+            DailyStat(repo_id=repo.id, user_id=root_user.id, day=target_day, added=30, commits_count=1),
+            DailyStat(repo_id=repo.id, user_id=child_user.id, day=target_day, added=20, commits_count=1),
+            DailyStat(repo_id=repo.id, user_id=grandchild_user.id, day=target_day, added=10, commits_count=1),
+            DailyStat(repo_id=repo.id, user_id=other_user.id, day=target_day, added=40, commits_count=1),
+        ]
+    )
+    db_session.add_all(
+        [
+            CommitStat(repo_id=repo.id, user_id=root_user.id, commit_url="dept-tree-1", patch_fingerprint="dept-tree-fp-1", committed_at=datetime(2026, 2, 10, 10, 0, 0), additions=30, files_changed=1, message="root", ai_generated_lines=15),
+            CommitStat(repo_id=repo.id, user_id=child_user.id, commit_url="dept-tree-2", patch_fingerprint="dept-tree-fp-2", committed_at=datetime(2026, 2, 10, 11, 0, 0), additions=20, files_changed=1, message="child", ai_generated_lines=8),
+            CommitStat(repo_id=repo.id, user_id=grandchild_user.id, commit_url="dept-tree-3", patch_fingerprint="dept-tree-fp-3", committed_at=datetime(2026, 2, 10, 12, 0, 0), additions=10, files_changed=1, message="grandchild", ai_generated_lines=4),
+            CommitStat(repo_id=repo.id, user_id=other_user.id, commit_url="dept-tree-4", patch_fingerprint="dept-tree-fp-4", committed_at=datetime(2026, 2, 10, 13, 0, 0), additions=40, files_changed=1, message="other", ai_generated_lines=20),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/leaderboards/users",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28", "department_id": root.id, "page_size": 50},
+    )
+    assert response.status_code == 200
+
+    data = response.json()
+    user_ids = [item["user"]["id"] for item in data["items"]]
+
+    assert data["pagination"]["total"] == 3
+    assert root_user.id in user_ids
+    assert child_user.id in user_ids
+    assert grandchild_user.id in user_ids
+    assert other_user.id not in user_ids
+
+
+def test_users_department_filter_can_be_combined_with_search_compatibly(client: TestClient, db_session: Session) -> None:
+    repo = Repo(repo_key="repo-dept-search", name="Repo Dept Search", web_url="https://example.com/repo-dept-search")
+    db_session.add(repo)
+    db_session.flush()
+
+    dept = Department(name="Search Dept", parent_id=None, path="300/")
+    other_dept = Department(name="Other Search Dept", parent_id=None, path="400/")
+    db_session.add_all([dept, other_dept])
+    db_session.flush()
+
+    matched_user = User(git_name="search-target", name="Search Target", department_id=dept.id)
+    non_matched_user = User(git_name="search-other", name="Search Other", department_id=dept.id)
+    outside_user = User(git_name="search-outside", name="Search Outside", department_id=other_dept.id)
+    db_session.add_all([matched_user, non_matched_user, outside_user])
+    db_session.flush()
+
+    target_day = date(2026, 2, 11)
+    db_session.add_all(
+        [
+            DailyStat(repo_id=repo.id, user_id=matched_user.id, day=target_day, added=50, commits_count=1),
+            DailyStat(repo_id=repo.id, user_id=non_matched_user.id, day=target_day, added=40, commits_count=1),
+            DailyStat(repo_id=repo.id, user_id=outside_user.id, day=target_day, added=30, commits_count=1),
+        ]
+    )
+    db_session.add_all(
+        [
+            CommitStat(repo_id=repo.id, user_id=matched_user.id, commit_url="dept-search-1", patch_fingerprint="dept-search-fp-1", committed_at=datetime(2026, 2, 11, 10, 0, 0), additions=50, files_changed=1, message="match", ai_generated_lines=25),
+            CommitStat(repo_id=repo.id, user_id=non_matched_user.id, commit_url="dept-search-2", patch_fingerprint="dept-search-fp-2", committed_at=datetime(2026, 2, 11, 11, 0, 0), additions=40, files_changed=1, message="other", ai_generated_lines=20),
+            CommitStat(repo_id=repo.id, user_id=outside_user.id, commit_url="dept-search-3", patch_fingerprint="dept-search-fp-3", committed_at=datetime(2026, 2, 11, 12, 0, 0), additions=30, files_changed=1, message="outside", ai_generated_lines=15),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/leaderboards/users",
+        params={
+            "start_date": "2026-02-01",
+            "end_date": "2026-02-28",
+            "department_id": dept.id,
+            "search": "Target",
+            "page_size": 50,
+        },
+    )
+    assert response.status_code == 200
+
+    data = response.json()
+    assert data["pagination"]["total"] == 1
+    assert data["items"][0]["user"]["id"] == matched_user.id
 
 
 def test_users_empty_search_equals_no_search(client: TestClient, db_session: Session) -> None:
@@ -427,4 +538,3 @@ def test_leaderboards_reject_too_large_date_range(client: TestClient, db_session
 
     assert response.status_code == 400
     assert "cannot exceed 93 days" in response.json()["detail"]
-
