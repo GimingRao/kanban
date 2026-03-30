@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+
 
 # 使用 Python 3.12 slim 基础镜像
 FROM python:3.12-slim
