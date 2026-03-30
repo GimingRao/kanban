@@ -4,6 +4,7 @@ gitlab:
 repos:
   - key: group/demo-repo
     web_url: http://gitlab.example.com/group/demo-repo.git
+    web_url_pattern: ""
     token: replace-with-your-gitlab-token
 
 kafka:

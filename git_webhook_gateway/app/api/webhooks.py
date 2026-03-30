@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+import re
+from dataclasses import dataclass
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
 
-from git_webhook_gateway.app.core.config import GatewaySettings
+from git_webhook_gateway.app.core.config import GatewaySettings, RepoSettings
 from git_webhook_gateway.app.core.error_archive import archive_webhook_error
 from git_webhook_gateway.app.services.delivery import KafkaDeliveryError, KafkaEventProducer
 from git_webhook_gateway.app.services.event_builder import (
@@ -21,6 +23,15 @@ from git_webhook_gateway.app.utils import Normalizer
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class MatchedRepoContext:
+    """保存仓库匹配结果以及本次请求应使用的仓库标识。"""
+
+    settings: RepoSettings
+    repo_key: str
+    repo_url: str
+
+
 def _build_error_log_context(request: Request, payload: object | None = None) -> dict[str, object]:
     """构建 webhook 异常日志上下文，便于排查容器内外的请求问题。"""
     return {
@@ -29,6 +40,37 @@ def _build_error_log_context(request: Request, payload: object | None = None) ->
         "client": request.client.host if request.client else "",
         "payload": payload,
     }
+
+
+def _match_repo_context(project_web_url: str, repo_by_url: dict[str, RepoSettings], repos: list[RepoSettings]) -> MatchedRepoContext | None:
+    """先按精确 URL 匹配仓库，未命中时再使用正则规则兜底。"""
+    normalized_project_url = Normalizer.repo_url(project_web_url) or ""
+    if not normalized_project_url:
+        return None
+
+    exact_repo = repo_by_url.get(normalized_project_url)
+    if exact_repo is not None:
+        return MatchedRepoContext(
+            settings=exact_repo,
+            repo_key=exact_repo.key,
+            repo_url=Normalizer.repo_url(exact_repo.web_url) or exact_repo.web_url,
+        )
+
+    for repo in repos:
+        pattern = Normalizer.optional_string(repo.web_url_pattern)
+        if not pattern:
+            continue
+        if re.fullmatch(pattern, normalized_project_url):
+            fallback_repo_key = Normalizer.repo_key_from_url(normalized_project_url)
+            if not fallback_repo_key:
+                continue
+            return MatchedRepoContext(
+                settings=repo,
+                repo_key=fallback_repo_key,
+                repo_url=normalized_project_url,
+            )
+
+    return None
 
 
 def build_router(settings: GatewaySettings) -> APIRouter:
@@ -59,29 +101,30 @@ def build_router(settings: GatewaySettings) -> APIRouter:
 
             headers = {key: value for key, value in request.headers.items()}
             context = extract_push_context(headers, payload)
-            repo_settings = repo_by_url.get(Normalizer.repo_url(context.project_web_url) or "")
-            if repo_settings is None:
+            matched_repo = _match_repo_context(context.project_web_url, repo_by_url, settings.repos)
+            if matched_repo is None:
                 raise HTTPException(status_code=404, detail="Repo not configured")
 
-            gitlab_service = GitLabService(repo_web_url=repo_settings.web_url, token=repo_settings.token)
+            repo_settings = matched_repo.settings
+            gitlab_service = GitLabService(repo_web_url=matched_repo.repo_url, token=repo_settings.token)
             commit_shas = resolve_commit_shas(context, gitlab_service)
             if not commit_shas:
                 return {"received": 0, "queued": 0, "skipped": 0}
 
             # 先用主服务的 exists 接口做批量查重，避免重复拉取 diff 和重复入库。
-            commit_urls = [build_commit_url(repo_settings.web_url, commit_sha) for commit_sha in commit_shas]
+            commit_urls = [build_commit_url(matched_repo.repo_url, commit_sha) for commit_sha in commit_shas]
             existing_commit_urls: set[str] = set()
             try:
                 existing_commit_urls = main_service_client.check_existing_commit_urls(commit_urls)
             except MainServiceError:
                 logger.warning(
                     "Main service exists api is unavailable, continue without pre-dedup repo=%s delivery_id=%s",
-                    repo_settings.key,
+                    matched_repo.repo_key,
                     context.delivery_id,
                 )
 
             filtered_commit_shas = filter_existing_commit_shas(
-                repo_url=repo_settings.web_url,
+                repo_url=matched_repo.repo_url,
                 commit_shas=commit_shas,
                 existing_commit_urls=existing_commit_urls,
             )
@@ -89,8 +132,8 @@ def build_router(settings: GatewaySettings) -> APIRouter:
                 return {"received": len(commit_shas), "queued": 0, "skipped": len(commit_shas)}
 
             events = build_commit_events(
-                repo_key=repo_settings.key,
-                repo_url=repo_settings.web_url,
+                repo_key=matched_repo.repo_key,
+                repo_url=matched_repo.repo_url,
                 delivery_id=context.delivery_id,
                 commit_shas=filtered_commit_shas,
                 gitlab_service=gitlab_service,

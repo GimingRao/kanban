@@ -339,6 +339,14 @@ def test_normalize_repo_url_handles_git_suffix_and_trailing_slash() -> None:
     assert Normalizer.repo_url("http://172.16.0.9:30000/comm-plat/handle-data/") == "http://172.16.0.9:30000/comm-plat/handle-data"
 
 
+def test_repo_key_from_url_strips_host_and_port() -> None:
+    """验证仓库 Key 会从 URL 路径部分提取，不包含主机和端口。"""
+    assert (
+        Normalizer.repo_key_from_url("http://172.16.0.13:30000/embeded/wireless/station/rh570/formal/zigbee/mcu/stable")
+        == "embeded/wireless/station/rh570/formal/zigbee/mcu/stable"
+    )
+
+
 def test_receive_push_skips_kafka_send_when_events_are_empty(monkeypatch) -> None:
     """验证当所有提交都被过滤后，网关不会发送空消息。"""
 
@@ -659,6 +667,76 @@ def test_receive_push_archives_error_to_daily_jsonl(monkeypatch, tmp_path) -> No
     assert archived_record["status_code"] == 401
     assert archived_record["path"] == "/webhooks/gitlab/push"
     assert archived_record["detail"] == "Invalid webhook token"
+
+
+def test_receive_push_uses_request_repo_url_and_derived_key_for_regex_fallback(monkeypatch) -> None:
+    """验证正则兜底命中时，repo.url 取请求值，repo.key 从请求 URL 路径推导。"""
+
+    class _FakeKafkaProducer:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def publish_commit_events(self, events) -> dict[str, int]:
+            return {"queued": len(events)}
+
+    captured: dict[str, object] = {}
+
+    class _FakeGitLabServiceForRoute:
+        def __init__(self, repo_web_url: str, token: str) -> None:
+            captured["gitlab_repo_web_url"] = repo_web_url
+            captured["gitlab_token"] = token
+
+    def _fake_build_commit_events(**kwargs):
+        captured["repo_key"] = kwargs["repo_key"]
+        captured["repo_url"] = kwargs["repo_url"]
+        captured["commit_shas"] = list(kwargs["commit_shas"])
+        return []
+
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: _FakeKafkaProducer())
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.GitLabService", _FakeGitLabServiceForRoute)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.build_commit_events", _fake_build_commit_events)
+
+    settings = GatewaySettings(
+        gitlab=GitLabSettings(webhook_token="secret"),
+        repos=[
+            RepoSettings(
+                key="regex-fallback",
+                web_url="http://172.16.0.9:30000/placeholder/repo",
+                web_url_pattern=r"^http://172\.16\.0\.13:30000/embeded/.+$",
+                token="gitlab-token",
+            )
+        ],
+        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
+        logging=LoggingSettings(),
+    )
+    app = FastAPI()
+    app.include_router(build_router(settings))
+    client = TestClient(app)
+
+    response = client.post(
+        "/webhooks/gitlab/push",
+        headers={
+            "X-Gitlab-Event": "Push Hook",
+            "X-Gitlab-Token": "secret",
+            "X-Gitlab-Event-UUID": "evt-regex-1",
+        },
+        json={
+            "project": {"web_url": "http://172.16.0.13:30000/embeded/wireless/station/rh570/formal/zigbee/mcu/stable.git"},
+            "ref": "refs/heads/main",
+            "before": "old",
+            "after": "new",
+            "total_commits_count": 1,
+            "commits": [{"id": "abc123"}],
+        },
+    )
+
+    assert response.status_code == 202
+    assert response.json() == {"received": 1, "queued": 0, "skipped": 1}
+    assert captured["gitlab_repo_web_url"] == "http://172.16.0.13:30000/embeded/wireless/station/rh570/formal/zigbee/mcu/stable"
+    assert captured["gitlab_token"] == "gitlab-token"
+    assert captured["repo_url"] == "http://172.16.0.13:30000/embeded/wireless/station/rh570/formal/zigbee/mcu/stable"
+    assert captured["repo_key"] == "embeded/wireless/station/rh570/formal/zigbee/mcu/stable"
+    assert captured["commit_shas"] == ["abc123"]
 
 
 def test_kafka_event_producer_uses_author_email_as_key() -> None:

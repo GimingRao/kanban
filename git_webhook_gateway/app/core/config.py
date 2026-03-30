@@ -24,6 +24,7 @@ class RepoSettings(BaseModel):
 
     key: str
     web_url: str
+    web_url_pattern: str = Field("", description="仓库 URL 的正则兜底匹配规则")
     token: str
     ignore: list[str] = Field(default_factory=list, alias="Ignore", description="仓库级忽略规则，支持类似 .gitignore 的写法")
 
