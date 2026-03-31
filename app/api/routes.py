@@ -9,9 +9,11 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_db_session
+from app.api.validators import validate_real_date_range
 from app.core.models import Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import get_repo_daily_metrics, get_repo_totals, list_repos
+from app.domain.projects import service as projects_service
 from app.domain.users.profile_service import get_user_profile_payload
 from app.domain.users import service as users_service
 
@@ -102,6 +104,49 @@ def api_update_repo_project_name(
         "project_name": repo.project_name,
         "web_url": repo.web_url,
     }
+
+
+@router.get("/projects")
+def api_list_projects(session: Session = Depends(get_db_session)) -> list[dict[str, Any]]:
+    """获取项目详情页使用的项目列表。"""
+    return projects_service.list_projects(session)
+
+
+@router.get("/projects/{project_id}/profile")
+def api_project_profile(
+    project_id: int = Path(..., ge=1),
+    start_date: date = Query(...),
+    end_date: date = Query(...),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    commit_page: int | None = Query(None, ge=1),
+    commit_page_size: int | None = Query(None, ge=1, le=100),
+    ai_page: int | None = Query(None, ge=1),
+    ai_page_size: int | None = Query(None, ge=1, le=100),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """获取项目详情页主接口的聚合数据。"""
+    validate_real_date_range(start_date, end_date)
+    effective_commit_page = commit_page or page
+    effective_commit_page_size = commit_page_size or page_size
+    effective_ai_page = ai_page or page
+    effective_ai_page_size = ai_page_size or page_size
+
+    try:
+        return projects_service.get_project_profile_payload(
+            session,
+            project_id=project_id,
+            start_date=start_date,
+            end_date=end_date,
+            commit_page=effective_commit_page,
+            commit_page_size=effective_commit_page_size,
+            ai_page=effective_ai_page,
+            ai_page_size=effective_ai_page_size,
+        )
+    except ValueError as exc:
+        if str(exc) == "project_not_found":
+            raise HTTPException(status_code=404, detail="Project not found") from exc
+        raise
 
 
 @router.get("/repos/{repo_id}/metrics/daily")

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.models import CommitStat, DailyStat, Department, Repo, User
 from app.domain.departments import service as departments_service
+from app.domain.projects.service import build_project_id
 
 
 def _normalize_group_day(value: Any) -> date:
@@ -32,7 +33,7 @@ def _build_daily_series(
     daily_rows: list[Any],
     ai_rows: list[Any],
 ) -> list[dict[str, Any]]:
-    """将日聚合结果补齐为连续日期序列，便于前端按天绘图。"""
+    """将聚合结果补齐为连续日期序列，便于前端直接绘图。"""
     daily_map = {
         _normalize_group_day(row.day): {
             "total_lines": int(row.total_lines or 0),
@@ -46,14 +47,7 @@ def _build_daily_series(
     trend_data: list[dict[str, Any]] = []
     cursor = start_date
     while cursor < end_date:
-        daily_item = daily_map.get(
-            cursor,
-            {
-                "total_lines": 0,
-                "commits_count": 0,
-                "active_users": 0,
-            },
-        )
+        daily_item = daily_map.get(cursor, {"total_lines": 0, "commits_count": 0, "active_users": 0})
         total_lines = daily_item["total_lines"]
         ai_lines = ai_map.get(cursor, 0)
         trend_data.append(
@@ -81,30 +75,8 @@ def get_department_trend_data(
     start_date: date,
     end_date: date,
 ) -> list[dict[str, Any]]:
-    """按天查询部门趋势数据。
-
-    Args:
-        session: Database session
-        department_id: Department ID (-1 for unassigned users)
-        start_date: Start date for filtering statistics
-        end_date: End date for filtering statistics
-
-    Returns:
-        List of dictionaries containing daily trend data with fields:
-        - year: Year of the data point
-        - month: Month of the data point
-        - day: Day of the data point
-        - date: ISO date string
-        - total_lines: Total lines of code added
-        - ai_lines: AI-generated lines of code
-        - human_lines: Human-written lines of code
-        - commits_count: Total number of commits
-        - active_users: Number of active users
-        - workdays: Whether the day is a workday (1/0)
-    """
-    # 获取部门及其子部门下的用户范围，后续所有趋势查询共用这一批用户。
+    """按天查询部门趋势数据。"""
     user_ids = _get_department_user_ids(session, department_id)
-
     if not user_ids:
         return []
 
@@ -152,27 +124,7 @@ def get_repo_trend_data(
     start_date: date,
     end_date: date,
 ) -> list[dict[str, Any]]:
-    """按天查询仓库趋势数据。
-
-    Args:
-        session: Database session
-        repo_id: Repository ID (-1 for all repositories)
-        start_date: Start date for filtering statistics
-        end_date: End date for filtering statistics
-
-    Returns:
-        List of dictionaries containing daily trend data with fields:
-        - year: Year of the data point
-        - month: Month of the data point
-        - day: Day of the data point
-        - date: ISO date string
-        - total_lines: Total lines of code added
-        - ai_lines: AI-generated lines of code
-        - human_lines: Human-written lines of code
-        - commits_count: Total number of commits
-        - active_users: Number of active users
-        - workdays: Whether the day is a workday (1/0)
-    """
+    """按天查询仓库趋势数据。"""
     if repo_id == -1:
         repo_filter = True
     else:
@@ -188,35 +140,19 @@ def get_repo_trend_data(
             func.coalesce(func.sum(DailyStat.commits_count), 0).label("commits_count"),
             func.count(func.distinct(DailyStat.user_id)).label("active_users"),
         )
-        .where(
-            and_(
-                repo_filter,
-                DailyStat.day >= start_date,
-                DailyStat.day < end_date,
-            )
-        )
+        .where(and_(repo_filter, DailyStat.day >= start_date, DailyStat.day < end_date))
         .group_by(DailyStat.day)
         .order_by(DailyStat.day.asc())
     )
     daily_rows = session.execute(daily_stat_query).all()
 
-    if repo_id == -1:
-        commit_repo_filter = True
-    else:
-        commit_repo_filter = CommitStat.repo_id == repo_id
-
+    commit_repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
     commit_stat_query = (
         select(
             func.date(CommitStat.committed_at).label("day"),
             func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
         )
-        .where(
-            and_(
-                commit_repo_filter,
-                CommitStat.committed_at >= start_date,
-                CommitStat.committed_at < end_date,
-            )
-        )
+        .where(and_(commit_repo_filter, CommitStat.committed_at >= start_date, CommitStat.committed_at < end_date))
         .group_by(func.date(CommitStat.committed_at))
         .order_by(func.date(CommitStat.committed_at).asc())
     )
@@ -275,34 +211,81 @@ def get_user_trend_data(
     return _build_daily_series(start_date, end_date, daily_rows, ai_rows)
 
 
+def get_project_trend_data(
+    session: Session,
+    project_id: int,
+    start_date: date,
+    end_date: date,
+) -> list[dict[str, Any]]:
+    """按天查询项目趋势数据。"""
+    project_name = _get_project_name_by_id(session, project_id)
+    if project_name is None:
+        return []
+
+    daily_stat_query = (
+        select(
+            DailyStat.day.label("day"),
+            func.coalesce(func.sum(DailyStat.added), 0).label("total_lines"),
+            func.coalesce(func.sum(DailyStat.commits_count), 0).label("commits_count"),
+            func.count(func.distinct(DailyStat.user_id)).label("active_users"),
+        )
+        .join(Repo, DailyStat.repo_id == Repo.id)
+        .where(
+            and_(
+                Repo.project_name == project_name,
+                DailyStat.day >= start_date,
+                DailyStat.day < end_date,
+            )
+        )
+        .group_by(DailyStat.day)
+        .order_by(DailyStat.day.asc())
+    )
+    daily_rows = session.execute(daily_stat_query).all()
+
+    commit_stat_query = (
+        select(
+            func.date(CommitStat.committed_at).label("day"),
+            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
+        )
+        .join(Repo, CommitStat.repo_id == Repo.id)
+        .where(
+            and_(
+                Repo.project_name == project_name,
+                CommitStat.committed_at >= start_date,
+                CommitStat.committed_at < end_date,
+            )
+        )
+        .group_by(func.date(CommitStat.committed_at))
+        .order_by(func.date(CommitStat.committed_at).asc())
+    )
+    ai_rows = session.execute(commit_stat_query).all()
+    return _build_daily_series(start_date, end_date, daily_rows, ai_rows)
+
+
 def _get_department_user_ids(session: Session, department_id: int) -> list[int]:
-    """Get user IDs for a department and all its subdepartments.
-
-    Args:
-        session: Database session
-        department_id: Department ID (-1 for unassigned users)
-
-    Returns:
-        List of user IDs belonging to the department and its subdepartments
-    """
+    """获取部门及其子部门下的用户 ID 列表。"""
     if department_id == -1:
-        # Get users without a department
-        users = session.execute(
-            select(User.id).where(User.department_id.is_(None))
-        ).all()
+        users = session.execute(select(User.id).where(User.department_id.is_(None))).all()
         return [int(row.id) for row in users]
 
-    # Get the department and its subdepartments
     dept = session.get(Department, department_id)
     if dept is None:
         return []
 
-    # Get subdepartment IDs using the existing service function
     subdept_ids = departments_service.get_subdepartment_ids(session, department_id)
-
-    # Get all user IDs from these departments
-    user_ids = session.execute(
-        select(User.id).where(User.department_id.in_(subdept_ids))
-    ).all()
-
+    user_ids = session.execute(select(User.id).where(User.department_id.in_(subdept_ids))).all()
     return [int(row.id) for row in user_ids]
+
+
+def _get_project_name_by_id(session: Session, project_id: int) -> str | None:
+    """根据虚拟项目 ID 查找当前项目名。"""
+    rows = session.execute(select(Repo.project_name).where(Repo.project_name.is_not(None))).all()
+    for row in rows:
+        if row.project_name is None:
+            continue
+        normalized = row.project_name.strip()
+        if not normalized:
+            continue
+        if build_project_id(normalized) == project_id:
+            return normalized
+    return None

@@ -79,3 +79,12 @@ class UserTrendResponse(BaseModel):
     period: PeriodInfo
     data_points: list[DataPointMetric]
     summary: SummaryMetrics
+
+
+class ProjectTrendResponse(BaseModel):
+    """项目趋势响应。"""
+
+    entity: EntityInfo
+    period: PeriodInfo
+    data_points: list[DataPointMetric]
+    summary: SummaryMetrics
