@@ -24,11 +24,14 @@ if TYPE_CHECKING:
 
 
 class Repo(Base):
+    """仓库实体，保存代码仓基础信息。"""
+
     __tablename__ = "repos"
 
     id = Column(Integer, primary_key=True)
     repo_key = Column(String(255), unique=True, nullable=False)
     name = Column(String(255), nullable=False)
+    project_name = Column(String(255), nullable=True)
     web_url = Column(String(512))
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 

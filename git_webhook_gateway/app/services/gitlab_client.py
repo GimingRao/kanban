@@ -76,3 +76,32 @@ class GitLabService:
         """获取提交的 diff 明细。"""
         commit = self._project.commits.get(commit_sha)
         return commit.diff(get_all=True)
+
+    def resolve_project_name(self) -> str | None:
+        """解析当前仓库所属项目名，Fork 仓库优先返回上游主仓库路径。"""
+        forked_from_project = getattr(self._project, "forked_from_project", None) or {}
+        if isinstance(forked_from_project, dict):
+            upstream_project_name = self._pick_project_name(forked_from_project)
+            if upstream_project_name:
+                return upstream_project_name
+
+        current_project_name = self._pick_project_name(self._project)
+        if current_project_name:
+            return current_project_name
+        fallback_project_name = self._build_project_path(self._repo_web_url)
+        return fallback_project_name or None
+
+    def _pick_project_name(self, project: Any) -> str | None:
+        """从 GitLab 项目对象或字典中提取稳定的项目标识。"""
+        for field_name in ("path_with_namespace", "path", "name"):
+            field_value = self._get_project_field(project, field_name)
+            if isinstance(field_value, str) and field_value.strip():
+                return field_value.strip()
+        return None
+
+    @staticmethod
+    def _get_project_field(project: Any, field_name: str) -> Any:
+        """兼容对象与字典两种项目结构的字段读取。"""
+        if isinstance(project, dict):
+            return project.get(field_name)
+        return getattr(project, field_name, None)

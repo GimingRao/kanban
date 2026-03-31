@@ -413,9 +413,17 @@ def get_repo_daily_metrics(
 
 def list_repos(session: Session) -> list[dict[str, Any]]:
     """返回仓库列表。"""
-    rows = session.execute(select(Repo.id, Repo.name, Repo.repo_key, Repo.web_url).order_by(Repo.name.asc())).all()
+    rows = session.execute(
+        select(Repo.id, Repo.name, Repo.repo_key, Repo.project_name, Repo.web_url).order_by(Repo.name.asc())
+    ).all()
     return [
-        {"id": row.id, "name": row.name, "repo_key": row.repo_key, "web_url": row.web_url}
+        {
+            "id": row.id,
+            "name": row.name,
+            "repo_key": row.repo_key,
+            "project_name": row.project_name,
+            "web_url": row.web_url,
+        }
         for row in rows
     ]
 

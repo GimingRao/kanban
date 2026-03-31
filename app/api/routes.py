@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -40,6 +41,12 @@ class WorkerProfileBindRequest(BaseModel):
     worker_id: str
 
 
+class RepoProjectUpdateRequest(BaseModel):
+    """更新仓库项目名请求。"""
+
+    project_name: str | None = None
+
+
 def _ensure_repo(session: Session, repo_id: int) -> None:
     """校验仓库存在，-1 代表全部仓库。"""
     if repo_id == -1:
@@ -71,6 +78,30 @@ def _resolve_period(year: int | None, month: int | None) -> tuple[int, int, date
 def api_list_repos(session: Session = Depends(get_db_session)) -> list[dict[str, Any]]:
     """获取仓库列表。"""
     return list_repos(session)
+
+
+@router.patch("/repos/{repo_id}")
+def api_update_repo_project_name(
+    payload: RepoProjectUpdateRequest,
+    repo_id: int = Path(..., ge=1),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """更新仓库归属的项目名。"""
+    repo = session.get(Repo, repo_id)
+    if repo is None:
+        raise HTTPException(status_code=404, detail="Repo not found")
+
+    normalized_project_name = payload.project_name.strip() if payload.project_name else None
+    repo.project_name = normalized_project_name or None
+    session.commit()
+    session.refresh(repo)
+    return {
+        "id": int(repo.id),
+        "name": repo.name,
+        "repo_key": repo.repo_key,
+        "project_name": repo.project_name,
+        "web_url": repo.web_url,
+    }
 
 
 @router.get("/repos/{repo_id}/metrics/daily")

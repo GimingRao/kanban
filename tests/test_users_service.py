@@ -229,6 +229,64 @@ def test_resolve_repo_prefers_repo_key_and_updates_web_url() -> None:
         Base.metadata.drop_all(bind=engine)
 
 
+def test_resolve_repo_backfills_project_name_when_missing() -> None:
+    """验证仓库缺少项目名时会按新事件回填 project_name。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        existing_repo = Repo(
+            repo_key="group/demo",
+            name="group/demo",
+            web_url="https://gitlab.example.com/group/demo",
+            project_name=None,
+        )
+        session.add(existing_repo)
+        session.commit()
+
+        repo = resolve_repo(
+            session,
+            repo_key="group/demo",
+            repo_url="https://gitlab.example.com/group/demo.git",
+            project_name="upstream/project",
+        )
+
+        assert repo is not None
+        assert repo.id == existing_repo.id
+        assert repo.project_name == "upstream/project"
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_resolve_repo_keeps_existing_project_name() -> None:
+    """验证仓库已有项目名时不会被新的 project_name 覆盖。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        existing_repo = Repo(
+            repo_key="group/demo",
+            name="group/demo",
+            web_url="https://gitlab.example.com/group/demo",
+            project_name="existing/project",
+        )
+        session.add(existing_repo)
+        session.commit()
+
+        repo = resolve_repo(
+            session,
+            repo_key="group/demo",
+            repo_url="https://gitlab.example.com/group/demo.git",
+            project_name="upstream/project",
+        )
+
+        assert repo is not None
+        assert repo.id == existing_repo.id
+        assert repo.project_name == "existing/project"
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
 def test_normalizer_repo_key_from_url_extracts_path_without_host() -> None:
     """验证 repo_key 会从 URL 中提取去掉域名后的路径。"""
     assert (

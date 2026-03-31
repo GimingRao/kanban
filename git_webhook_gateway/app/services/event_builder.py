@@ -97,6 +97,7 @@ def build_commit_events(
     *,
     repo_key: str,
     repo_url: str,
+    project_name: str | None,
     delivery_id: str,
     commit_shas: Iterable[str],
     gitlab_service: GitLabService,
@@ -132,7 +133,7 @@ def build_commit_events(
         events.append(
             CommitEvent(
                 event_id=f"{delivery_id}:{len(events) + 1}",
-                repo=RepoEvent(key=repo_key, url=repo_url),
+                repo=RepoEvent(key=repo_key, url=repo_url, project_name=project_name),
                 commit=CommitInfoEvent(url=commit_url, message=getattr(commit, "message", None), committed_at=committed_at),
                 author=CommitAuthorEvent(name=getattr(commit, "author_name", None), email=getattr(commit, "author_email", None)),
                 diffs=commit_diffs,

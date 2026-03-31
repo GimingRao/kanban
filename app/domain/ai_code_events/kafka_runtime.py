@@ -537,6 +537,7 @@ def _build_commit_event_payload(data: dict[str, Any]) -> CommitEventPayload:
         event_id=event_id,
         repo_key=repo_key,
         repo_url=repo_payload.get("url"),
+        project_name=repo_payload.get("project_name"),
         commit_url=commit_url,
         message=commit_payload.get("message"),
         committed_at=committed_at,

@@ -34,6 +34,7 @@ class RepoEvent(BaseModel):
 
     key: str
     url: str
+    project_name: str | None = None
 
 
 class CommitEvent(BaseModel):

@@ -78,12 +78,14 @@ def _build_event(
     commit_url: str,
     committed_at: datetime,
     diff: str,
+    project_name: str | None = "group/project",
 ) -> CommitEventPayload:
     """构造领域层 commit 事件。"""
     return CommitEventPayload(
         event_id=event_id,
         repo_key="group/project",
         repo_url="https://gitlab.example.com/group/project",
+        project_name=project_name,
         commit_url=commit_url,
         message="feat: add print",
         committed_at=committed_at,
@@ -233,3 +235,63 @@ def test_ingest_commit_events_normalizes_aware_datetime_to_naive_utc(db_session:
     stored_commit = db_session.execute(select(CommitStat)).scalar_one()
     assert stored_commit.committed_at == datetime(2026, 3, 18, 2, 0, 0)
     assert stored_commit.committed_at.tzinfo is None
+
+
+def test_ingest_commit_events_backfills_repo_project_name_when_missing(db_session: Session) -> None:
+    """验证主服务只会为缺少项目名的仓库回填 project_name。"""
+    repo = Repo(
+        repo_key="group/project",
+        name="group/project",
+        web_url="https://gitlab.example.com/group/project",
+        project_name=None,
+    )
+    db_session.add(repo)
+    db_session.commit()
+
+    result = ingest_commit_events(
+        db_session,
+        [
+            _build_event(
+                event_id="evt-project-name-backfill-1",
+                commit_url="https://gitlab.example.com/group/project/-/commit/backfill123",
+                committed_at=datetime(2026, 3, 19, 10, 0, 0),
+                diff="@@ -0,0 +1 @@\n+print('project')",
+                project_name="upstream/project",
+            )
+        ],
+    )
+    db_session.commit()
+
+    refreshed_repo = db_session.execute(select(Repo).where(Repo.id == repo.id)).scalar_one()
+    assert result.processed == 1
+    assert refreshed_repo.project_name == "upstream/project"
+
+
+def test_ingest_commit_events_keeps_existing_repo_project_name(db_session: Session) -> None:
+    """验证主服务遇到已有项目名的仓库时保持原值不变。"""
+    repo = Repo(
+        repo_key="group/project",
+        name="group/project",
+        web_url="https://gitlab.example.com/group/project",
+        project_name="existing/project",
+    )
+    db_session.add(repo)
+    db_session.commit()
+
+    result = ingest_commit_events(
+        db_session,
+        [
+            _build_event(
+                event_id="evt-project-name-keep-1",
+                commit_url="https://gitlab.example.com/group/project/-/commit/keep123",
+                committed_at=datetime(2026, 3, 19, 11, 0, 0),
+                diff="@@ -0,0 +1 @@\n+print('keep')",
+                project_name="upstream/project",
+            )
+        ],
+    )
+    db_session.commit()
+
+    refreshed_repo = db_session.execute(select(Repo).where(Repo.id == repo.id)).scalar_one()
+    assert result.processed == 1
+    assert refreshed_repo.project_name == "existing/project"

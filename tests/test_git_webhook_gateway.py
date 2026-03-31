@@ -40,6 +40,10 @@ class _FakeMergeCommit(_FakeCommit):
 
 
 class _FakeGitLabService:
+    def resolve_project_name(self) -> str:
+        """返回当前测试仓库的项目名。"""
+        return "group/project"
+
     def get_commit(self, commit_sha: str) -> _FakeCommit:
         assert commit_sha == "abc123"
         return _FakeCommit()
@@ -56,6 +60,10 @@ class _FakeGitLabService:
 
 
 class _FakeGitLabServiceWithEmptyDiff:
+    def resolve_project_name(self) -> str:
+        """返回当前测试仓库的项目名。"""
+        return "group/project"
+
     def get_commit(self, commit_sha: str) -> _FakeCommit:
         assert commit_sha == "abc123"
         return _FakeCommit()
@@ -66,6 +74,10 @@ class _FakeGitLabServiceWithEmptyDiff:
 
 
 class _FakeGitLabServiceWithMergeCommit:
+    def resolve_project_name(self) -> str:
+        """返回当前测试仓库的项目名。"""
+        return "group/project"
+
     def get_commit(self, commit_sha: str) -> _FakeMergeCommit:
         assert commit_sha == "abc123"
         return _FakeMergeCommit()
@@ -78,6 +90,10 @@ class _FakeGitLabServiceWithFilteredMessage:
     def __init__(self, message: str) -> None:
         self.message = message
 
+    def resolve_project_name(self) -> str:
+        """返回当前测试仓库的项目名。"""
+        return "group/project"
+
     def get_commit(self, commit_sha: str) -> _FakeCommit:
         assert commit_sha == "abc123"
         return _FakeCommit(message=self.message)
@@ -87,6 +103,10 @@ class _FakeGitLabServiceWithFilteredMessage:
 
 
 class _FakeGitLabServiceWithMarkdownDiff:
+    def resolve_project_name(self) -> str:
+        """返回当前测试仓库的项目名。"""
+        return "group/project"
+
     def get_commit(self, commit_sha: str) -> _FakeCommit:
         assert commit_sha == "abc123"
         return _FakeCommit()
@@ -103,6 +123,10 @@ class _FakeGitLabServiceWithMarkdownDiff:
 
 
 class _FakeGitLabServiceWithRepoIgnoredDiff:
+    def resolve_project_name(self) -> str:
+        """返回当前测试仓库的项目名。"""
+        return "group/project"
+
     def get_commit(self, commit_sha: str) -> _FakeCommit:
         assert commit_sha == "abc123"
         return _FakeCommit()
@@ -150,6 +174,7 @@ def test_build_commit_events_outputs_new_structure() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabService(),
@@ -159,6 +184,7 @@ def test_build_commit_events_outputs_new_structure() -> None:
     event = events[0]
     assert event.event_id == "evt-1:1"
     assert event.repo.key == "group/demo"
+    assert event.repo.project_name == "group/project"
     assert event.commit.url.endswith("/commit/abc123")
     assert event.author.email == "alice@example.com"
     assert event.commit.committed_at == datetime.fromisoformat("2026-03-12T10:00:00+08:00")
@@ -176,6 +202,7 @@ def test_build_commit_events_skips_global_ignored_diff_path() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithMarkdownDiff(),
@@ -190,6 +217,7 @@ def test_build_commit_events_skips_repo_ignored_diff_path() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithRepoIgnoredDiff(),
@@ -220,6 +248,7 @@ def test_build_commit_events_skips_when_commit_diff_is_empty() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithEmptyDiff(),
@@ -233,6 +262,7 @@ def test_build_commit_events_skips_merge_commit() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithMergeCommit(),
@@ -246,6 +276,7 @@ def test_build_commit_events_skips_message_with_merge_keyword() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithFilteredMessage("Merge branch 'feature/demo' into 'main'"),
@@ -259,6 +290,7 @@ def test_build_commit_events_skips_message_with_chinese_merge_keyword() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithFilteredMessage("合并 develop 到 main"),
@@ -272,6 +304,7 @@ def test_build_commit_events_skips_message_with_cherry_pick_keyword() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithFilteredMessage("Cherry Pick fix: sync hotfix"),
@@ -285,6 +318,7 @@ def test_build_commit_events_skips_message_with_cherry_pick_hyphen_keyword() -> 
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabServiceWithFilteredMessage("manual cherry-pick from release branch"),
@@ -366,6 +400,10 @@ def test_receive_push_skips_kafka_send_when_events_are_empty(monkeypatch) -> Non
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
 
+        def resolve_project_name(self) -> str:
+            """返回当前测试仓库对应的项目名。"""
+            return "group/project"
+
     monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: fake_producer)
     monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.GitLabService", _FakeGitLabServiceForRoute)
     monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.build_commit_events", lambda **kwargs: [])
@@ -422,6 +460,10 @@ def test_receive_push_filters_existing_commits_before_loading_diff(monkeypatch) 
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
 
+        def resolve_project_name(self) -> str:
+            """返回当前测试仓库对应的项目名。"""
+            return "group/project"
+
     class _FakeMainServiceClient:
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
@@ -437,6 +479,7 @@ def test_receive_push_filters_existing_commits_before_loading_diff(monkeypatch) 
 
     def _fake_build_commit_events(**kwargs):
         captured["commit_shas"] = kwargs["commit_shas"]
+        captured["project_name"] = kwargs["project_name"]
         return []
 
     monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: _FakeKafkaProducer())
@@ -480,6 +523,7 @@ def test_receive_push_filters_existing_commits_before_loading_diff(monkeypatch) 
     assert response.status_code == 202
     assert response.json() == {"received": 2, "queued": 0, "skipped": 2}
     assert captured["commit_shas"] == ["def456"]
+    assert captured["project_name"] == "group/project"
 
 
 def test_receive_push_passes_global_and_repo_ignore_patterns(monkeypatch) -> None:
@@ -495,6 +539,10 @@ def test_receive_push_passes_global_and_repo_ignore_patterns(monkeypatch) -> Non
     class _FakeGitLabServiceForRoute:
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
+
+        def resolve_project_name(self) -> str:
+            """返回当前测试仓库对应的项目名。"""
+            return "group/project"
 
     captured: dict[str, object] = {}
 
@@ -561,6 +609,10 @@ def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, capl
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
 
+        def resolve_project_name(self) -> str:
+            """返回当前测试仓库对应的项目名。"""
+            return "group/project"
+
     class _FakeMainServiceClient:
         def __init__(self, *args, **kwargs) -> None:
             del args, kwargs
@@ -573,6 +625,7 @@ def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, capl
 
     def _fake_build_commit_events(**kwargs):
         captured["commit_shas"] = kwargs["commit_shas"]
+        captured["project_name"] = kwargs["project_name"]
         return [object()]
 
     monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: _FakeKafkaProducer())
@@ -617,6 +670,7 @@ def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, capl
     assert response.status_code == 202
     assert response.json() == {"received": 2, "queued": 1, "skipped": 1}
     assert captured["commit_shas"] == ["abc123", "def456"]
+    assert captured["project_name"] == "group/project"
     assert "continue without pre-dedup" in caplog.text
 
 
@@ -686,9 +740,14 @@ def test_receive_push_uses_request_repo_url_and_derived_key_for_regex_fallback(m
             captured["gitlab_repo_web_url"] = repo_web_url
             captured["gitlab_token"] = token
 
+        def resolve_project_name(self) -> str:
+            """返回当前测试仓库对应的项目名。"""
+            return "upstream/project"
+
     def _fake_build_commit_events(**kwargs):
         captured["repo_key"] = kwargs["repo_key"]
         captured["repo_url"] = kwargs["repo_url"]
+        captured["project_name"] = kwargs["project_name"]
         captured["commit_shas"] = list(kwargs["commit_shas"])
         return []
 
@@ -736,6 +795,7 @@ def test_receive_push_uses_request_repo_url_and_derived_key_for_regex_fallback(m
     assert captured["gitlab_token"] == "gitlab-token"
     assert captured["repo_url"] == "http://172.16.0.13:30000/embeded/wireless/station/rh570/formal/zigbee/mcu/stable"
     assert captured["repo_key"] == "embeded/wireless/station/rh570/formal/zigbee/mcu/stable"
+    assert captured["project_name"] == "upstream/project"
     assert captured["commit_shas"] == ["abc123"]
 
 
@@ -766,6 +826,7 @@ def test_kafka_event_producer_uses_author_email_as_key() -> None:
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
+        project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
         gitlab_service=_FakeGitLabService(),
@@ -781,3 +842,71 @@ def test_kafka_event_producer_uses_author_email_as_key() -> None:
     assert message["value"]["event"] == "git.commit"
     assert message["value"]["body"]["event_id"] == "evt-1:1"
     assert fake_producer.flushed == 1
+
+
+def test_receive_push_continues_when_project_name_resolution_fails(monkeypatch, caplog) -> None:
+    """验证获取项目名失败时只记录告警，并继续处理 webhook。"""
+
+    class _FakeKafkaProducer:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def publish_commit_events(self, events) -> dict[str, int]:
+            return {"queued": len(events)}
+
+    class _FakeGitLabServiceForRoute:
+        def __init__(self, *args, **kwargs) -> None:
+            del args, kwargs
+
+        def resolve_project_name(self) -> str | None:
+            """模拟 GitLab 无法返回项目名。"""
+            raise RuntimeError("gitlab unavailable")
+
+    captured: dict[str, object] = {}
+
+    def _fake_build_commit_events(**kwargs):
+        captured["project_name"] = kwargs["project_name"]
+        return [object()]
+
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.KafkaEventProducer", lambda *args, **kwargs: _FakeKafkaProducer())
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.GitLabService", _FakeGitLabServiceForRoute)
+    monkeypatch.setattr("git_webhook_gateway.app.api.webhooks.build_commit_events", _fake_build_commit_events)
+
+    settings = GatewaySettings(
+        gitlab=GitLabSettings(webhook_token="secret"),
+        repos=[
+            RepoSettings(
+                key="group/demo",
+                web_url="https://gitlab.example.com/group/project",
+                token="gitlab-token",
+            )
+        ],
+        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
+        logging=LoggingSettings(),
+    )
+    app = FastAPI()
+    app.include_router(build_router(settings))
+    client = TestClient(app)
+
+    with caplog.at_level("WARNING"):
+        response = client.post(
+            "/webhooks/gitlab/push",
+            headers={
+                "X-Gitlab-Event": "Push Hook",
+                "X-Gitlab-Token": "secret",
+                "X-Gitlab-Event-UUID": "evt-project-name-warning-1",
+            },
+            json={
+                "project": {"web_url": "https://gitlab.example.com/group/project"},
+                "ref": "refs/heads/main",
+                "before": "old",
+                "after": "new",
+                "total_commits_count": 1,
+                "commits": [{"id": "abc123"}],
+            },
+        )
+
+    assert response.status_code == 202
+    assert response.json() == {"received": 1, "queued": 1, "skipped": 0}
+    assert captured["project_name"] is None
+    assert "Failed to resolve project name from GitLab" in caplog.text

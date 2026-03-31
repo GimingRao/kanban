@@ -107,6 +107,16 @@ def build_router(settings: GatewaySettings) -> APIRouter:
 
             repo_settings = matched_repo.settings
             gitlab_service = GitLabService(repo_web_url=matched_repo.repo_url, token=repo_settings.token)
+            project_name: str | None = None
+            try:
+                project_name = gitlab_service.resolve_project_name()
+            except Exception:
+                logger.warning(
+                    "Failed to resolve project name from GitLab, continue without project_name repo=%s delivery_id=%s",
+                    matched_repo.repo_key,
+                    context.delivery_id,
+                    exc_info=True,
+                )
             commit_shas = resolve_commit_shas(context, gitlab_service)
             if not commit_shas:
                 return {"received": 0, "queued": 0, "skipped": 0}
@@ -134,6 +144,7 @@ def build_router(settings: GatewaySettings) -> APIRouter:
             events = build_commit_events(
                 repo_key=matched_repo.repo_key,
                 repo_url=matched_repo.repo_url,
+                project_name=project_name,
                 delivery_id=context.delivery_id,
                 commit_shas=filtered_commit_shas,
                 gitlab_service=gitlab_service,

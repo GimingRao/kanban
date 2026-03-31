@@ -21,27 +21,40 @@ def resolve_repo(
     *,
     repo_key: str | None,
     repo_url: str | None = None,
+    project_name: str | None = None,
 ) -> Repo | None:
     """优先按 repo_key 解析仓库实体，未命中时再按仓库 URL 复用。"""
     normalized_key = Normalizer.optional_string(repo_key)
     normalized_url = Normalizer.repo_url(repo_url)
+    normalized_project_name = Normalizer.optional_string(project_name)
 
     if normalized_url:
         stmt = select(Repo).where(func.lower(Repo.web_url) == normalized_url.lower())
         repo = session.execute(stmt).scalars().first()
         if repo is not None:
+            _sync_repo_key(repo, normalized_key)
+            _sync_repo_url(repo, normalized_url)
+            _sync_project_name(repo, normalized_project_name)
             return repo
 
     if normalized_key:
         stmt = select(Repo).where(func.lower(Repo.repo_key) == normalized_key.lower())
         repo = session.execute(stmt).scalars().first()
         if repo is not None:
+            _sync_repo_key(repo, normalized_key)
+            _sync_repo_url(repo, normalized_url)
+            _sync_project_name(repo, normalized_project_name)
             return repo
 
     if not normalized_key:
         return None
 
-    repo = Repo(repo_key=normalized_key, name=normalized_key, web_url=normalized_url)
+    repo = Repo(
+        repo_key=normalized_key,
+        name=normalized_key,
+        web_url=normalized_url,
+        project_name=normalized_project_name,
+    )
     try:
         with session.begin_nested():
             session.add(repo)
@@ -51,6 +64,9 @@ def resolve_repo(
         repo = session.execute(stmt).scalars().first()
         if repo is None:
             raise
+        _sync_repo_key(repo, normalized_key)
+        _sync_repo_url(repo, normalized_url)
+        _sync_project_name(repo, normalized_project_name)
     return repo
 
 
@@ -62,13 +78,20 @@ def resolve_user(
     worker_id: str | None = None,
 ) -> User:
     """统一用户识别入口，优先 email，其次 git_name，最后创建。"""
-    normalized_email = Normalizer.email(email)
     normalized_git_name = Normalizer.optional_string(git_name)
+    normalized_email = Normalizer.email(email)
     resolved_worker_id = _resolve_worker_id(worker_id, normalized_email)
+    worker_profile = _get_worker_profile_by_worker_id(resolved_worker_id)
+    if normalized_email is None and worker_profile and worker_profile.email:
+        normalized_email = Normalizer.email(worker_profile.email)
 
     user = None
     if normalized_email:
         stmt = select(User).where(func.lower(User.email) == normalized_email)
+        user = session.execute(stmt).scalars().first()
+
+    if user is None and resolved_worker_id:
+        stmt = select(User).where(User.worker_id == resolved_worker_id)
         user = session.execute(stmt).scalars().first()
 
     if user is None and normalized_git_name:
@@ -184,6 +207,14 @@ def _resolve_worker_id(worker_id: str | None, email: str | None) -> str | None:
     return profile.worker_id
 
 
+def _get_worker_profile_by_worker_id(worker_id: str | None) -> WorkerProfile | None:
+    """按合法工号查询人员目录，用于补齐邮箱并复用已有用户。"""
+    normalized_worker_id = _normalize_worker_id(worker_id)
+    if normalized_worker_id is None:
+        return None
+    return get_worker_directory().get(normalized_worker_id)
+
+
 def _serialize_worker_profile(profile: WorkerProfile) -> dict[str, object]:
     """将目录中的人员资料裁剪为接口输出结构。"""
     return {
@@ -278,6 +309,12 @@ def _sync_repo_key(repo: Repo, repo_key: str | None) -> None:
         repo.repo_key = repo_key
     if repo_key and not repo.name:
         repo.name = repo_key
+
+
+def _sync_project_name(repo: Repo, project_name: str | None) -> None:
+    """仅在仓库尚未设置项目名时回填 project_name。"""
+    if project_name and not repo.project_name:
+        repo.project_name = project_name
 
 
 def _normalize_worker_id(worker_id: str | None) -> str | None:
