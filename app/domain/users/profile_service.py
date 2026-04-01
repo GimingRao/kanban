@@ -54,7 +54,8 @@ def get_user_profile_payload(
     total_additions = int(total_additions or 0)
     total_ai_lines = int(total_ai_lines or 0)
     total_human_lines = max(total_additions - total_ai_lines, 0)
-    ai_ratio = round(total_ai_lines / total_additions * 100, 2) if total_additions > 0 else 0.0
+    # 统一返回 0-1 比例值，和项目详情、排行榜、项目趋势等接口保持一致。
+    ai_ratio = round(total_ai_lines / total_additions, 4) if total_additions > 0 else 0.0
 
     ai_total_stmt = (
         select(func.count(AICodeRecord.id))
@@ -136,7 +137,8 @@ def get_user_profile_payload(
                 "message": row.message or "",
                 "ai_lines": ai_lines,
                 "human_lines": max(additions - ai_lines, 0),
-                "ai_ratio": round(ai_lines / additions * 100, 2) if additions > 0 else 0.0,
+                # 提交级 AI 占比同样返回 0-1 比例值，由前端统一格式化为百分比展示。
+                "ai_ratio": round(ai_lines / additions, 4) if additions > 0 else 0.0,
                 "repo_id": int(row.repo_id),
                 "repo_name": row.repo_name,
                 "repo_web_url": row.repo_web_url,

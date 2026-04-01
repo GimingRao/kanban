@@ -89,9 +89,10 @@ def test_user_profile_repo_scoped(client: TestClient, db_session: Session) -> No
     assert data["summary"]["total_lines"] == 150
     assert data["summary"]["ai_lines"] == 50
     assert data["summary"]["human_lines"] == 100
-    assert data["summary"]["ai_ratio"] == pytest.approx(33.33, 0.01)
+    assert data["summary"]["ai_ratio"] == pytest.approx(0.3333, 0.0001)
     assert data["period"] == {"start_date": "2026-02-01", "end_date": "2026-02-28"}
     assert len(data["recent_commits"]) == 2
+    assert data["recent_commits"][0]["ai_ratio"] == pytest.approx(0.2, 0.0001)
     assert data["ai_records_pagination"]["total"] == 3
     assert len(data["recent_ai_records"]) == 3
     assert data["recent_commits"][0]["committed_at"] == "2026-02-11T19:00:00+08:00"
