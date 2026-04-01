@@ -45,7 +45,7 @@ class ChangesPayload(BaseModel):
 
 
 class AICodeEventPayload(BaseModel):
-    """AI 代码事件 HTTP 入站接口的请求体。"""
+    """AI 代码事件 HTTP 入口的请求体。"""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -61,7 +61,7 @@ class AICodeEventPayload(BaseModel):
 
 
 def _payload_to_parser_dict(payload: AICodeEventPayload) -> dict[str, Any]:
-    """将 Pydantic 请求对象转换为解析器可消费的字典。"""
+    """把 Pydantic 请求对象转换为可投递的字典。"""
     return payload.model_dump(mode="python", by_alias=True)
 
 
@@ -83,30 +83,30 @@ def ingest_ai_code_event(
     response: Response,
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """接收单条 AI 代码事件，并在校验后写入共享 Kafka Topic。"""
-    del session
+    """接收单条 AI 代码事件，并在前置校验后写入共享 Kafka Topic。"""
+    del response, session
 
     payload_dict = _payload_to_parser_dict(payload)
-    parser = AICodeEventParser()
-    parsed = parser.parse_payload(payload_dict)
+    parsed = AICodeEventParser().parse_payload(
+        payload_dict,
+        raw_payload=payload_dict,
+        fallback_event_id=payload.event_id,
+    )
 
     if parsed.is_discarded:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
                 "status": "discarded",
-                "reason": parsed.discard_reason,
-                "event_id": parsed.event_id,
+                "reason": parsed.discard_reason or "Business-discarded: unknown",
             },
         )
-
     if not parsed.is_valid:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
                 "status": "invalid",
                 "errors": parsed.validation_errors,
-                "event_id": parsed.event_id,
             },
         )
 
@@ -127,7 +127,4 @@ def ingest_ai_code_event(
         logger.error("Unexpected error during ai code event enqueue: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="ai code event enqueue failed") from exc
 
-    return {
-        "status": "queued",
-        "event_id": parsed.event_id,
-    }
+    return {"status": "queued", "event_id": payload.event_id}

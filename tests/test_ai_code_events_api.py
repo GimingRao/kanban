@@ -160,22 +160,28 @@ def test_ingest_ai_code_event_returns_500_when_enqueue_fails(
     assert response.json()["detail"] == "ai code event enqueue failed"
 
 
-def test_ingest_ai_code_event_rejects_invalid_payload(client: TestClient) -> None:
-    """验证非法请求仍然返回 422。"""
+def test_ingest_ai_code_event_rejects_structurally_invalid_payload(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证结构不合法的请求会在入站阶段返回 422。"""
+    fake_producer = FakeProducer()
+    monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
     payload = _build_payload()
-    payload["changes"]["added_content"] = ""
+    del payload["changes"]["added_content"]
 
     response = client.post("/api/v1/ai-code-events", json=payload)
 
     assert response.status_code == 422
-    assert response.json()["detail"]["status"] == "invalid"
+    assert response.json()["code"] == "VALIDATION_ERROR"
+    assert fake_producer.published == []
 
 
 def test_ingest_ai_code_event_returns_discarded_for_missing_remote_url(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证被业务丢弃的事件不会进入 Kafka。"""
+    """验证缺少 remote_url 的事件会在入站阶段被丢弃。"""
     fake_producer = FakeProducer()
     monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
     payload = _build_payload()
@@ -188,11 +194,11 @@ def test_ingest_ai_code_event_returns_discarded_for_missing_remote_url(
     assert fake_producer.published == []
 
 
-def test_ingest_ai_code_event_returns_discarded_for_excluded_file_extension(
+def test_ingest_ai_code_event_queues_payload_with_excluded_file_extension(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证命中过滤扩展名的文件不会进入 Kafka。"""
+    """验证命中文档扩展名的事件仍会先进入 Kafka。"""
     fake_producer = FakeProducer()
     monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
     payload = _build_payload()
@@ -200,16 +206,35 @@ def test_ingest_ai_code_event_returns_discarded_for_excluded_file_extension(
 
     response = client.post("/api/v1/ai-code-events", json=payload)
 
-    assert response.status_code == 422
-    assert response.json()["detail"]["status"] == "discarded"
-    assert fake_producer.published == []
+    assert response.status_code == 202
+    assert response.json()["status"] == "queued"
+    assert len(fake_producer.published) == 1
+
+
+def test_ingest_ai_code_event_queues_payload_when_added_content_only_has_comments(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证只包含注释的新内容仍会先进入 Kafka，由消费端完成过滤。"""
+    fake_producer = FakeProducer()
+    monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
+    payload = _build_payload()
+    payload["file"]["path"] = "app/main.py"
+    payload["changes"]["added_content"] = "# comment only\n\n    # another comment"
+    payload["changes"]["added"] = 2
+
+    response = client.post("/api/v1/ai-code-events", json=payload)
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "queued"
+    assert len(fake_producer.published) == 1
 
 
 def test_ingest_ai_code_event_returns_discarded_for_empty_git_info(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证 git 信息为空时事件会被业务丢弃。"""
+    """验证 git 信息为空时事件会在入站阶段被丢弃。"""
     fake_producer = FakeProducer()
     monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
     payload = _build_payload()
@@ -227,7 +252,7 @@ def test_ingest_ai_code_event_archives_failed_request_body(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """验证 422 的 discarded 请求会落盘原始请求体。"""
+    """验证 422 失败请求会落盘原始请求体。"""
     fake_producer = FakeProducer()
     monkeypatch.setattr("app.api.ai_code_events.get_ai_code_event_producer", lambda: fake_producer)
     monkeypatch.setattr("app.api.auth_runtime.FAILED_REQUESTS_DIR", tmp_path)
@@ -245,6 +270,7 @@ def test_ingest_ai_code_event_archives_failed_request_body(
     assert archived["path"] == "/api/v1/ai-code-events"
     assert archived["body"]["event_id"] == payload["event_id"]
     assert archived["detail"]["status"] == "discarded"
+    assert fake_producer.published == []
 
 
 def test_ai_code_event_endpoint_is_public_when_auth_enabled(

@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
-from app.domain.processor.filters import EXCLUDED_EXTENSIONS
 from app.utils import Normalizer, normalize_datetime
 
 logger = logging.getLogger(__name__)
@@ -26,10 +24,12 @@ class ParsedAICodeEvent:
         repo_name: str,
         repo_url: str | None,
         file_path: str,
+        raw_added_content: str,
         diff_content: str,
         lines_added: int | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
+        """初始化解析结果对象。"""
         self.raw_payload = raw_payload
         self.event_id = event_id
         self.worker_id = worker_id
@@ -40,6 +40,7 @@ class ParsedAICodeEvent:
         self.repo_name = repo_name
         self.repo_url = repo_url
         self.file_path = file_path
+        self.raw_added_content = raw_added_content
         self.diff_content = diff_content
         self.lines_added = lines_added
         self.metadata = metadata or {}
@@ -60,9 +61,10 @@ class ParsedAICodeEvent:
 
 
 class AICodeEventParser:
-    """解析 HTTP 入站的 AI 代码事件载荷。"""
+    """解析 AI 代码事件，并执行入站前置校验。"""
 
     def __init__(self) -> None:
+        """初始化解析统计。"""
         self._parsed_count = 0
         self._error_count = 0
         self._discarded_count = 0
@@ -75,6 +77,7 @@ class AICodeEventParser:
         fallback_event_id: str | None = None,
     ) -> ParsedAICodeEvent:
         """将原始事件载荷解析为统一的领域对象。"""
+        raw_added_content = self._parse_raw_added_content(data)
         parsed = ParsedAICodeEvent(
             raw_payload=raw_payload,
             event_id=self._parse_event_id(data, fallback_event_id),
@@ -86,7 +89,8 @@ class AICodeEventParser:
             repo_name=self._parse_repo_name(data),
             repo_url=self._parse_repo_url(data),
             file_path=self._parse_file_path(data),
-            diff_content=self._parse_added_content(data),
+            raw_added_content=raw_added_content,
+            diff_content=raw_added_content,
             lines_added=self._parse_lines_added(data),
             metadata=self._parse_metadata(data),
         )
@@ -94,7 +98,7 @@ class AICodeEventParser:
         return parsed
 
     def _finalize_parse_result(self, parsed: ParsedAICodeEvent) -> None:
-        """执行统一校验并更新解析统计。"""
+        """执行统一校验，并更新解析统计。"""
         self._validate_parsed_message(parsed)
 
         if parsed.is_discarded:
@@ -142,12 +146,7 @@ class AICodeEventParser:
 
     def _parse_ai_tool(self, data: dict[str, Any]) -> str:
         """解析 AI 工具来源。"""
-        ai_tool = (
-            data.get("ai_tool")
-            or data.get("tool")
-            or data.get("source")
-            or "unknown"
-        ).lower()
+        ai_tool = (data.get("ai_tool") or data.get("tool") or data.get("source") or "unknown").lower()
         return ai_tool.replace("_", "-")
 
     def _parse_repo_name(self, data: dict[str, Any]) -> str:
@@ -169,7 +168,7 @@ class AICodeEventParser:
         return Normalizer.optional_string(remote_url)
 
     def _parse_timestamp(self, data: dict[str, Any]) -> datetime:
-        """解析事件时间，失败时退回当前时间。"""
+        """解析事件时间，失败时回退到当前 UTC 时间。"""
         timestamp_value = data.get("timestamp") or data.get("time")
         if not timestamp_value:
             return datetime.utcnow()
@@ -182,11 +181,7 @@ class AICodeEventParser:
                 parsed = datetime.fromtimestamp(timestamp_value, tz=timezone.utc)
                 return normalize_datetime(parsed) or datetime.utcnow()
         except (ValueError, TypeError) as exc:
-            logger.warning(
-                "Invalid timestamp format: %s, error: %s",
-                timestamp_value,
-                exc,
-            )
+            logger.warning("Invalid timestamp format: %s, error: %s", timestamp_value, exc)
 
         return datetime.utcnow()
 
@@ -198,8 +193,8 @@ class AICodeEventParser:
         file_path = file_data.get("path")
         return Normalizer.optional_string(file_path) or ""
 
-    def _parse_added_content(self, data: dict[str, Any]) -> str:
-        """解析新增代码内容。"""
+    def _parse_raw_added_content(self, data: dict[str, Any]) -> str:
+        """解析原始新增代码内容。"""
         changes = data.get("changes")
         if not isinstance(changes, dict):
             return ""
@@ -228,7 +223,7 @@ class AICodeEventParser:
         return metadata
 
     def _validate_parsed_message(self, parsed: ParsedAICodeEvent) -> None:
-        """执行事件结构与业务校验。"""
+        """执行事件结构与入站业务校验。"""
         if not parsed.event_id:
             parsed.add_error("Missing required field: event_id")
 
@@ -242,28 +237,10 @@ class AICodeEventParser:
 
         if not parsed.file_path:
             parsed.add_error("Missing required field: file.path")
-        elif self._is_excluded_file(parsed.file_path):
-            parsed.mark_discarded("Business-discarded: excluded file extension")
-            return
-
-        if not parsed.diff_content:
-            parsed.add_error("Missing required field: changes.added_content")
 
     def _is_git_info_empty(self, parsed: ParsedAICodeEvent) -> bool:
         """判断解析后的 git 关键信息是否整体为空。"""
-        return not any(
-            (
-                parsed.repo_name,
-                parsed.repo_url,
-                parsed.user_name,
-                parsed.user_email,
-            )
-        )
-
-    def _is_excluded_file(self, file_path: str) -> bool:
-        """判断文件路径是否命中过滤扩展名。"""
-        suffix = Path(file_path).suffix.lower()
-        return suffix in EXCLUDED_EXTENSIONS
+        return not any((parsed.repo_name, parsed.repo_url, parsed.user_name, parsed.user_email))
 
     def get_stats(self) -> dict[str, int]:
         """返回解析统计信息。"""

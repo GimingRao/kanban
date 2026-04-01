@@ -13,10 +13,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import KafkaSettings, get_settings
 from app.core.db import get_session_factory
 from app.core.jsonl_archive import append_daily_jsonl_record
+from app.domain.ai_code_events.line_extractor import extract_added_lines
 from app.domain.ai_code_events.parser import AICodeEventParser
 from app.domain.ai_code_events.storage import AICodeEventStorage
 from app.domain.commit_ingest import ingest_commit_events
 from app.domain.commit_ingest.service import CommitDiffPayload, CommitEventPayload
+from app.domain.processor.filters import filter_lines, is_file_excluded
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +28,26 @@ GIT_COMMIT_EVENT = "git.commit"
 
 class KafkaRuntimeError(RuntimeError):
     """表示 Kafka 运行时不可用。"""
+
+
+def _extract_file_extension(file_path: str) -> str | None:
+    """提取文件扩展名，供 Kafka 消费阶段执行文件过滤。"""
+    if "." not in file_path:
+        return None
+    return "." + file_path.rsplit(".", maxsplit=1)[-1].lower()
+
+
+def _apply_ai_content_filters(parsed: Any) -> None:
+    """在 Kafka 消费阶段执行文件过滤和注释过滤。"""
+    ext = _extract_file_extension(parsed.file_path)
+    if is_file_excluded(ext):
+        parsed.mark_discarded("Business-discarded: excluded file extension")
+        return
+
+    filtered_lines = filter_lines(ext, extract_added_lines(parsed.raw_added_content))
+    parsed.diff_content = "\n".join(filtered_lines)
+    if not parsed.diff_content:
+        parsed.mark_discarded("Business-discarded: no effective added lines after filtering")
 
 
 def _load_kafka_classes() -> tuple[type[Any], type[Any], type[Any], type[Any]]:
@@ -252,6 +274,7 @@ class AICodeEventKafkaConsumerRunner:
             raw_payload=envelope,
             fallback_event_id=body.get("event_id"),
         )
+        _apply_ai_content_filters(parsed)
 
         if parsed.is_discarded:
             logger.info(

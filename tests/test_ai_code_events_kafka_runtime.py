@@ -130,6 +130,96 @@ def test_kafka_consumer_process_ai_message_persists_record() -> None:
         Base.metadata.drop_all(bind=engine)
 
 
+def test_kafka_consumer_process_ai_message_filters_comments_before_persisting() -> None:
+    """验证 AI 新增内容会先过滤注释和空白，再写入记录与代码行。"""
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        _seed_user(session)
+        runner = _build_runner()
+        payload = _build_ai_payload()
+        payload["file"]["path"] = "app/main.py"
+        payload["changes"]["added_content"] = "# heading comment\n\nprint('hello')\n    # another comment"
+        payload["changes"]["added"] = 3
+        message = SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=14,
+            value={"event": "ai.code", "body": payload},
+        )
+
+        assert runner.process_message(message) is True
+
+        stored_record = session.execute(
+            select(AICodeRecord).where(AICodeRecord.event_id == "evt-kafka-runtime-1")
+        ).scalars().one()
+        stored_lines = session.execute(
+            select(AICodeLine).where(AICodeLine.record_id == stored_record.id)
+        ).scalars().all()
+        assert stored_record.diff_content == "print('hello')"
+        assert stored_record.lines_added_total == 1
+        assert [line.line_content for line in stored_lines] == ["print('hello')"]
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_kafka_consumer_discards_comments_only_payload_after_consumption() -> None:
+    """验证只包含注释的事件会在消费阶段被丢弃，不写入数据库。"""
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        _seed_user(session)
+        runner = _build_runner()
+        payload = _build_ai_payload()
+        payload["file"]["path"] = "app/main.py"
+        payload["changes"]["added_content"] = "# comment only\n\n    # another comment"
+        payload["changes"]["added"] = 2
+        message = SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=15,
+            value={"event": "ai.code", "body": payload},
+        )
+
+        assert runner.process_message(message) is True
+
+        records = session.execute(
+            select(AICodeRecord).where(AICodeRecord.event_id == "evt-kafka-runtime-1")
+        ).scalars().all()
+        assert records == []
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_kafka_consumer_discards_excluded_file_after_consumption() -> None:
+    """验证命中文档扩展名的事件会在消费阶段被丢弃。"""
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        _seed_user(session)
+        runner = _build_runner()
+        payload = _build_ai_payload()
+        payload["file"]["path"] = "docs/ai-change.md"
+        message = SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=16,
+            value={"event": "ai.code", "body": payload},
+        )
+
+        assert runner.process_message(message) is True
+
+        records = session.execute(
+            select(AICodeRecord).where(AICodeRecord.event_id == "evt-kafka-runtime-1")
+        ).scalars().all()
+        assert records == []
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
 def test_kafka_consumer_process_git_message_persists_commit() -> None:
     """验证 Git commit 消息消费后会写入提交统计。"""
     Base.metadata.create_all(bind=engine)
