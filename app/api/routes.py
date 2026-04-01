@@ -184,8 +184,8 @@ def api_repo_totals(
 def api_user_profile(
     repo_id: int = Path(..., ge=-1),
     user_id: int = Path(..., ge=1),
-    year: int | None = Query(None, ge=2000, le=2100),
-    month: int | None = Query(None, ge=1, le=12),
+    start_date: date = Query(...),
+    end_date: date = Query(...),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
     commit_page: int | None = Query(None, ge=1),
@@ -195,7 +195,7 @@ def api_user_profile(
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
     """获取用户画像、提交和 AI 记录。"""
-    _validate_month_anchor(year, month)
+    validate_real_date_range(start_date, end_date)
     _ensure_repo(session, repo_id)
 
     effective_commit_page = commit_page or page
@@ -208,8 +208,8 @@ def api_user_profile(
             session,
             user_id=user_id,
             repo_id=repo_id,
-            year=year,
-            month=month,
+            start_date=start_date,
+            end_date=end_date,
             commit_page=effective_commit_page,
             commit_page_size=effective_commit_page_size,
             ai_page=effective_ai_page,

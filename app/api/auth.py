@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -12,6 +13,7 @@ from app.api.dependencies import (
     get_db_session,
 )
 from app.api.errors import raise_api_error, success_response
+from app.api.validators import validate_real_date_range
 from app.core.models import User
 from app.domain.auth import service as auth_service
 from app.domain.auth.schemas import (
@@ -198,20 +200,21 @@ def change_password(
 
 @router.get("/me/profile")
 def get_my_profile(
-    year: int | None = Query(None, ge=2000, le=2100),
-    month: int | None = Query(None, ge=1, le=12),
+    start_date: date = Query(...),
+    end_date: date = Query(...),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
     session: Session = Depends(get_db_session),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """获取当前用户的个人主页信息。"""
+    validate_real_date_range(start_date, end_date)
     profile_payload = get_user_profile_payload(
         session,
         user_id=current_user.id,
         repo_id=-1,
-        year=year,
-        month=month,
+        start_date=start_date,
+        end_date=end_date,
         commit_page=page,
         commit_page_size=page_size,
         ai_page=page,

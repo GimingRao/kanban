@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -19,19 +19,21 @@ def get_user_profile_payload(
     *,
     user_id: int,
     repo_id: int,
-    year: int | None,
-    month: int | None,
+    start_date: date,
+    end_date: date,
     commit_page: int,
     commit_page_size: int,
     ai_page: int,
     ai_page_size: int,
 ) -> dict[str, Any]:
-    """查询用户画像、提交记录与 AI 记录，并返回统一结构。"""
+    """按日期范围查询用户画像、最近提交与 AI 代码记录。"""
     user = session.get(User, user_id)
     if user is None:
         raise ValueError("user_not_found")
 
-    query_year, query_month, start_date, end_date = resolve_period(year, month)
+    # 统一转换为左闭右开时间窗口，确保 end_date 当天的数据被完整纳入统计。
+    start_dt = datetime.combine(start_date, datetime.min.time())
+    end_dt = datetime.combine(end_date + timedelta(days=1), datetime.min.time())
     commit_offset = (commit_page - 1) * commit_page_size
     ai_offset = (ai_page - 1) * ai_page_size
     commit_repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
@@ -43,8 +45,8 @@ def get_user_profile_payload(
             func.coalesce(func.sum(CommitStat.ai_generated_lines), 0),
         )
         .where(CommitStat.user_id == user_id)
-        .where(CommitStat.committed_at >= start_date)
-        .where(CommitStat.committed_at < end_date)
+        .where(CommitStat.committed_at >= start_dt)
+        .where(CommitStat.committed_at < end_dt)
         .where(commit_repo_filter)
     )
     total_commits, total_additions, total_ai_lines = session.execute(total_stmt).one()
@@ -57,8 +59,8 @@ def get_user_profile_payload(
     ai_total_stmt = (
         select(func.count(AICodeRecord.id))
         .where(AICodeRecord.user_id == user_id)
-        .where(AICodeRecord.timestamp >= start_date)
-        .where(AICodeRecord.timestamp < end_date)
+        .where(AICodeRecord.timestamp >= start_dt)
+        .where(AICodeRecord.timestamp < end_dt)
     )
     total_ai_records = int(session.execute(ai_total_stmt).scalar() or 0)
 
@@ -74,8 +76,8 @@ def get_user_profile_payload(
             AICodeRecord.diff_content,
         )
         .where(AICodeRecord.user_id == user_id)
-        .where(AICodeRecord.timestamp >= start_date)
-        .where(AICodeRecord.timestamp < end_date)
+        .where(AICodeRecord.timestamp >= start_dt)
+        .where(AICodeRecord.timestamp < end_dt)
         .order_by(AICodeRecord.timestamp.desc())
         .offset(ai_offset)
         .limit(ai_page_size)
@@ -112,8 +114,8 @@ def get_user_profile_payload(
         )
         .join(Repo, CommitStat.repo_id == Repo.id)
         .where(CommitStat.user_id == user_id)
-        .where(CommitStat.committed_at >= start_date)
-        .where(CommitStat.committed_at < end_date)
+        .where(CommitStat.committed_at >= start_dt)
+        .where(CommitStat.committed_at < end_dt)
         .where(commit_repo_filter)
         .order_by(CommitStat.committed_at.desc())
         .offset(commit_offset)
@@ -159,7 +161,10 @@ def get_user_profile_payload(
                 "name": department.name if department is not None else UNASSIGNED_DEPARTMENT_NAME,
             },
         },
-        "period": f"{query_year}-{query_month:02d}",
+        "period": {
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+        },
         "summary": {
             "commits": total_commits,
             "total_lines": total_additions,
@@ -182,15 +187,3 @@ def get_user_profile_payload(
         },
         "recent_ai_records": ai_items,
     }
-
-
-def resolve_period(year: int | None, month: int | None) -> tuple[int, int, date, date]:
-    """解析画像统计窗口。"""
-    if year is None or month is None:
-        today = date.today()
-        year = today.year
-        month = today.month
-
-    start_date = date(year, month, 1)
-    end_date = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
-    return year, month, start_date, end_date

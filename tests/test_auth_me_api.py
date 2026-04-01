@@ -36,7 +36,10 @@ def test_me_profile_returns_personal_homepage_payload(auth_client, db_session: S
     seed_profile_data(db_session, email="raoyu@example.com")
 
     login(auth_client, worker_id="001508")
-    response = auth_client.get("/api/v1/auth/me/profile", params={"year": 2026, "month": 2})
+    response = auth_client.get(
+        "/api/v1/auth/me/profile",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28"},
+    )
 
     assert response.status_code == 200
     data = response.json()["data"]
@@ -44,6 +47,7 @@ def test_me_profile_returns_personal_homepage_payload(auth_client, db_session: S
     assert data["worker_id"] == "001508"
     assert data["git_name"] == "raoyu"
     assert data["department"] == "平台开发部"
+    assert data["period"] == {"start_date": "2026-02-01", "end_date": "2026-02-28"}
     assert data["summary"]["commits"] == 3
     assert len(data["recent_commits"]) == 3
     assert len(data["recent_ai_records"]) == 2

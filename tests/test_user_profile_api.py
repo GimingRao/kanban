@@ -78,7 +78,10 @@ def _seed_profile_data(db_session: Session) -> dict[str, int]:
 def test_user_profile_repo_scoped(client: TestClient, db_session: Session) -> None:
     seeded = _seed_profile_data(db_session)
 
-    response = client.get(f"/repos/{seeded['repo1']}/users/{seeded['user']}/profile", params={"year": 2026, "month": 2})
+    response = client.get(
+        f"/repos/{seeded['repo1']}/users/{seeded['user']}/profile",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28"},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -87,6 +90,7 @@ def test_user_profile_repo_scoped(client: TestClient, db_session: Session) -> No
     assert data["summary"]["ai_lines"] == 50
     assert data["summary"]["human_lines"] == 100
     assert data["summary"]["ai_ratio"] == pytest.approx(33.33, 0.01)
+    assert data["period"] == {"start_date": "2026-02-01", "end_date": "2026-02-28"}
     assert len(data["recent_commits"]) == 2
     assert data["ai_records_pagination"]["total"] == 3
     assert len(data["recent_ai_records"]) == 3
@@ -97,7 +101,10 @@ def test_user_profile_repo_scoped(client: TestClient, db_session: Session) -> No
 def test_user_profile_all_repos(client: TestClient, db_session: Session) -> None:
     seeded = _seed_profile_data(db_session)
 
-    response = client.get(f"/repos/-1/users/{seeded['user']}/profile", params={"year": 2026, "month": 2})
+    response = client.get(
+        f"/repos/-1/users/{seeded['user']}/profile",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28"},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -114,8 +121,8 @@ def test_user_profile_supports_independent_pagination(client: TestClient, db_ses
     response = client.get(
         f"/repos/{seeded['repo1']}/users/{seeded['user']}/profile",
         params={
-            "year": 2026,
-            "month": 2,
+            "start_date": "2026-02-01",
+            "end_date": "2026-02-28",
             "commit_page": 2,
             "commit_page_size": 1,
             "ai_page": 1,
@@ -143,7 +150,10 @@ def test_user_profile_supports_independent_pagination(client: TestClient, db_ses
 def test_user_profile_empty_user(client: TestClient, db_session: Session) -> None:
     seeded = _seed_profile_data(db_session)
 
-    response = client.get(f"/repos/{seeded['repo1']}/users/{seeded['empty_user']}/profile", params={"year": 2026, "month": 2})
+    response = client.get(
+        f"/repos/{seeded['repo1']}/users/{seeded['empty_user']}/profile",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28"},
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -156,5 +166,20 @@ def test_user_profile_empty_user(client: TestClient, db_session: Session) -> Non
 def test_user_profile_not_found(client: TestClient, db_session: Session) -> None:
     seeded = _seed_profile_data(db_session)
 
-    response = client.get(f"/repos/{seeded['repo1']}/users/999999/profile", params={"year": 2026, "month": 2})
+    response = client.get(
+        f"/repos/{seeded['repo1']}/users/999999/profile",
+        params={"start_date": "2026-02-01", "end_date": "2026-02-28"},
+    )
     assert response.status_code == 404
+
+
+def test_user_profile_rejects_invalid_date_range(client: TestClient, db_session: Session) -> None:
+    seeded = _seed_profile_data(db_session)
+
+    response = client.get(
+        f"/repos/{seeded['repo1']}/users/{seeded['user']}/profile",
+        params={"start_date": "2026-02-28", "end_date": "2026-02-01"},
+    )
+
+    assert response.status_code == 400
+    assert "must be before or equal to end_date" in response.json()["detail"]
