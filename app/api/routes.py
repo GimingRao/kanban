@@ -14,7 +14,10 @@ from app.core.models import Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import get_repo_daily_metrics, get_repo_totals, list_repos
 from app.domain.projects import service as projects_service
-from app.domain.users.profile_service import get_user_profile_payload
+from app.domain.users.profile_service import (
+    get_ai_record_detail_payload,
+    get_user_profile_payload,
+)
 from app.domain.users import service as users_service
 
 router = APIRouter()
@@ -218,6 +221,20 @@ def api_user_profile(
     except ValueError as exc:
         if str(exc) == "user_not_found":
             raise HTTPException(status_code=404, detail="User not found") from exc
+        raise
+
+
+@router.get("/ai-records/{record_id}")
+def api_ai_record_detail(
+    record_id: int = Path(..., ge=1),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """根据记录 ID 返回完整 AI 编辑内容。"""
+    try:
+        return get_ai_record_detail_payload(session, record_id=record_id)
+    except ValueError as exc:
+        if str(exc) == "ai_record_not_found":
+            raise HTTPException(status_code=404, detail="AI record not found") from exc
         raise
 
 

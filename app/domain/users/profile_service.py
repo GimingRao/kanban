@@ -14,6 +14,24 @@ AI_DIFF_PREVIEW_MAX_CHARS = 500
 UNASSIGNED_DEPARTMENT_NAME = "未分配部门"
 
 
+def get_ai_record_detail_payload(session: Session, *, record_id: int) -> dict[str, Any]:
+    """根据记录 ID 返回完整 AI 编辑内容，供前端按需查看。"""
+    record = session.get(AICodeRecord, record_id)
+    if record is None:
+        raise ValueError("ai_record_not_found")
+
+    return {
+        "id": int(record.id),
+        "event_id": record.event_id,
+        "ai_tool": record.ai_tool,
+        "timestamp": to_app_timezone(record.timestamp),
+        "file_path": record.file_path,
+        "status": record.status,
+        "lines_added_total": int(record.lines_added_total or 0),
+        "diff_content": record.diff_content or "",
+    }
+
+
 def get_user_profile_payload(
     session: Session,
     *,

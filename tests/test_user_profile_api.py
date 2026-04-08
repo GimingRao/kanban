@@ -184,3 +184,27 @@ def test_user_profile_rejects_invalid_date_range(client: TestClient, db_session:
 
     assert response.status_code == 400
     assert "must be before or equal to end_date" in response.json()["detail"]
+
+
+def test_ai_record_detail_returns_full_content(client: TestClient, db_session: Session) -> None:
+    """验证 AI 记录详情接口会返回完整编辑内容。"""
+    _seed_profile_data(db_session)
+
+    response = client.get("/ai-records/1")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == 1
+    assert data["event_id"] == "evt-1"
+    assert data["file_path"] == "app/main.py"
+    assert data["lines_added_total"] == 120
+    assert data["diff_content"].count("+line\n") == 120
+
+
+def test_ai_record_detail_returns_404_for_unknown_record(client: TestClient, db_session: Session) -> None:
+    """验证未知的 AI 记录会返回 404。"""
+    _seed_profile_data(db_session)
+
+    response = client.get("/ai-records/999999")
+
+    assert response.status_code == 404

@@ -65,10 +65,10 @@ class LoggingSettings(BaseModel):
         description="日志格式",
     )
     directory: str = Field("Logs", description="日志文件目录")
-    error_filename: str = Field("error.log", description="Error 日志文件名")
+    error_filename: str = Field("error.log", description="错误日志文件名")
     rotation_when: str = Field("midnight", description="日志轮转周期")
     rotation_interval: int = Field(1, description="日志轮转间隔")
-    backup_count: int = Field(30, description="保留的旧日志文件数量")
+    backup_count: int = Field(30, description="保留的历史日志数量")
 
 
 class FeishuSettings(BaseModel):
@@ -87,10 +87,10 @@ class KafkaSettings(BaseModel):
     topic_code_events: str = Field("code-events", description="共享代码事件 Topic")
     topic_ai_code_events: str | None = Field(
         default=None,
-        description="兼容旧配置字段，未设置 topic_code_events 时会回退使用",
+        description="兼容旧配置字段，未设置 topic_code_events 时回退使用",
     )
-    consumer_group: str = Field("kanban-code-events", description="共享代码事件消费者组")
-    consumer_count: int = Field(3, ge=1, description="同一消费者组内启动的消费者实例数")
+    consumer_group: str = Field("kanban-code-events", description="共享代码事件消费组")
+    consumer_count: int = Field(3, ge=1, description="消费实例数量")
     failed_messages_dir: str = Field(
         "logs/ai_code_consumer/failed_messages",
         description="Kafka 消费失败消息的落盘目录",
@@ -99,7 +99,7 @@ class KafkaSettings(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def fill_shared_topic_from_legacy_field(cls, data: Any) -> Any:
-        """兼容旧版 `topic_ai_code_events` 配置字段。"""
+        """兼容旧版 topic_ai_code_events 配置字段。"""
         if not isinstance(data, dict):
             return data
 
@@ -115,6 +115,16 @@ class KafkaSettings(BaseModel):
         return updated
 
 
+class MinioSettings(BaseModel):
+    """MinIO 对象存储配置。"""
+
+    endpoint: str = Field(..., description="MinIO 服务地址")
+    access_key: str = Field(..., description="MinIO 访问密钥")
+    secret_key: str = Field(..., description="MinIO 密钥")
+    bucket: str = Field(..., description="Skill 压缩包存储桶")
+    secure: bool = Field(False, description="是否使用 HTTPS")
+
+
 class Settings(BaseModel):
     """应用总配置。"""
 
@@ -125,6 +135,7 @@ class Settings(BaseModel):
     ai_code_cleanup: AICodeCleanupConfig | None = None
     feishu: FeishuSettings | None = None
     kafka: KafkaSettings | None = None
+    minio: MinioSettings | None = None
 
 
 @lru_cache
@@ -143,6 +154,7 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
         ai_code_cleanup=_load_ai_code_cleanup_config(config_data),
         feishu=_load_feishu_config(config_data),
         kafka=_load_kafka_config(config_data),
+        minio=_load_minio_config(config_data),
     )
 
 
@@ -171,3 +183,11 @@ def _load_kafka_config(config_data: dict[str, Any]) -> KafkaSettings | None:
     if not kafka_config:
         return None
     return KafkaSettings(**kafka_config)
+
+
+def _load_minio_config(config_data: dict[str, Any]) -> MinioSettings | None:
+    """按需加载 MinIO 配置。"""
+    minio_config = config_data.get("minio")
+    if not minio_config:
+        return None
+    return MinioSettings(**minio_config)

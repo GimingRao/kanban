@@ -9,3 +9,8 @@ script = ""
 name = "运行"
 icon = "run"
 command = "uvicorn app.main:app --host localhost --port 8100"
+
+[[actions]]
+name = "更新数据库"
+icon = "tool"
+command = "alembic upgrade head"

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
@@ -18,9 +17,6 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from .db import Base
-
-if TYPE_CHECKING:
-    pass
 
 
 class Repo(Base):
@@ -40,6 +36,8 @@ class Repo(Base):
 
 
 class Department(Base):
+    """部门实体。"""
+
     __tablename__ = "departments"
 
     id = Column(Integer, primary_key=True)
@@ -58,6 +56,8 @@ class Department(Base):
 
 
 class User(Base):
+    """用户实体。"""
+
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True)
@@ -68,6 +68,7 @@ class User(Base):
     worker_id = Column(String(255), unique=True, nullable=True)
     password_hash = Column(String(255), nullable=False, default="")
     must_change_password = Column(Boolean, nullable=False, default=True)
+    is_admin = Column(Boolean, nullable=False, default=False)
     last_login_at = Column(DateTime, nullable=True)
     status = Column(String(32), nullable=False, default="active")
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
@@ -78,11 +79,66 @@ class User(Base):
     department = relationship("Department", back_populates="users")
     ai_code_records = relationship("AICodeRecord", back_populates="user")
     auth_sessions = relationship("AuthSession", back_populates="user", cascade="all, delete-orphan")
+    skills = relationship("Skill", back_populates="user")
 
     __table_args__ = (
         Index("ix_users_git_name", "git_name"),
         Index("ix_users_email", "email", unique=True),
         Index("ix_users_department_id", "department_id"),
+    )
+
+
+class Skill(Base):
+    """Skill 实体，保存用户创建的技能信息。"""
+
+    __tablename__ = "skills"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(255), nullable=False, unique=True)
+    version = Column(String(50), nullable=False, default="")
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    description = Column(Text, nullable=False, default="")
+    skill_md_content = Column(Text, nullable=True, default=None)
+    path = Column(String(1024), nullable=False, default="")
+    download_count = Column(Integer, nullable=False, default=0)
+
+    user = relationship("User", back_populates="skills")
+    labels = relationship("Label", secondary="skill_labels", back_populates="skills")
+
+    __table_args__ = (
+        Index("ix_skills_name", "name", unique=True),
+        Index("ix_skills_user_id", "user_id"),
+    )
+
+
+class Label(Base):
+    """Skill 标签实体。"""
+
+    __tablename__ = "labels"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(255), nullable=False, unique=True)
+
+    skills = relationship("Skill", secondary="skill_labels", back_populates="labels")
+
+    __table_args__ = (
+        Index("ix_labels_name", "name", unique=True),
+    )
+
+
+class SkillLabel(Base):
+    """Skill 与标签的多对多关联实体。"""
+
+    __tablename__ = "skill_labels"
+
+    id = Column(Integer, primary_key=True)
+    skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
+    label_id = Column(Integer, ForeignKey("labels.id", ondelete="CASCADE"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("skill_id", "label_id", name="uq_skill_labels_skill_label"),
+        Index("ix_skill_labels_skill_id", "skill_id"),
+        Index("ix_skill_labels_label_id", "label_id"),
     )
 
 
@@ -108,6 +164,8 @@ class AuthSession(Base):
 
 
 class CommitStat(Base):
+    """提交统计实体。"""
+
     __tablename__ = "commit_stats"
 
     id = Column(Integer, primary_key=True)
@@ -136,6 +194,8 @@ class CommitStat(Base):
 
 
 class DailyStat(Base):
+    """每日提交统计实体。"""
+
     __tablename__ = "daily_stats"
 
     id = Column(Integer, primary_key=True)
@@ -155,7 +215,7 @@ class DailyStat(Base):
 
 
 class AICodeRecord(Base):
-    """Model for tracking AI-generated code events."""
+    """记录 AI 生成代码事件。"""
 
     __tablename__ = "ai_code_records"
 
@@ -189,7 +249,7 @@ class AICodeRecord(Base):
 
 
 class AICodeLine(Base):
-    """Model for storing individual code lines from AI-generated diffs."""
+    """存储 AI 生成 diff 中的单行代码。"""
 
     __tablename__ = "ai_code_lines"
 
@@ -205,4 +265,3 @@ class AICodeLine(Base):
         Index("ix_ai_code_lines_record_line", "record_id", "line_number"),
         Index("ix_ai_code_lines_normalized", "line_content_normalized"),
     )
-

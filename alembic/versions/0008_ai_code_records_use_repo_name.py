@@ -1,7 +1,7 @@
 """将 AI 代码记录的仓库关联从 repo_id 切换为 repo_name。
 
 Revision ID: 0008_ai_code_repo_name
-Revises: 0007_add_mcp_services
+Revises: 0001_initial_schema
 Create Date: 2026-03-16
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 
 revision = "0008_ai_code_repo_name"
-down_revision = "0007_add_mcp_services"
+down_revision = "0001_initial_schema"
 branch_labels = None
 depends_on = None
 

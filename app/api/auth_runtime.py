@@ -26,6 +26,9 @@ PUBLIC_PATHS = {
     "/openapi.json",
     "/redoc",
 }
+PUBLIC_PATH_PREFIXES = (
+    "/api/v1/skills/download/",
+)
 UNBOUND_ALLOWED_PREFIXES = (
     "/api/v1/auth/",
     "/worker-profiles",
@@ -91,7 +94,7 @@ def install_exception_handlers(app: FastAPI) -> None:
 
 def _is_public_path(path: str) -> bool:
     """判断路径是否允许匿名访问。"""
-    return path in PUBLIC_PATHS
+    return path in PUBLIC_PATHS or any(path.startswith(prefix) for prefix in PUBLIC_PATH_PREFIXES)
 
 
 def _is_unbound_allowed_path(path: str) -> bool:

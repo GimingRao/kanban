@@ -31,7 +31,11 @@
       "mcp__playwright__browser_run_code",
       "mcp__playwright__browser_close",
       "Bash(pip install:*)",
-      "Bash(playwright install:*)"
+      "Bash(playwright install:*)",
+      "mcp__postgres__query",
+      "mcp__github__get_me",
+      "mcp__github__create_repository",
+      "Bash(git remote:*)"
     ]
   }
 }

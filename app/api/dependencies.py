@@ -5,8 +5,10 @@ from collections.abc import Generator
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import get_session
 from app.core.models import User
+from app.domain.skills.storage import MinioSkillPackageStorage, SkillPackageStorage
 
 
 def get_db_session() -> Generator[Session, None, None]:
@@ -54,3 +56,22 @@ def require_bound_worker_profile(current_user: User = Depends(get_current_active
 def get_current_session_token(request: Request) -> str | None:
     """读取当前请求携带的 session cookie。"""
     return request.cookies.get("kanban_session")
+
+
+def require_admin_user(current_user: User = Depends(get_current_active_user)) -> User:
+    """要求当前用户具备管理员权限。"""
+    if not bool(getattr(current_user, "is_admin", False)):
+        from app.api.errors import raise_api_error
+
+        raise_api_error(status_code=403, code="FORBIDDEN", message="当前用户没有权限执行该操作。")
+    return current_user
+
+
+def get_skill_package_storage() -> SkillPackageStorage:
+    """提供 Skill 压缩包存储依赖。"""
+    settings = get_settings()
+    if settings.minio is None:
+        from app.api.errors import raise_api_error
+
+        raise_api_error(status_code=500, code="MINIO_SETTINGS_MISSING", message="MinIO 配置缺失。")
+    return MinioSkillPackageStorage(settings.minio)

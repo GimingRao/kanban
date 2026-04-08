@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+from io import BytesIO
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import get_current_active_user, get_db_session, get_skill_package_storage
+from app.api.errors import raise_api_error
+from app.core.models import User
+from app.domain.skills import (
+    create_skill_payload,
+    get_skill_detail_payload,
+    get_skill_package_download_payload,
+    list_skills_payload,
+)
+from app.domain.skills.schemas import SkillCreateRequest
+from app.domain.skills.storage import SkillPackageStorage
+
+router = APIRouter(prefix="/api/v1/skills", tags=["skills"])
+
+
+@router.get("")
+def get_skills_endpoint(
+    keyword: str | None = Query(None, description="按名称和描述搜索的关键字"),
+    tag: str | None = Query(None, description="按标签过滤"),
+    page: int = Query(1, ge=1, description="页码"),
+    page_size: int = Query(20, ge=1, le=100, description="每页数量"),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """返回 Skill 分页列表。"""
+    return list_skills_payload(
+        session,
+        keyword=keyword,
+        tag=tag,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/{skill_id}")
+def get_skill_detail_endpoint(
+    skill_id: int = Path(..., ge=1, description="Skill 主键"),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """返回单个 Skill 的详情信息。"""
+    try:
+        return get_skill_detail_payload(session, skill_id=skill_id)
+    except ValueError as exc:
+        if str(exc) == "skill_not_found":
+            raise HTTPException(status_code=404, detail="Skill not found") from exc
+        raise
+
+
+@router.get("/download/{skill_name}")
+def download_skill_package_endpoint(
+    skill_name: str = Path(..., min_length=1, description="Skill 名称"),
+    session: Session = Depends(get_db_session),
+    package_storage: SkillPackageStorage = Depends(get_skill_package_storage),
+) -> StreamingResponse:
+    """按名称下载指定 Skill 对应的 zip 压缩包，无需登录。"""
+    try:
+        package = get_skill_package_download_payload(
+            session,
+            skill_name=skill_name,
+            package_storage=package_storage,
+        )
+    except ValueError as exc:
+        if str(exc) == "skill_not_found":
+            raise HTTPException(status_code=404, detail="Skill not found") from exc
+        if str(exc) == "skill_package_path_missing":
+            raise_api_error(status_code=404, code="SKILL_PACKAGE_NOT_FOUND", message="Skill 压缩包不存在。")
+        raise
+    except FileNotFoundError as exc:
+        raise_api_error(status_code=404, code="SKILL_PACKAGE_NOT_FOUND", message="Skill 压缩包不存在。")
+    except RuntimeError as exc:
+        if str(exc) == "minio_dependency_missing":
+            raise_api_error(status_code=500, code="MINIO_DEPENDENCY_MISSING", message="MinIO 依赖未安装。")
+        if str(exc) == "skill_package_download_failed":
+            raise_api_error(status_code=502, code="SKILL_PACKAGE_DOWNLOAD_FAILED", message="Skill 压缩包下载失败。")
+        raise
+
+    return StreamingResponse(
+        BytesIO(package.content),
+        media_type=package.content_type,
+        headers={"Content-Disposition": _build_download_content_disposition(package.filename)},
+    )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_skill_endpoint(
+    name: str | None = Form(default=""),
+    description: str | None = Form(default=""),
+    version: str | None = Form(default=""),
+    labels: str | None = Form(default="[]"),
+    package_file: UploadFile = File(...),
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
+    package_storage: SkillPackageStorage = Depends(get_skill_package_storage),
+) -> dict[str, Any]:
+    """创建新的 Skill，并上传对应的压缩包。"""
+    if not package_file.filename:
+        raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包文件名不能为空。")
+
+    if not package_file.filename.lower().endswith(".zip"):
+        raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包必须是 zip 文件。")
+
+    try:
+        payload = SkillCreateRequest.from_form_data(
+            name=name,
+            description=description,
+            version=version,
+            labels=labels,
+        )
+    except ValueError as exc:
+        if str(exc) == "invalid_labels":
+            raise_api_error(status_code=400, code="INVALID_LABELS", message="labels 必须是 JSON 数组字符串。")
+        raise
+
+    package_content = await package_file.read()
+    try:
+        skill = create_skill_payload(
+            session,
+            payload=payload,
+            current_user=current_user,
+            package_filename=package_file.filename,
+            package_content=package_content,
+            package_storage=package_storage,
+        )
+    except ValueError as exc:
+        message = str(exc)
+        if message == "empty_package_file":
+            raise_api_error(status_code=400, code="EMPTY_PACKAGE_FILE", message="Skill 压缩包内容不能为空。")
+        if message == "invalid_package_archive":
+            raise_api_error(status_code=400, code="INVALID_PACKAGE_ARCHIVE", message="Skill 压缩包不是有效的 zip 文件。")
+        if message == "skill_metadata_required":
+            raise_api_error(
+                status_code=400,
+                code="SKILL_METADATA_REQUIRED",
+                message="无法从压缩包解析 Skill 信息，请手动填写名称和描述后重新提交。",
+            )
+        if message == "skill_name_already_exists":
+            raise_api_error(status_code=409, code="SKILL_NAME_ALREADY_EXISTS", message="Skill 名称已存在。")
+        raise
+    except RuntimeError as exc:
+        if str(exc) == "minio_dependency_missing":
+            raise_api_error(status_code=500, code="MINIO_DEPENDENCY_MISSING", message="MinIO 依赖未安装。")
+        if str(exc) == "minio_settings_missing":
+            raise_api_error(status_code=500, code="MINIO_SETTINGS_MISSING", message="MinIO 配置缺失。")
+        raise
+
+    session.commit()
+    return skill
+
+
+def _build_download_content_disposition(filename: str) -> str:
+    """生成兼容常见浏览器的附件下载响应头。"""
+    fallback_filename = "".join(char if char.isascii() and char not in {'"', "\\"} else "_" for char in filename)
+    fallback_filename = fallback_filename or "skill-package.zip"
+    quoted_filename = quote(filename)
+    return f"attachment; filename=\"{fallback_filename}\"; filename*=UTF-8''{quoted_filename}"

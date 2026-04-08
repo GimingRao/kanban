@@ -31,3 +31,10 @@ kafka:
   consumer_group: "kanban-code-events"
   consumer_count: 3
   failed_messages_dir: "logs/ai_code_consumer/failed_messages"
+
+minio:
+  endpoint: "192.168.2.121:8200"
+  access_key: "kanbanminio"
+  secret_key: "KanbanMinio@2026!"
+  bucket: "skills"
+  secure: false
