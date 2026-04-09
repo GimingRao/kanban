@@ -101,3 +101,26 @@ def test_admin_can_read_departments_tree(admin_client: TestClient, db_session: S
 
     assert response.status_code == 200
     assert response.json()[0]["id"] == seeded["department_id"]
+
+
+def test_admin_can_search_and_paginate_department_users(admin_client: TestClient, db_session: Session) -> None:
+    """验证管理员可按关键字搜索并分页读取部门用户。"""
+    root = Department(name="研发中心", parent_id=None, path="1/")
+    db_session.add(root)
+    db_session.flush()
+    db_session.add_all(
+        [
+            User(name="Alice", email="alice@example.com", worker_id="A001", password_hash="hashed", status="active", department_id=root.id),
+            User(name="Bob", email="bob@example.com", worker_id="B001", password_hash="hashed", status="active", department_id=root.id),
+            User(name="Bobby", email="bobby@example.com", worker_id="B002", password_hash="hashed", status="active", department_id=root.id),
+        ]
+    )
+    db_session.commit()
+
+    response = admin_client.get(f"/departments/{root.id}/users", params={"search": "bob", "page": 1, "page_size": 1})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["pagination"] == {"total": 2, "page": 1, "page_size": 1, "total_pages": 2}
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["name"] == "Bob"

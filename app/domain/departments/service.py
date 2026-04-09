@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.models import Department, User
@@ -59,6 +59,71 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
         }
         for row in rows
     ]
+
+
+def list_department_users_page(
+    session: Session,
+    department_id: int,
+    *,
+    search: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict[str, Any]:
+    """按部门返回用户分页结果，支持姓名/邮箱/工号搜索。"""
+    columns = (User.id, User.git_name, User.name, User.email, User.department_id, User.worker_id)
+    statement = select(*columns)
+
+    if department_id == -1:
+        statement = statement.where(User.department_id.is_(None))
+    else:
+        dept = session.get(Department, department_id)
+        if dept is None:
+            return {
+                "items": [],
+                "pagination": {"total": 0, "page": page, "page_size": page_size, "total_pages": 0},
+            }
+        path_prefix = f"{dept.path}%"
+        dept_ids = select(Department.id).where(Department.path.like(path_prefix))
+        statement = statement.where(User.department_id.in_(dept_ids))
+
+    normalized_search = (search or "").strip()
+    if normalized_search:
+        keyword = f"%{normalized_search}%"
+        statement = statement.where(
+            or_(
+                User.name.ilike(keyword),
+                User.email.ilike(keyword),
+                User.worker_id.ilike(keyword),
+                User.git_name.ilike(keyword),
+            )
+        )
+
+    total = int(session.execute(select(func.count()).select_from(statement.subquery())).scalar_one())
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
+    offset = (page - 1) * page_size
+    rows = session.execute(
+        statement.order_by(User.name.asc(), User.id.asc()).offset(offset).limit(page_size)
+    ).all()
+
+    return {
+        "items": [
+            {
+                "id": int(row.id),
+                "git_name": row.git_name,
+                "name": row.name,
+                "email": row.email,
+                "department_id": row.department_id,
+                "worker_id": row.worker_id,
+            }
+            for row in rows
+        ],
+        "pagination": {
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        },
+    }
 
 
 def create_department(session: Session, name: str, parent_id: int | None) -> dict[str, Any]:
