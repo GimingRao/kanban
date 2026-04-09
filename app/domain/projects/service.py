@@ -4,7 +4,7 @@ import zlib
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.models import AICodeRecord, CommitStat, Repo, User
@@ -13,17 +13,65 @@ from app.utils import to_app_timezone
 AI_DIFF_PREVIEW_MAX_CHARS = 500
 
 
-def list_projects(session: Session) -> list[dict[str, Any]]:
-    """返回按当前仓库 project_name 聚合后的项目列表。"""
+def list_projects(
+    session: Session,
+    *,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> list[dict[str, Any]]:
+    """返回按当前仓库 project_name 聚合后的完整项目列表。"""
     grouped = _load_project_groups(session)
+    metrics_by_project_name = _load_project_metrics(
+        session,
+        start_date=start_date,
+        end_date=end_date,
+    )
     return [
         {
             "id": item["id"],
             "name": item["name"],
             "repo_count": len(item["repos"]),
+            **metrics_by_project_name.get(item["name"], _empty_project_metrics()),
         }
         for item in grouped
     ]
+
+
+def list_projects_page(
+    session: Session,
+    *,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    page: int = 1,
+    page_size: int = 20,
+    exact_name: str | None = None,
+    keyword: str | None = None,
+) -> dict[str, Any]:
+    """返回项目列表分页结果，支持按项目名精确过滤。"""
+    items = list_projects(session, start_date=start_date, end_date=end_date)
+
+    if exact_name is not None:
+        normalized_name = exact_name.strip()
+        items = [item for item in items if item["name"] == normalized_name] if normalized_name else []
+    elif keyword is not None:
+        normalized_keyword = keyword.strip().lower()
+        if normalized_keyword:
+            items = [item for item in items if normalized_keyword in item["name"].lower()]
+
+    total = len(items)
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
+    start_index = (page - 1) * page_size
+    end_index = start_index + page_size
+
+    return {
+        "items": items[start_index:end_index],
+        "pagination": {
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        },
+    }
 
 
 def get_project_summary_by_id(session: Session, project_id: int) -> dict[str, Any]:
@@ -255,6 +303,67 @@ def _load_project_groups(session: Session) -> list[dict[str, Any]]:
         }
         for project_name, repos in sorted(grouped.items(), key=lambda item: item[0].lower())
     ]
+
+
+def _load_project_metrics(
+    session: Session,
+    *,
+    start_date: date | None,
+    end_date: date | None,
+) -> dict[str, dict[str, Any]]:
+    """读取项目聚合指标，支持可选时间范围。"""
+    commit_stmt = (
+        select(
+            Repo.project_name.label("project_name"),
+            func.coalesce(func.sum(CommitStat.additions), 0).label("total_lines"),
+            func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
+            func.count(func.distinct(CommitStat.user_id)).label("active_users"),
+            func.max(CommitStat.committed_at).label("latest_commit_at"),
+        )
+        .join(Repo, CommitStat.repo_id == Repo.id)
+        .where(Repo.project_name.is_not(None))
+        .where(Repo.project_name != "")
+    )
+    if start_date is not None:
+        commit_stmt = commit_stmt.where(CommitStat.committed_at >= datetime.combine(start_date, datetime.min.time()))
+    if end_date is not None:
+        commit_stmt = commit_stmt.where(
+            CommitStat.committed_at < datetime.combine(end_date + timedelta(days=1), datetime.min.time())
+        )
+    commit_stmt = commit_stmt.group_by(Repo.project_name)
+
+    metrics_by_project_name: dict[str, dict[str, Any]] = {}
+
+    for row in session.execute(commit_stmt).all():
+        project_name = row.project_name
+        if project_name is None:
+            continue
+        metrics = metrics_by_project_name.setdefault(project_name, _empty_project_metrics())
+        metrics["total_lines"] = int(row.total_lines or 0)
+        metrics["ai_lines"] = int(row.ai_lines or 0)
+        metrics["active_users"] = int(row.active_users or 0)
+        latest_commit_at = to_app_timezone(row.latest_commit_at)
+        metrics["latest_commit_at"] = latest_commit_at.isoformat() if latest_commit_at is not None else None
+
+    for metrics in metrics_by_project_name.values():
+        total_lines = int(metrics["total_lines"])
+        ai_lines = int(metrics["ai_lines"])
+        metrics["human_lines"] = max(total_lines - ai_lines, 0)
+        metrics["ai_ratio"] = round(ai_lines / total_lines, 4) if total_lines > 0 else 0.0
+
+    return metrics_by_project_name
+
+
+def _empty_project_metrics() -> dict[str, Any]:
+    """构造项目聚合指标默认值。"""
+    return {
+        "total_lines": 0,
+        "ai_lines": 0,
+        "human_lines": 0,
+        "ai_ratio": 0.0,
+        "active_users": 0,
+        "latest_commit_at": None,
+    }
 
 
 def _normalize_project_name(project_name: str | None) -> str | None:

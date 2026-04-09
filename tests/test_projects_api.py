@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
@@ -14,21 +15,23 @@ from app.core.db import Base
 from app.core.models import AICodeRecord, CommitStat, Repo, User
 from app.domain.projects.service import build_project_id
 
-TEST_DATABASE_URL = "sqlite:///./test_projects_api.db"
-engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-
 @pytest.fixture
-def db_session() -> Session:
-    """创建测试数据库会话。"""
+def db_session(tmp_path: Path) -> Session:
+    """创建隔离的测试数据库会话，避免重复运行时共享 SQLite 文件。"""
+    db_path = tmp_path / "test_projects_api.db"
+    engine = create_engine(
+        f"sqlite:///{db_path}",
+        connect_args={"check_same_thread": False},
+    )
+    testing_session_local = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
-    session = TestingSessionLocal()
+    session = testing_session_local()
     try:
         yield session
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 @pytest.fixture
@@ -155,25 +158,139 @@ def _seed_project_data(db_session: Session) -> dict[str, int]:
     return {"project_id": build_project_id("Platform/Kanban")}
 
 
-def test_list_projects_returns_only_non_empty_projects(client: TestClient, db_session: Session) -> None:
-    """验证项目列表接口会过滤空项目名并聚合仓库数量。"""
+def test_list_projects_returns_aggregate_metrics_without_date_range(
+    client: TestClient, db_session: Session
+) -> None:
+    """验证项目列表接口会过滤空项目名并返回默认聚合指标。"""
     seeded = _seed_project_data(db_session)
 
     response = client.get("/projects")
 
     assert response.status_code == 200
-    assert response.json() == [
+    data = response.json()
+    assert data["pagination"] == {"total": 2, "page": 1, "page_size": 20, "total_pages": 1}
+    assert data["items"] == [
         {
             "id": build_project_id("Other/Project"),
             "name": "Other/Project",
             "repo_count": 1,
+            "total_lines": 50,
+            "ai_lines": 10,
+            "human_lines": 40,
+            "ai_ratio": pytest.approx(0.2, 0.0001),
+            "active_users": 1,
+            "latest_commit_at": "2026-03-28T16:00:00+08:00",
         },
         {
             "id": seeded["project_id"],
             "name": "Platform/Kanban",
             "repo_count": 2,
+            "total_lines": 150,
+            "ai_lines": 86,
+            "human_lines": 64,
+            "ai_ratio": pytest.approx(0.5733, 0.0001),
+            "active_users": 2,
+            "latest_commit_at": "2026-03-30T18:00:00+08:00",
         },
     ]
+
+
+def test_list_projects_supports_time_scoped_aggregate_metrics(
+    client: TestClient, db_session: Session
+) -> None:
+    """验证项目列表接口支持按日期范围收敛聚合指标。"""
+    seeded = _seed_project_data(db_session)
+
+    response = client.get(
+        "/projects",
+        params={
+            "start_date": "2026-03-30",
+            "end_date": "2026-03-30",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pagination"] == {"total": 2, "page": 1, "page_size": 20, "total_pages": 1}
+    assert data["items"] == [
+        {
+            "id": build_project_id("Other/Project"),
+            "name": "Other/Project",
+            "repo_count": 1,
+            "total_lines": 0,
+            "ai_lines": 0,
+            "human_lines": 0,
+            "ai_ratio": 0.0,
+            "active_users": 0,
+            "latest_commit_at": None,
+        },
+        {
+            "id": seeded["project_id"],
+            "name": "Platform/Kanban",
+            "repo_count": 2,
+            "total_lines": 120,
+            "ai_lines": 80,
+            "human_lines": 40,
+            "ai_ratio": pytest.approx(0.6667, 0.0001),
+            "active_users": 1,
+            "latest_commit_at": "2026-03-30T18:00:00+08:00",
+        },
+    ]
+
+
+def test_list_projects_supports_pagination(client: TestClient, db_session: Session) -> None:
+    """验证项目列表接口支持分页返回。"""
+    seeded = _seed_project_data(db_session)
+
+    response = client.get("/projects", params={"page": 2, "page_size": 1})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pagination"] == {"total": 2, "page": 2, "page_size": 1, "total_pages": 2}
+    assert data["items"] == [
+        {
+            "id": seeded["project_id"],
+            "name": "Platform/Kanban",
+            "repo_count": 2,
+            "total_lines": 150,
+            "ai_lines": 86,
+            "human_lines": 64,
+            "ai_ratio": pytest.approx(0.5733, 0.0001),
+            "active_users": 2,
+            "latest_commit_at": "2026-03-30T18:00:00+08:00",
+        }
+    ]
+
+
+def test_list_projects_supports_exact_name_filter(client: TestClient, db_session: Session) -> None:
+    """验证项目列表接口支持按项目名精确过滤。"""
+    seeded = _seed_project_data(db_session)
+
+    response = client.get("/projects", params={"exact_name": "Platform/Kanban", "page_size": 1})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pagination"] == {"total": 1, "page": 1, "page_size": 1, "total_pages": 1}
+    assert data["items"][0]["id"] == seeded["project_id"]
+
+
+def test_list_projects_supports_keyword_filter(client: TestClient, db_session: Session) -> None:
+    """验证项目列表接口支持关键字过滤。"""
+    seeded = _seed_project_data(db_session)
+
+    response = client.get("/projects", params={"keyword": "Kanban"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pagination"] == {"total": 1, "page": 1, "page_size": 20, "total_pages": 1}
+    assert data["items"][0]["id"] == seeded["project_id"]
+
+
+def test_list_projects_requires_both_dates_when_scoping(client: TestClient) -> None:
+    """验证项目列表时间范围参数必须成对传入。"""
+    response = client.get("/projects", params={"start_date": "2026-03-01"})
+
+    assert response.status_code == 400
 
 
 def test_project_profile_returns_summary_commits_and_ai_records(client: TestClient, db_session: Session) -> None:

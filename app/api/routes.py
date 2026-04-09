@@ -110,9 +110,30 @@ def api_update_repo_project_name(
 
 
 @router.get("/projects")
-def api_list_projects(session: Session = Depends(get_db_session)) -> list[dict[str, Any]]:
-    """获取项目详情页使用的项目列表。"""
-    return projects_service.list_projects(session)
+def api_list_projects(
+    start_date: date | None = Query(None, description="开始日期，格式 YYYY-MM-DD"),
+    end_date: date | None = Query(None, description="结束日期，格式 YYYY-MM-DD"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    exact_name: str | None = Query(None, description="精确匹配项目名"),
+    keyword: str | None = Query(None, description="项目名关键字"),
+    session: Session = Depends(get_db_session),
+) -> dict[str, Any]:
+    """获取项目列表及其聚合指标。"""
+    if (start_date is None) != (end_date is None):
+        raise HTTPException(status_code=400, detail="start_date and end_date must be provided together")
+    if start_date is not None and end_date is not None:
+        validate_real_date_range(start_date, end_date)
+
+    return projects_service.list_projects_page(
+        session,
+        start_date=start_date,
+        end_date=end_date,
+        page=page,
+        page_size=page_size,
+        exact_name=exact_name,
+        keyword=keyword,
+    )
 
 
 @router.get("/projects/{project_id}/profile")
