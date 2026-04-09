@@ -3,6 +3,7 @@ from .service import (
     get_skill_detail_payload,
     get_skill_package_download_payload,
     list_skills_payload,
+    update_skill_payload,
 )
 
 __all__ = [
@@ -10,4 +11,5 @@ __all__ = [
     "get_skill_detail_payload",
     "get_skill_package_download_payload",
     "list_skills_payload",
+    "update_skill_payload",
 ]

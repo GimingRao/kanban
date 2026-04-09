@@ -13,7 +13,7 @@ from app.core.models import Department, Label, Skill, User
 from app.domain.labels.service import resolve_labels_by_names
 
 from . import queries
-from .schemas import SkillCreateRequest
+from .schemas import SkillCreateRequest, SkillUpdateRequest
 from .storage import SkillPackageDownloadResult, SkillPackageStorage
 
 
@@ -125,6 +125,58 @@ def create_skill_payload(
     skill.path = upload_result.path
     skill.labels = _resolve_labels(session, payload.labels)
 
+    session.flush()
+    session.refresh(skill)
+    department_name_by_user_id = _build_department_name_by_user_id(session, [skill])
+    return _serialize_skill_detail(
+        skill,
+        department_name=department_name_by_user_id.get(int(skill.user_id), ""),
+    )
+
+
+def update_skill_payload(
+    session: Session,
+    *,
+    skill_id: int,
+    payload: SkillUpdateRequest,
+    current_user: User,
+    package_filename: str | None,
+    package_content: bytes | None,
+    package_storage: SkillPackageStorage,
+) -> dict[str, Any]:
+    """更新 Skill 元数据和可选的压缩包，仅 owner 可操作。"""
+    skill = queries.get_skill_by_id(session, skill_id=skill_id)
+    if skill is None:
+        raise ValueError("skill_not_found")
+    if int(skill.user_id) != int(current_user.id):
+        raise PermissionError("skill_update_forbidden")
+
+    skill.version = payload.version.strip()
+    skill.description = payload.description.strip()
+    skill.labels = _resolve_labels(session, payload.labels)
+
+    if package_filename is not None:
+        if package_content is None or not package_content:
+            raise ValueError("empty_package_file")
+
+        if payload.parse_package_metadata:
+            extracted_metadata = _extract_skill_metadata(
+                package_filename=package_filename,
+                package_content=package_content,
+            )
+            if not extracted_metadata.skill_md_content:
+                raise ValueError("skill_package_parse_failed")
+            skill.description = extracted_metadata.description or skill.description
+            skill.skill_md_content = extracted_metadata.skill_md_content
+
+        upload_result = package_storage.upload_package(
+            skill_id=int(skill.id),
+            filename=package_filename,
+            content=package_content,
+        )
+        skill.path = upload_result.path
+
+    session.add(skill)
     session.flush()
     session.refresh(skill)
     department_name_by_user_id = _build_department_name_by_user_id(session, [skill])

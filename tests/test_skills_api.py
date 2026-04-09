@@ -394,3 +394,150 @@ def test_create_skill_uses_manual_metadata_when_skill_md_cannot_be_parsed(
     created_skill = db_session.query(Skill).filter(Skill.name == "Manual Skill").one()
     assert created_skill.skill_md_content is None
     assert fake_storage.uploads[0]["filename"] == "manual-skill.zip"
+
+
+def test_update_skill_requires_owner(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """验证只有 owner 才能更新自己的 Skill。"""
+    skill = _seed_skills(db_session)
+    _seed_user(db_session, user_id=2001, email="other-user@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=2001,
+        email="other-user@example.com",
+    )
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={
+            "description": "尝试越权修改",
+            "version": "v9.9.9",
+            "labels": json.dumps(["越权"], ensure_ascii=False),
+            "parse_package_metadata": "false",
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "SKILL_UPDATE_FORBIDDEN"
+
+
+def test_update_skill_updates_manual_fields_without_package(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """验证 owner 可在不替换 zip 的情况下更新描述、版本和标签。"""
+    skill = _seed_skills(db_session)
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=101,
+        email="skills-owner@example.com",
+    )
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={
+            "description": "更新后的手动描述",
+            "version": "v2.0.0",
+            "labels": json.dumps(["自动化", "平台"], ensure_ascii=False),
+            "parse_package_metadata": "false",
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["description"] == "更新后的手动描述"
+    assert data["version"] == "v2.0.0"
+    assert data["labels"] == ["自动化", "平台"]
+
+    refreshed_skill = db_session.query(Skill).filter(Skill.id == skill.id).one()
+    assert refreshed_skill.path == "skills/1/github-pr-assistant.zip"
+    assert refreshed_skill.skill_md_content == "# GitHub PR Assistant\n\n处理 PR 评审流程。"
+
+
+def test_update_skill_replaces_package_and_parses_metadata(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+) -> None:
+    """验证更新时可替换 zip，并用新压缩包重新解析描述和 SKILL.md。"""
+    skill = _seed_skills(db_session)
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=101,
+        email="skills-owner@example.com",
+    )
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={
+            "description": "这段描述应该被解析结果覆盖",
+            "version": "v3.0.0",
+            "labels": json.dumps(["代码协作", "发布"], ensure_ascii=False),
+            "parse_package_metadata": "true",
+        },
+        files={
+            "package_file": (
+                "github-pr-assistant-v3.zip",
+                io.BytesIO(
+                    _build_skill_zip(
+                        """---
+description: 新版本的自动解析描述
+---
+
+# GitHub PR Assistant
+
+这是新的文档正文。
+"""
+                    )
+                ),
+                "application/zip",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["description"] == "新版本的自动解析描述"
+    assert data["version"] == "v3.0.0"
+    assert data["labels"] == ["代码协作", "发布"]
+    assert "这是新的文档正文。" in (data["skill_md_content"] or "")
+    assert fake_storage.uploads[-1]["filename"] == "github-pr-assistant-v3.zip"
+
+
+def test_update_skill_returns_parse_error_when_package_cannot_be_parsed(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """验证勾选解析压缩包时，解析失败会返回明确错误。"""
+    skill = _seed_skills(db_session)
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=101,
+        email="skills-owner@example.com",
+    )
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={
+            "description": "手动描述",
+            "version": "v3.0.1",
+            "labels": json.dumps(["代码协作"], ensure_ascii=False),
+            "parse_package_metadata": "true",
+        },
+        files={
+            "package_file": (
+                "github-pr-assistant-invalid.zip",
+                io.BytesIO(_build_non_utf8_skill_zip("# 技能标题\n\n这是 GBK 内容。")),
+                "application/zip",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "SKILL_PACKAGE_PARSE_FAILED"

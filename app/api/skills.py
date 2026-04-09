@@ -16,8 +16,9 @@ from app.domain.skills import (
     get_skill_detail_payload,
     get_skill_package_download_payload,
     list_skills_payload,
+    update_skill_payload,
 )
-from app.domain.skills.schemas import SkillCreateRequest
+from app.domain.skills.schemas import SkillCreateRequest, SkillUpdateRequest
 from app.domain.skills.storage import SkillPackageStorage
 
 router = APIRouter(prefix="/api/v1/skills", tags=["skills"])
@@ -144,6 +145,87 @@ async def create_skill_endpoint(
             )
         if message == "skill_name_already_exists":
             raise_api_error(status_code=409, code="SKILL_NAME_ALREADY_EXISTS", message="Skill 名称已存在。")
+        raise
+    except RuntimeError as exc:
+        if str(exc) == "minio_dependency_missing":
+            raise_api_error(status_code=500, code="MINIO_DEPENDENCY_MISSING", message="MinIO 依赖未安装。")
+        if str(exc) == "minio_settings_missing":
+            raise_api_error(status_code=500, code="MINIO_SETTINGS_MISSING", message="MinIO 配置缺失。")
+        raise
+
+    session.commit()
+    return skill
+
+
+@router.put("/{skill_id}")
+async def update_skill_endpoint(
+    skill_id: int = Path(..., ge=1, description="Skill 主键"),
+    description: str | None = Form(default=""),
+    version: str | None = Form(default=""),
+    labels: str | None = Form(default="[]"),
+    parse_package_metadata: str | None = Form(default="false"),
+    package_file: UploadFile | None = File(default=None),
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
+    package_storage: SkillPackageStorage = Depends(get_skill_package_storage),
+) -> dict[str, Any]:
+    """更新 Skill，可按需替换压缩包并选择是否重新解析 SKILL.md。"""
+    if package_file is not None:
+        if not package_file.filename:
+            raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包文件名不能为空。")
+        if not package_file.filename.lower().endswith(".zip"):
+            raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包必须是 zip 文件。")
+
+    try:
+        payload = SkillUpdateRequest.from_form_data(
+            description=description,
+            version=version,
+            labels=labels,
+            parse_package_metadata=parse_package_metadata,
+        )
+    except ValueError as exc:
+        if str(exc) == "invalid_labels":
+            raise_api_error(status_code=400, code="INVALID_LABELS", message="labels 必须是 JSON 数组字符串。")
+        raise
+
+    if payload.parse_package_metadata and package_file is None:
+        raise_api_error(
+            status_code=400,
+            code="SKILL_PACKAGE_REQUIRED_FOR_PARSE",
+            message="勾选解析压缩包时，必须重新上传 zip 文件。",
+        )
+
+    package_content = await package_file.read() if package_file is not None else None
+    package_filename = package_file.filename if package_file is not None else None
+
+    try:
+        skill = update_skill_payload(
+            session,
+            skill_id=skill_id,
+            payload=payload,
+            current_user=current_user,
+            package_filename=package_filename,
+            package_content=package_content,
+            package_storage=package_storage,
+        )
+    except ValueError as exc:
+        message = str(exc)
+        if message == "skill_not_found":
+            raise HTTPException(status_code=404, detail="Skill not found") from exc
+        if message == "empty_package_file":
+            raise_api_error(status_code=400, code="EMPTY_PACKAGE_FILE", message="Skill 压缩包内容不能为空。")
+        if message == "invalid_package_archive":
+            raise_api_error(status_code=400, code="INVALID_PACKAGE_ARCHIVE", message="Skill 压缩包不是有效的 zip 文件。")
+        if message == "skill_package_parse_failed":
+            raise_api_error(
+                status_code=400,
+                code="SKILL_PACKAGE_PARSE_FAILED",
+                message="无法解析压缩包中的 SKILL.md 和描述，请检查 zip 内容后重试。",
+            )
+        raise
+    except PermissionError as exc:
+        if str(exc) == "skill_update_forbidden":
+            raise_api_error(status_code=403, code="SKILL_UPDATE_FORBIDDEN", message="只有 Skill owner 才能更新自己的 Skill。")
         raise
     except RuntimeError as exc:
         if str(exc) == "minio_dependency_missing":
