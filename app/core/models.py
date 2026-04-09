@@ -112,7 +112,7 @@ class Skill(Base):
 
 
 class Label(Base):
-    """Skill 标签实体。"""
+    """Skills 与项目共用的标签实体。"""
 
     __tablename__ = "labels"
 
@@ -120,6 +120,7 @@ class Label(Base):
     name = Column(String(255), nullable=False, unique=True)
 
     skills = relationship("Skill", secondary="skill_labels", back_populates="labels")
+    project_labels = relationship("ProjectLabel", back_populates="label", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_labels_name", "name", unique=True),
@@ -139,6 +140,24 @@ class SkillLabel(Base):
         UniqueConstraint("skill_id", "label_id", name="uq_skill_labels_skill_label"),
         Index("ix_skill_labels_skill_id", "skill_id"),
         Index("ix_skill_labels_label_id", "label_id"),
+    )
+
+
+class ProjectLabel(Base):
+    """项目名与标签的多对多关联实体。"""
+
+    __tablename__ = "project_labels"
+
+    id = Column(Integer, primary_key=True)
+    project_name = Column(String(255), nullable=False)
+    label_id = Column(Integer, ForeignKey("labels.id", ondelete="CASCADE"), nullable=False)
+
+    label = relationship("Label", back_populates="project_labels")
+
+    __table_args__ = (
+        UniqueConstraint("project_name", "label_id", name="uq_project_labels_project_label"),
+        Index("ix_project_labels_project_name", "project_name"),
+        Index("ix_project_labels_label_id", "label_id"),
     )
 
 

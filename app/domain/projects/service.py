@@ -7,7 +7,8 @@ from typing import Any
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from app.core.models import AICodeRecord, CommitStat, Repo, User
+from app.core.models import AICodeRecord, CommitStat, Label, ProjectLabel, Repo, User
+from app.domain.labels.service import resolve_labels_by_names
 from app.utils import to_app_timezone
 
 AI_DIFF_PREVIEW_MAX_CHARS = 500
@@ -18,6 +19,8 @@ def list_projects(
     *,
     start_date: date | None = None,
     end_date: date | None = None,
+    tag: str | None = None,
+    tags: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """返回按当前仓库 project_name 聚合后的完整项目列表。"""
     grouped = _load_project_groups(session)
@@ -26,15 +29,21 @@ def list_projects(
         start_date=start_date,
         end_date=end_date,
     )
-    return [
+    labels_by_project_name = _load_project_labels(session)
+    items = [
         {
             "id": item["id"],
             "name": item["name"],
             "repo_count": len(item["repos"]),
+            "labels": labels_by_project_name.get(item["name"], []),
             **metrics_by_project_name.get(item["name"], _empty_project_metrics()),
         }
         for item in grouped
     ]
+    normalized_tags = _normalize_tags(tags or ([tag] if tag else []))
+    if normalized_tags:
+        items = [item for item in items if any(label in item["labels"] for label in normalized_tags)]
+    return items
 
 
 def list_projects_page(
@@ -46,9 +55,11 @@ def list_projects_page(
     page_size: int = 20,
     exact_name: str | None = None,
     keyword: str | None = None,
+    tag: str | None = None,
+    tags: list[str] | None = None,
 ) -> dict[str, Any]:
     """返回项目列表分页结果，支持按项目名精确过滤。"""
-    items = list_projects(session, start_date=start_date, end_date=end_date)
+    items = list_projects(session, start_date=start_date, end_date=end_date, tag=tag, tags=tags)
 
     if exact_name is not None:
         normalized_name = exact_name.strip()
@@ -239,6 +250,7 @@ def get_project_profile_payload(
             "id": project["id"],
             "name": project["name"],
             "repo_count": len(project["repos"]),
+            "labels": _load_project_labels(session).get(project["name"], []),
             "repos": project["repos"],
         },
         "period": {
@@ -267,6 +279,31 @@ def get_project_profile_payload(
             "total_pages": ai_total_pages,
         },
         "recent_ai_records": recent_ai_records,
+    }
+
+
+def update_project_labels(
+    session: Session,
+    *,
+    project_id: int,
+    labels: list[str],
+) -> dict[str, Any]:
+    """覆盖式更新项目标签。"""
+    project = get_project_summary_by_id(session, project_id)
+    project_name = project["name"]
+    normalized_labels = resolve_labels_by_names(session, names=labels)
+
+    session.query(ProjectLabel).filter(ProjectLabel.project_name == project_name).delete(synchronize_session=False)
+    for label in normalized_labels:
+        session.add(ProjectLabel(project_name=project_name, label_id=int(label.id)))
+    session.flush()
+
+    return {
+        "project": {
+            "id": project["id"],
+            "name": project_name,
+            "labels": [label.name for label in normalized_labels],
+        }
     }
 
 
@@ -354,6 +391,22 @@ def _load_project_metrics(
     return metrics_by_project_name
 
 
+def _load_project_labels(session: Session) -> dict[str, list[str]]:
+    """读取项目名到标签列表的映射。"""
+    rows = session.execute(
+        select(ProjectLabel.project_name, Label.name)
+        .join(Label, ProjectLabel.label_id == Label.id)
+        .order_by(ProjectLabel.project_name.asc(), Label.name.asc())
+    ).all()
+    project_labels: dict[str, list[str]] = {}
+    for row in rows:
+        normalized_project_name = _normalize_project_name(row.project_name)
+        if normalized_project_name is None:
+            continue
+        project_labels.setdefault(normalized_project_name, []).append(row.name)
+    return project_labels
+
+
 def _empty_project_metrics() -> dict[str, Any]:
     """构造项目聚合指标默认值。"""
     return {
@@ -372,6 +425,19 @@ def _normalize_project_name(project_name: str | None) -> str | None:
         return None
     normalized = project_name.strip()
     return normalized or None
+
+
+def _normalize_tags(tags: list[str]) -> list[str]:
+    """清洗标签筛选值并保持顺序去重。"""
+    normalized_tags: list[str] = []
+    seen: set[str] = set()
+    for tag in tags:
+        normalized = str(tag).strip()
+        if not normalized or normalized in seen:
+            continue
+        normalized_tags.append(normalized)
+        seen.add(normalized)
+    return normalized_tags
 
 
 def _extract_commit_sha(commit_url: str | None) -> str | None:

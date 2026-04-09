@@ -11,8 +11,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import create_app
+from app.api.dependencies import get_current_active_user
 from app.core.db import Base
-from app.core.models import AICodeRecord, CommitStat, Repo, User
+from app.core.models import AICodeRecord, CommitStat, Label, ProjectLabel, Repo, User
 from app.domain.projects.service import build_project_id
 
 @pytest.fixture
@@ -44,6 +45,30 @@ def client(db_session: Session) -> TestClient:
     return TestClient(app)
 
 
+@pytest.fixture
+def admin_client(db_session: Session) -> TestClient:
+    """创建管理员测试客户端。"""
+    from app.api.dependencies import get_db_session
+
+    app = create_app()
+    app.dependency_overrides[get_db_session] = lambda: db_session
+    app.dependency_overrides[get_current_active_user] = lambda: User(id=999, status="active", is_admin=True, password_hash="hashed")
+    return TestClient(app)
+
+
+@pytest.fixture
+def non_admin_client(db_session: Session) -> TestClient:
+    """创建非管理员测试客户端。"""
+    from app.api.dependencies import get_db_session
+
+    app = create_app()
+    app.dependency_overrides[get_db_session] = lambda: db_session
+    app.dependency_overrides[get_current_active_user] = lambda: User(
+        id=1000, status="active", is_admin=False, password_hash="hashed"
+    )
+    return TestClient(app)
+
+
 def _seed_project_data(db_session: Session) -> dict[str, int]:
     """准备项目接口测试所需的数据。"""
     repo_1 = Repo(
@@ -72,6 +97,18 @@ def _seed_project_data(db_session: Session) -> dict[str, int]:
     )
     db_session.add_all([repo_1, repo_2, repo_3, repo_ignored])
     db_session.flush()
+
+    label_platform = Label(name="平台")
+    label_shared = Label(name="共享")
+    db_session.add_all([label_platform, label_shared])
+    db_session.flush()
+    db_session.add_all(
+        [
+            ProjectLabel(project_name="Platform/Kanban", label_id=label_platform.id),
+            ProjectLabel(project_name="Platform/Kanban", label_id=label_shared.id),
+            ProjectLabel(project_name="Other/Project", label_id=label_shared.id),
+        ]
+    )
 
     alice = User(git_name="alice", name="Alice")
     bob = User(git_name="bob", name="Bob")
@@ -174,6 +211,7 @@ def test_list_projects_returns_aggregate_metrics_without_date_range(
             "id": build_project_id("Other/Project"),
             "name": "Other/Project",
             "repo_count": 1,
+            "labels": ["共享"],
             "total_lines": 50,
             "ai_lines": 10,
             "human_lines": 40,
@@ -185,6 +223,7 @@ def test_list_projects_returns_aggregate_metrics_without_date_range(
             "id": seeded["project_id"],
             "name": "Platform/Kanban",
             "repo_count": 2,
+            "labels": ["共享", "平台"],
             "total_lines": 150,
             "ai_lines": 86,
             "human_lines": 64,
@@ -217,6 +256,7 @@ def test_list_projects_supports_time_scoped_aggregate_metrics(
             "id": build_project_id("Other/Project"),
             "name": "Other/Project",
             "repo_count": 1,
+            "labels": ["共享"],
             "total_lines": 0,
             "ai_lines": 0,
             "human_lines": 0,
@@ -228,6 +268,7 @@ def test_list_projects_supports_time_scoped_aggregate_metrics(
             "id": seeded["project_id"],
             "name": "Platform/Kanban",
             "repo_count": 2,
+            "labels": ["共享", "平台"],
             "total_lines": 120,
             "ai_lines": 80,
             "human_lines": 40,
@@ -252,6 +293,7 @@ def test_list_projects_supports_pagination(client: TestClient, db_session: Sessi
             "id": seeded["project_id"],
             "name": "Platform/Kanban",
             "repo_count": 2,
+            "labels": ["共享", "平台"],
             "total_lines": 150,
             "ai_lines": 86,
             "human_lines": 64,
@@ -286,6 +328,31 @@ def test_list_projects_supports_keyword_filter(client: TestClient, db_session: S
     assert data["items"][0]["id"] == seeded["project_id"]
 
 
+def test_list_projects_supports_tag_filter(client: TestClient, db_session: Session) -> None:
+    """验证项目列表接口支持按标签过滤。"""
+    seeded = _seed_project_data(db_session)
+
+    response = client.get("/projects", params={"tag": "平台"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pagination"] == {"total": 1, "page": 1, "page_size": 20, "total_pages": 1}
+    assert data["items"][0]["id"] == seeded["project_id"]
+    assert data["items"][0]["labels"] == ["共享", "平台"]
+
+
+def test_list_projects_supports_multi_tags_with_or_relation(client: TestClient, db_session: Session) -> None:
+    """验证项目列表多标签筛选按 OR 关系匹配，并在后端分页前过滤。"""
+    _seed_project_data(db_session)
+
+    response = client.get("/projects", params=[("tags", "平台"), ("tags", "共享"), ("page_size", "1"), ("page", "2")])
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pagination"] == {"total": 2, "page": 2, "page_size": 1, "total_pages": 2}
+    assert data["items"][0]["name"] == "Platform/Kanban"
+
+
 def test_list_projects_requires_both_dates_when_scoping(client: TestClient) -> None:
     """验证项目列表时间范围参数必须成对传入。"""
     response = client.get("/projects", params={"start_date": "2026-03-01"})
@@ -314,6 +381,7 @@ def test_project_profile_returns_summary_commits_and_ai_records(client: TestClie
     assert data["project"]["id"] == seeded["project_id"]
     assert data["project"]["name"] == "Platform/Kanban"
     assert data["project"]["repo_count"] == 2
+    assert data["project"]["labels"] == ["共享", "平台"]
     assert len(data["project"]["repos"]) == 2
     assert data["period"] == {"start_date": "2026-03-01", "end_date": "2026-03-31"}
     assert data["summary"] == {
@@ -368,3 +436,35 @@ def test_project_profile_returns_404_for_unknown_project(client: TestClient) -> 
     )
 
     assert response.status_code == 404
+
+
+def test_update_project_labels_requires_admin(non_admin_client: TestClient, db_session: Session) -> None:
+    """验证项目标签写接口要求管理员权限。"""
+    seeded = _seed_project_data(db_session)
+
+    response = non_admin_client.patch(f"/projects/{seeded['project_id']}/labels", json={"labels": ["核心"]})
+
+    assert response.status_code == 403
+
+
+def test_update_project_labels_replaces_existing_labels(admin_client: TestClient, db_session: Session) -> None:
+    """验证项目标签接口按完整列表覆盖更新。"""
+    seeded = _seed_project_data(db_session)
+
+    response = admin_client.patch(
+        f"/projects/{seeded['project_id']}/labels",
+        json={"labels": ["核心", "平台", "核心"]},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "project": {
+            "id": seeded["project_id"],
+            "name": "Platform/Kanban",
+            "labels": ["核心", "平台"],
+        }
+    }
+
+    refreshed = db_session.query(ProjectLabel).filter(ProjectLabel.project_name == "Platform/Kanban").all()
+    label_map = {label.id: label.name for label in db_session.query(Label).all()}
+    assert sorted(label_map[item.label_id] for item in refreshed) == ["平台", "核心"]

@@ -11,6 +11,7 @@ from .commit_ingest import router as commit_ingest_router
 from .commits import router as commits_router
 from .department_metrics import router as department_metrics_router
 from .leaderboards import router as leaderboards_router
+from .labels import router as labels_router
 from .metrics import router as metrics_router
 from .reports import router as reports_router
 from .routes import router
@@ -34,6 +35,7 @@ def create_app(*, require_auth: bool = False, app_kwargs: dict[str, Any] | None 
     app.include_router(commit_ingest_router)
     app.include_router(department_metrics_router)
     app.include_router(leaderboards_router)
+    app.include_router(labels_router)
     app.include_router(reports_router)
     app.include_router(metrics_router)
     app.include_router(commits_router)

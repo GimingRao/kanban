@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_db_session
+from app.api.dependencies import get_db_session, require_admin_user
 from app.api.validators import validate_real_date_range
 from app.core.models import Department, Repo, User
 from app.domain.departments import service as departments_service
@@ -50,6 +50,12 @@ class RepoProjectUpdateRequest(BaseModel):
     """更新仓库项目名请求。"""
 
     project_name: str | None = None
+
+
+class ProjectLabelsUpdateRequest(BaseModel):
+    """覆盖式更新项目标签请求。"""
+
+    labels: list[str] = []
 
 
 def _ensure_repo(session: Session, repo_id: int) -> None:
@@ -117,6 +123,8 @@ def api_list_projects(
     page_size: int = Query(20, ge=1, le=100),
     exact_name: str | None = Query(None, description="精确匹配项目名"),
     keyword: str | None = Query(None, description="项目名关键字"),
+    tag: str | None = Query(None, description="标签名称"),
+    tags: list[str] | None = Query(None, description="多标签筛选，命中任意一个标签即可"),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
     """获取项目列表及其聚合指标。"""
@@ -133,6 +141,8 @@ def api_list_projects(
         page_size=page_size,
         exact_name=exact_name,
         keyword=keyword,
+        tag=tag,
+        tags=tags,
     )
 
 
@@ -171,6 +181,24 @@ def api_project_profile(
         if str(exc) == "project_not_found":
             raise HTTPException(status_code=404, detail="Project not found") from exc
         raise
+
+
+@router.patch("/projects/{project_id}/labels")
+def api_update_project_labels(
+    payload: ProjectLabelsUpdateRequest,
+    project_id: int = Path(..., ge=1),
+    session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
+) -> dict[str, Any]:
+    """覆盖式更新项目标签。"""
+    try:
+        result = projects_service.update_project_labels(session, project_id=project_id, labels=payload.labels)
+    except ValueError as exc:
+        if str(exc) == "project_not_found":
+            raise HTTPException(status_code=404, detail="Project not found") from exc
+        raise
+    session.commit()
+    return result
 
 
 @router.get("/repos/{repo_id}/metrics/daily")
@@ -261,7 +289,10 @@ def api_ai_record_detail(
 
 
 @router.get("/departments/tree")
-def api_departments_tree(session: Session = Depends(get_db_session)) -> list[dict[str, Any]]:
+def api_departments_tree(
+    session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
+) -> list[dict[str, Any]]:
     """获取部门树。"""
     return departments_service.list_departments(session)
 
@@ -270,6 +301,7 @@ def api_departments_tree(session: Session = Depends(get_db_session)) -> list[dic
 def api_department_users(
     department_id: int = Path(..., ge=-1),
     session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
 ) -> list[dict[str, Any]]:
     """获取部门下的用户列表。"""
     if department_id != -1 and session.get(Department, department_id) is None:
@@ -281,6 +313,7 @@ def api_department_users(
 def api_update_users_department(
     payload: UsersDepartmentUpdate,
     session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
 ) -> dict[str, Any]:
     """批量更新用户所属部门。"""
     if not payload.user_ids:
@@ -299,6 +332,7 @@ def api_search_worker_profiles(
     query: str | None = Query(None),
     limit: int = Query(20, ge=1, le=100),
     _: Session = Depends(get_db_session),
+    __: User = Depends(require_admin_user),
 ) -> dict[str, Any]:
     """搜索有效工号候选列表。"""
     return {"items": users_service.search_worker_profiles(query=query, limit=limit)}
@@ -309,6 +343,7 @@ def api_bind_user_worker_profile(
     payload: WorkerProfileBindRequest,
     user_id: int = Path(..., ge=1),
     session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
 ) -> dict[str, Any]:
     """为用户绑定工号并回填目录资料。"""
     user = session.get(User, user_id)
@@ -344,6 +379,7 @@ def api_bind_user_worker_profile(
 def api_create_department(
     payload: DepartmentCreate,
     session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
 ) -> dict[str, Any]:
     """创建部门。"""
     try:
@@ -358,6 +394,7 @@ def api_create_department(
 def api_delete_department(
     department_id: int = Path(..., ge=1),
     session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
 ) -> dict[str, Any]:
     """删除部门。"""
     try:

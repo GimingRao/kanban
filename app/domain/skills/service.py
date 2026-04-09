@@ -10,6 +10,7 @@ import zipfile
 from sqlalchemy.orm import Session
 
 from app.core.models import Department, Label, Skill, User
+from app.domain.labels.service import resolve_labels_by_names
 
 from . import queries
 from .schemas import SkillCreateRequest
@@ -288,23 +289,7 @@ def _parse_department_path_ids(path: str | None) -> list[int]:
 
 def _resolve_labels(session: Session, labels: list[str]) -> list[Label]:
     """清洗标签并自动补建不存在的标签。"""
-    normalized_names = _normalize_labels(labels)
-    if not normalized_names:
-        return []
-
-    existing_labels = queries.find_labels_by_names(session, names=normalized_names)
-    labels_by_name = {label.name: label for label in existing_labels}
-
-    resolved_labels: list[Label] = []
-    for name in normalized_names:
-        label = labels_by_name.get(name)
-        if label is None:
-            label = Label(name=name)
-            session.add(label)
-            session.flush()
-            labels_by_name[name] = label
-        resolved_labels.append(label)
-    return resolved_labels
+    return resolve_labels_by_names(session, names=labels)
 
 
 def _normalize_labels(labels: list[str]) -> list[str]:
