@@ -7,6 +7,17 @@ from urllib.parse import quote_plus
 import gitlab
 from gitlab.exceptions import GitlabGetError
 
+HOOK_FIELD_NAMES = (
+    "id",
+    "url",
+    "push_events",
+    "tag_push_events",
+    "merge_requests_events",
+    "repository_update_events",
+    "enable_ssl_verification",
+    "created_at",
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -77,6 +88,50 @@ class GitLabService:
         commit = self._project.commits.get(commit_sha)
         return commit.diff(get_all=True)
 
+    def list_project_hooks(self) -> list[dict[str, Any]]:
+        """列出当前仓库的 project hooks，并整理为稳定字段集合。"""
+        hooks = self._project.hooks.list(get_all=True)
+        return [self._normalize_hook(item) for item in hooks]
+
+    def find_project_hooks_by_url(self, url: str) -> list[dict[str, Any]]:
+        """按 URL 查找当前仓库中的 project hooks。"""
+        return [item for item in self.list_project_hooks() if item.get("url") == url]
+
+    def update_project_hook(
+        self,
+        hook_id: int,
+        *,
+        url: str,
+        push_events: bool = True,
+        token: str = "",
+    ) -> dict[str, Any]:
+        """更新指定 project hook 的地址和 push 配置。"""
+        hook = self._project.hooks.get(hook_id)
+        hook.url = url
+        hook.push_events = push_events
+        if token:
+            hook.token = token
+        hook.save()
+        refreshed_hook = self._project.hooks.get(hook_id)
+        return self._normalize_hook(refreshed_hook)
+
+    def create_project_hook(
+        self,
+        *,
+        url: str,
+        push_events: bool = True,
+        token: str = "",
+    ) -> dict[str, Any]:
+        """创建新的 project push hook。"""
+        payload = {
+            "url": url,
+            "push_events": push_events,
+        }
+        if token:
+            payload["token"] = token
+        hook = self._project.hooks.create(payload)
+        return self._normalize_hook(hook)
+
     def resolve_project_name(self) -> str | None:
         """解析当前仓库所属项目名，Fork 仓库优先返回上游主仓库路径。"""
         forked_from_project = getattr(self._project, "forked_from_project", None) or {}
@@ -90,6 +145,10 @@ class GitLabService:
             return current_project_name
         fallback_project_name = self._build_project_path(self._repo_web_url)
         return fallback_project_name or None
+
+    def _normalize_hook(self, hook: Any) -> dict[str, Any]:
+        """提取脚本需要的稳定 hook 字段。"""
+        return {field_name: self._get_project_field(hook, field_name) for field_name in HOOK_FIELD_NAMES}
 
     def _pick_project_name(self, project: Any) -> str | None:
         """从 GitLab 项目对象或字典中提取稳定的项目标识。"""
