@@ -155,3 +155,10 @@ openspec/changes
 config/settings.yaml
 git_webhook_gateway/config/settings.yaml
 .claude/settings.local.json
+
+# Claude generated worktrees
+.claude/worktrees/
+
+# Logs
+logs/
+.claude/settings.local.json
