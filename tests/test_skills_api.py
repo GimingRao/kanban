@@ -187,6 +187,54 @@ def test_get_skill_detail_allows_nullable_skill_md_content(client: TestClient, d
     assert data["download_count"] == 3
 
 
+def test_list_skills_supports_keyword_search_by_name(client: TestClient, db_session: Session) -> None:
+    """验证 Skills 列表支持按名称关键字搜索。"""
+    _seed_skills(db_session)
+
+    response = client.get("/api/v1/skills", params={"keyword": "github"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert [item["name"] for item in data["items"]] == ["GitHub PR Assistant"]
+
+
+def test_list_skills_supports_keyword_search_by_description(client: TestClient, db_session: Session) -> None:
+    """验证 Skills 列表支持按描述关键字搜索。"""
+    _seed_skills(db_session)
+
+    response = client.get("/api/v1/skills", params={"keyword": "消息编排"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert [item["name"] for item in data["items"]] == ["Feishu Robot Helper"]
+
+
+def test_list_skills_supports_keyword_search_by_label(client: TestClient, db_session: Session) -> None:
+    """验证 Skills 列表支持按标签关键字搜索。"""
+    _seed_skills(db_session)
+
+    response = client.get("/api/v1/skills", params={"keyword": "自动化"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert [item["name"] for item in data["items"]] == ["Feishu Robot Helper"]
+
+
+def test_list_skills_supports_exact_tag_filter(client: TestClient, db_session: Session) -> None:
+    """验证 Skills 列表保留按标签精确过滤能力。"""
+    _seed_skills(db_session)
+
+    response = client.get("/api/v1/skills", params={"tag": "代码协作"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert [item["name"] for item in data["items"]] == ["GitHub PR Assistant"]
+
+
 def test_download_skill_package_uses_name_and_increments_count(
     client: TestClient,
     db_session: Session,

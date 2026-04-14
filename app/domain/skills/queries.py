@@ -27,6 +27,7 @@ def query_skills(
             or_(
                 func.lower(Skill.name).like(like_pattern),
                 func.lower(Skill.description).like(like_pattern),
+                Skill.labels.any(func.lower(Label.name).like(like_pattern)),
             )
         )
 
