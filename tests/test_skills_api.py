@@ -6,6 +6,79 @@ import io
 import json
 import zipfile
 
+import app.domain.skills.service as skill_service
+
+RAR_TEST_HEADER = b"Rar!\x1a\x07\x01\x00"
+RAR_TEST_SEPARATOR = b"\n--SKILL-CONTENT--\n"
+
+class FakeRarArchive:
+    """用于测试的简化 RAR 读取器。"""
+
+    def __init__(self, payload: bytes) -> None:
+        if not payload.startswith(RAR_TEST_HEADER):
+            raise ValueError("invalid_fake_rar_payload")
+        raw_payload = payload[len(RAR_TEST_HEADER) :]
+        parts = raw_payload.split(RAR_TEST_SEPARATOR, 1)
+        if len(parts) != 2:
+            raise ValueError("invalid_fake_rar_payload")
+        self._file_names = [parts[0].decode("utf-8")]
+        self._content = parts[1]
+
+    def namelist(self) -> list[str]:
+        return list(self._file_names)
+
+    def read(self, name: str) -> bytes:
+        if name not in self._file_names:
+            raise KeyError(name)
+        return self._content
+
+def _install_fake_rar_support(monkeypatch: pytest.MonkeyPatch) -> None:
+    """为测试注入可预测的 RAR 解析行为。"""
+
+    def fake_open_rar_archive(package_content: bytes) -> skill_service.SkillArchiveContent:
+        try:
+            archive = FakeRarArchive(package_content)
+        except ValueError as exc:
+            raise ValueError("invalid_package_archive") from exc
+        return skill_service.SkillArchiveContent(file_names=archive.namelist(), reader=archive)
+
+    monkeypatch.setattr(skill_service, "_open_rar_archive", fake_open_rar_archive)
+
+def _build_skill_rar(skill_md_content: str, *, skill_md_path: str = "SKILL.md") -> bytes:
+    """构造用于测试的伪 RAR 压缩包。"""
+    return RAR_TEST_HEADER + skill_md_path.encode("utf-8") + RAR_TEST_SEPARATOR + skill_md_content.encode("utf-8")
+
+def _build_invalid_skill_rar() -> bytes:
+    """构造格式非法的伪 RAR 压缩包。"""
+    return RAR_TEST_HEADER + b"invalid"
+
+def _mock_rar_dependency_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟后端未安装 RAR 解析依赖。"""
+
+    def fake_open_rar_archive(package_content: bytes) -> skill_service.SkillArchiveContent:
+        raise RuntimeError("rar_dependency_missing")
+
+    monkeypatch.setattr(skill_service, "_open_rar_archive", fake_open_rar_archive)
+
+class EncryptedArchiveError(RuntimeError):
+    """用于测试的加密压缩包错误。"""
+
+def _mock_encrypted_rar(monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟 RAR 压缩包已加密且未提供密码。"""
+
+    def fake_open_rar_archive(package_content: bytes) -> skill_service.SkillArchiveContent:
+        raise EncryptedArchiveError("encrypted archive requires password")
+
+    monkeypatch.setattr(skill_service, "_open_rar_archive", fake_open_rar_archive)
+
+def _mock_encrypted_zip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟 ZIP 压缩包已加密且未提供密码。"""
+
+    def fake_open_zip_archive(package_content: bytes) -> skill_service.SkillArchiveContent:
+        raise RuntimeError("password required for encrypted file")
+
+    monkeypatch.setattr(skill_service, "_open_zip_archive", fake_open_zip_archive)
+
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import create_engine
@@ -15,13 +88,12 @@ from app.api import create_app
 from app.api.dependencies import get_current_active_user, get_skill_package_storage
 from app.core.db import Base
 from app.core.models import Label, Skill, User
-from app.domain.skills.storage import SkillPackageDownloadResult, SkillPackageUploadResult
+from app.domain.skills.storage import SkillPackageDownloadResult, SkillPackageUploadResult, detect_archive_content_type
 from tests.auth_test_support import auth_client, worker_directory  # noqa: F401
 
 TEST_DATABASE_URL = "sqlite:///./test_skills.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
 
 class FakeSkillPackageStorage:
     """用于测试的 Skill 压缩包存储桩。"""
@@ -53,7 +125,6 @@ class FakeSkillPackageStorage:
             content=self.downloads[path],
         )
 
-
 @pytest.fixture
 def db_session() -> Session:
     """创建 Skills 接口测试使用的数据库会话。"""
@@ -65,12 +136,10 @@ def db_session() -> Session:
         session.close()
         Base.metadata.drop_all(bind=engine)
 
-
 @pytest.fixture
 def fake_storage() -> FakeSkillPackageStorage:
     """提供用于依赖覆盖的假存储。"""
     return FakeSkillPackageStorage()
-
 
 @pytest.fixture
 def client(db_session: Session, fake_storage: FakeSkillPackageStorage) -> TestClient:
@@ -82,7 +151,6 @@ def client(db_session: Session, fake_storage: FakeSkillPackageStorage) -> TestCl
     app.dependency_overrides[get_skill_package_storage] = lambda: fake_storage
     return TestClient(app)
 
-
 def _build_skill_zip(skill_md_content: str, *, skill_md_path: str = "SKILL.md") -> bytes:
     """构造包含 UTF-8 编码 SKILL.md 的 zip 压缩包。"""
     buffer = io.BytesIO()
@@ -90,14 +158,12 @@ def _build_skill_zip(skill_md_content: str, *, skill_md_path: str = "SKILL.md") 
         archive.writestr(skill_md_path, skill_md_content)
     return buffer.getvalue()
 
-
 def _build_non_utf8_skill_zip(skill_md_content: str, *, encoding: str = "gbk") -> bytes:
     """构造包含非 UTF-8 编码 SKILL.md 的 zip 压缩包。"""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("SKILL.md", skill_md_content.encode(encoding))
     return buffer.getvalue()
-
 
 def _seed_user(db_session: Session, *, user_id: int, email: str) -> User:
     """写入测试所需的用户。"""
@@ -112,7 +178,6 @@ def _seed_user(db_session: Session, *, user_id: int, email: str) -> User:
     db_session.add(user)
     db_session.commit()
     return user
-
 
 def _seed_skills(db_session: Session) -> Skill:
     """写入 Skills 接口测试所需的样例数据。"""
@@ -148,7 +213,6 @@ def _seed_skills(db_session: Session) -> Skill:
     db_session.commit()
     return skill_one
 
-
 def _override_current_user(*, user_id: int, email: str) -> User:
     """构造用于依赖覆盖的当前用户对象。"""
     return User(
@@ -159,7 +223,6 @@ def _override_current_user(*, user_id: int, email: str) -> User:
         status="active",
         is_admin=False,
     )
-
 
 def test_list_skills_returns_download_count(client: TestClient, db_session: Session) -> None:
     """验证 Skills 列表接口会返回下载次数。"""
@@ -173,7 +236,6 @@ def test_list_skills_returns_download_count(client: TestClient, db_session: Sess
     assert data["items"][0]["name"] == "Feishu Robot Helper"
     assert data["items"][0]["download_count"] == 3
 
-
 def test_get_skill_detail_allows_nullable_skill_md_content(client: TestClient, db_session: Session) -> None:
     """验证 Skill 详情接口允许返回空的 skill_md_content。"""
     _seed_skills(db_session)
@@ -186,7 +248,6 @@ def test_get_skill_detail_allows_nullable_skill_md_content(client: TestClient, d
     assert data["skill_md_content"] is None
     assert data["download_count"] == 3
 
-
 def test_list_skills_supports_keyword_search_by_name(client: TestClient, db_session: Session) -> None:
     """验证 Skills 列表支持按名称关键字搜索。"""
     _seed_skills(db_session)
@@ -197,7 +258,6 @@ def test_list_skills_supports_keyword_search_by_name(client: TestClient, db_sess
     data = response.json()
     assert data["total"] == 1
     assert [item["name"] for item in data["items"]] == ["GitHub PR Assistant"]
-
 
 def test_list_skills_supports_keyword_search_by_description(client: TestClient, db_session: Session) -> None:
     """验证 Skills 列表支持按描述关键字搜索。"""
@@ -210,7 +270,6 @@ def test_list_skills_supports_keyword_search_by_description(client: TestClient, 
     assert data["total"] == 1
     assert [item["name"] for item in data["items"]] == ["Feishu Robot Helper"]
 
-
 def test_list_skills_supports_keyword_search_by_label(client: TestClient, db_session: Session) -> None:
     """验证 Skills 列表支持按标签关键字搜索。"""
     _seed_skills(db_session)
@@ -222,7 +281,6 @@ def test_list_skills_supports_keyword_search_by_label(client: TestClient, db_ses
     assert data["total"] == 1
     assert [item["name"] for item in data["items"]] == ["Feishu Robot Helper"]
 
-
 def test_list_skills_supports_exact_tag_filter(client: TestClient, db_session: Session) -> None:
     """验证 Skills 列表保留按标签精确过滤能力。"""
     _seed_skills(db_session)
@@ -233,7 +291,6 @@ def test_list_skills_supports_exact_tag_filter(client: TestClient, db_session: S
     data = response.json()
     assert data["total"] == 1
     assert [item["name"] for item in data["items"]] == ["GitHub PR Assistant"]
-
 
 def test_download_skill_package_uses_name_and_increments_count(
     client: TestClient,
@@ -252,7 +309,6 @@ def test_download_skill_package_uses_name_and_increments_count(
     refreshed_skill = db_session.query(Skill).filter(Skill.name == "GitHub PR Assistant").one()
     assert refreshed_skill.download_count == 1
 
-
 def test_download_skill_package_requires_no_login(
     client: TestClient,
     db_session: Session,
@@ -265,7 +321,6 @@ def test_download_skill_package_requires_no_login(
     response = client.get("/api/v1/skills/download/GitHub PR Assistant")
 
     assert response.status_code == 200
-
 
 def test_download_skill_package_requires_no_login_with_auth_middleware(
     auth_client: TestClient,
@@ -283,14 +338,12 @@ def test_download_skill_package_requires_no_login_with_auth_middleware(
 
     assert response.status_code == 200
 
-
 def test_download_skill_package_returns_404_for_unknown_name(client: TestClient) -> None:
     """验证下载接口在名称不存在时返回 404。"""
     response = client.get("/api/v1/skills/download/not-exists")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Skill not found"
-
 
 def test_create_skill_rejects_duplicate_name(client: TestClient, db_session: Session) -> None:
     """验证新增 Skill 时会在创建前校验名称唯一性。"""
@@ -322,7 +375,6 @@ def test_create_skill_rejects_duplicate_name(client: TestClient, db_session: Ses
 
     assert response.status_code == 409
     assert response.json()["code"] == "SKILL_NAME_ALREADY_EXISTS"
-
 
 def test_create_skill_initializes_download_count_to_zero(client: TestClient, db_session: Session) -> None:
     """验证新增 Skill 时下载次数默认初始化为 0。"""
@@ -370,6 +422,300 @@ description: 用于创建和维护 Skill。
     created_skill = db_session.query(Skill).filter(Skill.name == "Skill Creator").one()
     assert created_skill.download_count == 0
 
+def test_create_skill_accepts_rar_package(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证新增 Skill 时支持上传 rar 压缩包。"""
+    _install_fake_rar_support(monkeypatch)
+    _seed_user(db_session, user_id=1004, email="creator-rar@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1004,
+        email="creator-rar@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建", "平台"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "skill-creator.rar",
+                io.BytesIO(
+                    _build_skill_rar(
+                        """---
+name: Skill Creator RAR
+description: 使用 rar 上传的 Skill。
+---
+
+# Skill Creator RAR
+
+这里是正文。
+"""
+                    )
+                ),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["name"] == "Skill Creator RAR"
+    assert data["description"] == "使用 rar 上传的 Skill。"
+    assert fake_storage.uploads[-1]["filename"] == "skill-creator.rar"
+    assert detect_archive_content_type(fake_storage.uploads[-1]["filename"]) == "application/vnd.rar"
+
+def test_create_skill_rejects_unsupported_archive_extension(client: TestClient, db_session: Session) -> None:
+    """验证新增 Skill 时仍会拒绝非 zip/rar 文件。"""
+    _seed_user(db_session, user_id=1005, email="creator-tar@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1005,
+        email="creator-tar@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "skill-creator.tar",
+                io.BytesIO(b"not-an-archive"),
+                "application/x-tar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_PACKAGE_FILE"
+
+def test_create_skill_broken_rar_falls_back_to_manual_metadata(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证异常 rar 在公司环境策略下可回退到手动补录。"""
+    _install_fake_rar_support(monkeypatch)
+    _seed_user(db_session, user_id=1006, email="creator-broken-rar@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1006,
+        email="creator-broken-rar@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "name": "Broken RAR Skill",
+            "description": "手动填写的损坏 RAR 描述",
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "broken.rar",
+                io.BytesIO(_build_invalid_skill_rar()),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "Broken RAR Skill"
+    assert response.json()["skill_md_content"] is None
+    assert fake_storage.uploads[-1]["filename"] == "broken.rar"
+
+def test_create_skill_broken_rar_requires_manual_metadata(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证异常 rar 未手填元数据时会进入手动补录。"""
+    _install_fake_rar_support(monkeypatch)
+    _seed_user(db_session, user_id=1011, email="creator-broken-rar-manual@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1011,
+        email="creator-broken-rar-manual@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "broken.rar",
+                io.BytesIO(_build_invalid_skill_rar()),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "SKILL_METADATA_REQUIRED"
+
+def test_create_skill_returns_dependency_error_when_rar_support_missing(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证后端缺少 RAR 依赖时会返回明确错误。"""
+    _mock_rar_dependency_missing(monkeypatch)
+    _seed_user(db_session, user_id=1007, email="creator-missing-rar@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1007,
+        email="creator-missing-rar@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "missing-support.rar",
+                io.BytesIO(_build_skill_rar("# Missing RAR\n\n依赖缺失。")),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "RAR_DEPENDENCY_MISSING"
+
+def test_create_skill_allows_encrypted_rar_with_manual_metadata(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证加密 RAR 可上传，但需要依赖前端手动填写元数据。"""
+    _mock_encrypted_rar(monkeypatch)
+    _seed_user(db_session, user_id=1008, email="creator-encrypted-rar@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1008,
+        email="creator-encrypted-rar@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "name": "Encrypted RAR Skill",
+            "description": "手动填写的加密 RAR 描述",
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "encrypted-skill.rar",
+                io.BytesIO(_build_skill_rar("ignored")),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["name"] == "Encrypted RAR Skill"
+    assert data["description"] == "手动填写的加密 RAR 描述"
+    assert data["skill_md_content"] is None
+    assert fake_storage.uploads[-1]["filename"] == "encrypted-skill.rar"
+
+def test_create_skill_encrypted_zip_still_requires_manual_metadata(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证加密 ZIP 在没有手填元数据时会进入手动补录流程。"""
+    _mock_encrypted_zip(monkeypatch)
+    _seed_user(db_session, user_id=1009, email="creator-encrypted-zip@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1009,
+        email="creator-encrypted-zip@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "encrypted-skill.zip",
+                io.BytesIO(_build_skill_zip("# ignored")),
+                "application/zip",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "SKILL_METADATA_REQUIRED"
+
+def test_create_skill_allows_encrypted_zip_with_manual_metadata(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证加密 ZIP 可上传，并使用手动填写元数据创建。"""
+    _mock_encrypted_zip(monkeypatch)
+    _seed_user(db_session, user_id=1010, email="creator-encrypted-zip-manual@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1010,
+        email="creator-encrypted-zip-manual@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "name": "Encrypted ZIP Skill",
+            "description": "手动填写的加密 ZIP 描述",
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "encrypted-skill.zip",
+                io.BytesIO(_build_skill_zip("# ignored")),
+                "application/zip",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["name"] == "Encrypted ZIP Skill"
+    assert data["description"] == "手动填写的加密 ZIP 描述"
+    assert data["skill_md_content"] is None
+    assert fake_storage.uploads[-1]["filename"] == "encrypted-skill.zip"
 
 def test_create_skill_requires_manual_metadata_when_skill_md_cannot_be_parsed(
     client: TestClient,
@@ -401,7 +747,6 @@ def test_create_skill_requires_manual_metadata_when_skill_md_cannot_be_parsed(
 
     assert response.status_code == 400
     assert response.json()["code"] == "SKILL_METADATA_REQUIRED"
-
 
 def test_create_skill_uses_manual_metadata_when_skill_md_cannot_be_parsed(
     client: TestClient,
@@ -443,7 +788,6 @@ def test_create_skill_uses_manual_metadata_when_skill_md_cannot_be_parsed(
     assert created_skill.skill_md_content is None
     assert fake_storage.uploads[0]["filename"] == "manual-skill.zip"
 
-
 def test_update_skill_requires_owner(
     client: TestClient,
     db_session: Session,
@@ -470,7 +814,6 @@ def test_update_skill_requires_owner(
 
     assert response.status_code == 403
     assert response.json()["code"] == "SKILL_UPDATE_FORBIDDEN"
-
 
 def test_update_skill_updates_manual_fields_without_package(
     client: TestClient,
@@ -504,7 +847,6 @@ def test_update_skill_updates_manual_fields_without_package(
     refreshed_skill = db_session.query(Skill).filter(Skill.id == skill.id).one()
     assert refreshed_skill.path == "skills/1/github-pr-assistant.zip"
     assert refreshed_skill.skill_md_content == "# GitHub PR Assistant\n\n处理 PR 评审流程。"
-
 
 def test_update_skill_replaces_package_and_parses_metadata(
     client: TestClient,
@@ -556,7 +898,6 @@ description: 新版本的自动解析描述
     assert "这是新的文档正文。" in (data["skill_md_content"] or "")
     assert fake_storage.uploads[-1]["filename"] == "github-pr-assistant-v3.zip"
 
-
 def test_update_skill_returns_parse_error_when_package_cannot_be_parsed(
     client: TestClient,
     db_session: Session,
@@ -589,3 +930,170 @@ def test_update_skill_returns_parse_error_when_package_cannot_be_parsed(
 
     assert response.status_code == 400
     assert response.json()["code"] == "SKILL_PACKAGE_PARSE_FAILED"
+
+def test_update_skill_accepts_rar_package_and_parses_metadata(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证更新 Skill 时支持 rar 并可重新解析元数据。"""
+    _install_fake_rar_support(monkeypatch)
+    skill = _seed_skills(db_session)
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=101,
+        email="skills-owner@example.com",
+    )
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={
+            "description": "这段描述应该被解析结果覆盖",
+            "version": "v3.1.0",
+            "labels": json.dumps(["代码协作", "发布"], ensure_ascii=False),
+            "parse_package_metadata": "true",
+        },
+        files={
+            "package_file": (
+                "github-pr-assistant-v3.rar",
+                io.BytesIO(
+                    _build_skill_rar(
+                        """---
+description: RAR 版本的自动解析描述
+---
+
+# GitHub PR Assistant
+
+这是新的 rar 文档正文。
+"""
+                    )
+                ),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["description"] == "RAR 版本的自动解析描述"
+    assert data["version"] == "v3.1.0"
+    assert data["labels"] == ["代码协作", "发布"]
+    assert "这是新的 rar 文档正文。" in (data["skill_md_content"] or "")
+    assert fake_storage.uploads[-1]["filename"] == "github-pr-assistant-v3.rar"
+
+def test_download_skill_package_preserves_rar_filename_and_content_type(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+) -> None:
+    """验证下载 rar 包时会保留原始文件名和响应类型。"""
+    skill = _seed_skills(db_session)
+    skill.path = "skills/1/github-pr-assistant.rar"
+    db_session.add(skill)
+    db_session.commit()
+    fake_storage.downloads[skill.path] = _build_skill_rar("# GitHub PR Assistant\n\nRAR 下载内容。")
+
+    original_download_package = fake_storage.download_package
+
+    def download_package_with_rar_content_type(*, path: str) -> SkillPackageDownloadResult:
+        result = original_download_package(path=path)
+        return SkillPackageDownloadResult(
+            filename=result.filename,
+            content=result.content,
+            content_type="application/vnd.rar",
+        )
+
+    fake_storage.download_package = download_package_with_rar_content_type
+
+    response = client.get("/api/v1/skills/download/GitHub PR Assistant")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/vnd.rar")
+    assert "github-pr-assistant.rar" in response.headers["content-disposition"]
+
+def test_download_skill_package_uses_skill_path_extension_when_filename_missing(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+) -> None:
+    """验证下载文件名缺失时会优先使用 skill.path 中的 .rar 后缀。"""
+    skill = _seed_skills(db_session)
+    skill.path = "skills/1/writing-plans.rar"
+    db_session.add(skill)
+    db_session.commit()
+    fake_storage.downloads[skill.path] = _build_skill_rar("# writing-plans\n\nRAR 下载内容。")
+
+    original_download_package = fake_storage.download_package
+
+    def download_package_without_filename(*, path: str) -> SkillPackageDownloadResult:
+        result = original_download_package(path=path)
+        return SkillPackageDownloadResult(
+            filename="",
+            content=result.content,
+            content_type="application/vnd.rar",
+        )
+
+    fake_storage.download_package = download_package_without_filename
+
+    response = client.get("/api/v1/skills/download/GitHub PR Assistant")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/vnd.rar")
+    assert "GitHub-PR-Assistant-v1.8.4.rar" in response.headers["content-disposition"]
+
+def test_download_skill_package_uses_content_type_when_filename_and_path_suffix_missing(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+) -> None:
+    """验证文件名与路径都缺少后缀时仍可根据 content-type 推断 .rar。"""
+    skill = _seed_skills(db_session)
+    skill.path = "skills/1/writing-plans"
+    db_session.add(skill)
+    db_session.commit()
+    fake_storage.downloads[skill.path] = _build_skill_rar("# writing-plans\n\nRAR 下载内容。")
+
+    def download_package_without_filename(*, path: str) -> SkillPackageDownloadResult:
+        return SkillPackageDownloadResult(
+            filename="",
+            content=fake_storage.downloads[path],
+            content_type="application/vnd.rar",
+        )
+
+    fake_storage.download_package = download_package_without_filename
+
+    response = client.get("/api/v1/skills/download/GitHub PR Assistant")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/vnd.rar")
+    assert "GitHub-PR-Assistant-v1.8.4.rar" in response.headers["content-disposition"]
+
+def test_download_skill_package_defaults_to_zip_when_extension_cannot_be_inferred(
+    client: TestClient,
+    db_session: Session,
+    fake_storage: FakeSkillPackageStorage,
+) -> None:
+    """验证完全无法判断格式时仍回退为 .zip。"""
+    skill = _seed_skills(db_session)
+    skill.path = "skills/1/writing-plans"
+    db_session.add(skill)
+    db_session.commit()
+    fake_storage.downloads[skill.path] = _build_skill_zip("# writing-plans\n\nZIP 下载内容。")
+
+    def download_package_without_filename(*, path: str) -> SkillPackageDownloadResult:
+        return SkillPackageDownloadResult(
+            filename="",
+            content=fake_storage.downloads[path],
+            content_type="application/octet-stream",
+        )
+
+    fake_storage.download_package = download_package_without_filename
+
+    response = client.get("/api/v1/skills/download/GitHub PR Assistant")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/octet-stream")
+    assert "GitHub-PR-Assistant-v1.8.4.zip" in response.headers["content-disposition"]
+

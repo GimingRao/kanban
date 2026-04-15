@@ -7,6 +7,13 @@ from typing import Protocol
 from app.core.config import MinioSettings
 
 
+DEFAULT_ARCHIVE_CONTENT_TYPE = "application/octet-stream"
+ARCHIVE_CONTENT_TYPE_BY_EXTENSION = {
+    ".zip": "application/zip",
+    ".rar": "application/vnd.rar",
+}
+
+
 @dataclass(frozen=True)
 class SkillPackageUploadResult:
     """Skill 压缩包上传结果。"""
@@ -20,7 +27,7 @@ class SkillPackageDownloadResult:
 
     filename: str
     content: bytes
-    content_type: str = "application/zip"
+    content_type: str = DEFAULT_ARCHIVE_CONTENT_TYPE
 
 
 class SkillPackageStorage(Protocol):
@@ -79,7 +86,7 @@ class MinioSkillPackageStorage:
             object_name=object_path,
             data=BytesIO(content),
             length=len(content),
-            content_type="application/zip",
+            content_type=detect_archive_content_type(filename),
         )
         return SkillPackageUploadResult(path=object_path)
 
@@ -111,7 +118,22 @@ class MinioSkillPackageStorage:
                 response.close()
                 response.release_conn()
 
+        filename = Path(path).name or build_default_archive_filename(path)
         return SkillPackageDownloadResult(
-            filename=Path(path).name or "skill-package.zip",
+            filename=filename,
             content=content,
+            content_type=detect_archive_content_type(filename),
         )
+
+
+def detect_archive_content_type(filename: str) -> str:
+    """根据压缩包扩展名推断 MIME 类型。"""
+    extension = Path(filename or "").suffix.lower()
+    return ARCHIVE_CONTENT_TYPE_BY_EXTENSION.get(extension, DEFAULT_ARCHIVE_CONTENT_TYPE)
+
+
+def build_default_archive_filename(path: str) -> str:
+    """根据对象路径兜底生成压缩包文件名。"""
+    extension = Path(path or "").suffix.lower()
+    normalized_extension = extension if extension in ARCHIVE_CONTENT_TYPE_BY_EXTENSION else ".zip"
+    return f"skill-package{normalized_extension}"

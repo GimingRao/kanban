@@ -14,3 +14,4 @@ lark-oapi>=1.2.0
 kafka-python
 minio
 python-multipart
+rarfile

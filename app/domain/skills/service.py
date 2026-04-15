@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import io
 from pathlib import Path, PurePosixPath
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, Protocol
 import zipfile
 
 from sqlalchemy.orm import Session
@@ -14,7 +14,19 @@ from app.domain.labels.service import resolve_labels_by_names
 
 from . import queries
 from .schemas import SkillCreateRequest, SkillUpdateRequest
-from .storage import SkillPackageDownloadResult, SkillPackageStorage
+from .storage import DEFAULT_ARCHIVE_CONTENT_TYPE, SkillPackageDownloadResult, SkillPackageStorage
+
+SUPPORTED_ARCHIVE_EXTENSIONS = (".zip", ".rar")
+
+
+class SkillArchiveReader(Protocol):
+    """统一 Skill 压缩包读取能力。"""
+
+    def namelist(self) -> list[str]:
+        """返回压缩包内的文件列表。"""
+
+    def read(self, name: str) -> bytes:
+        """读取压缩包内指定文件内容。"""
 
 
 @dataclass(slots=True)
@@ -33,6 +45,14 @@ class SkillPackageDownloadPayload:
     filename: str
     content: bytes
     content_type: str
+
+
+@dataclass(slots=True)
+class SkillArchiveContent:
+    """统一封装压缩包读取后的文件列表与读取器。"""
+
+    file_names: list[str]
+    reader: SkillArchiveReader
 
 
 def list_skills_payload(
@@ -240,16 +260,17 @@ def _serialize_skill_detail(skill: Skill, *, department_name: str) -> dict[str, 
     }
 
 
-def _serialize_skill_package_download(
-    *,
-    skill: Skill,
-    package: SkillPackageDownloadResult,
-) -> SkillPackageDownloadPayload:
+def _serialize_skill_package_download(*, skill: Skill, package: SkillPackageDownloadResult) -> SkillPackageDownloadPayload:
     """组装下载接口使用的文件名和二进制内容。"""
+    resolved_content_type = package.content_type or DEFAULT_ARCHIVE_CONTENT_TYPE
     return SkillPackageDownloadPayload(
-        filename=_build_skill_package_filename(skill=skill, original_filename=package.filename),
+        filename=_build_skill_package_filename(
+            skill=skill,
+            original_filename=package.filename,
+            content_type=resolved_content_type,
+        ),
         content=package.content,
-        content_type=package.content_type or "application/zip",
+        content_type=resolved_content_type,
     )
 
 
@@ -258,17 +279,37 @@ def _serialize_labels(labels: list[Label]) -> list[str]:
     return [label.name for label in labels]
 
 
-def _build_skill_package_filename(*, skill: Skill, original_filename: str) -> str:
-    """优先保留原始 zip 文件名，缺失时根据 Skill 信息兜底生成。"""
+def _build_skill_package_filename(*, skill: Skill, original_filename: str, content_type: str | None) -> str:
+    """优先保留原始压缩包文件名，缺失时根据 Skill 信息兜底生成。"""
     normalized_original_filename = (original_filename or "").strip()
     if normalized_original_filename:
         return normalized_original_filename
 
     normalized_name = re.sub(r"[^\w\u4e00-\u9fff.-]+", "-", (skill.name or "skill").strip()).strip("-")
     normalized_version = re.sub(r"[^\w.-]+", "-", (skill.version or "").strip()).strip("-")
+    extension = _resolve_download_archive_extension(
+        filename=original_filename,
+        path=skill.path,
+        content_type=content_type,
+    )
     if normalized_version:
-        return f"{normalized_name or 'skill'}-{normalized_version}.zip"
-    return f"{normalized_name or 'skill'}.zip"
+        return f"{normalized_name or 'skill'}-{normalized_version}{extension}"
+    return f"{normalized_name or 'skill'}{extension}"
+
+
+def _resolve_download_archive_extension(*, filename: str | None, path: str | None, content_type: str | None) -> str:
+    """下载场景下按文件名、存储路径、内容类型综合推断压缩包后缀。"""
+    for candidate in (filename, path):
+        extension = Path(candidate or "").suffix.lower()
+        if extension in SUPPORTED_ARCHIVE_EXTENSIONS:
+            return extension
+
+    normalized_content_type = (content_type or "").strip().lower()
+    if normalized_content_type == "application/vnd.rar":
+        return ".rar"
+    if normalized_content_type == "application/zip":
+        return ".zip"
+    return ".zip"
 
 
 def _extract_user_name(user: User | None) -> str:
@@ -282,20 +323,12 @@ def _extract_user_name(user: User | None) -> str:
     return ""
 
 
-def _build_department_name_by_user_id(
-    session: Session,
-    skills: list[Skill],
-) -> dict[int, str]:
+def _build_department_name_by_user_id(session: Session, skills: list[Skill]) -> dict[int, str]:
     """按用户批量解析技能创建者对应的二级部门名称。"""
-    users_by_id = {
-        int(skill.user_id): skill.user
-        for skill in skills
-        if skill.user is not None
-    }
+    users_by_id = {int(skill.user_id): skill.user for skill in skills if skill.user is not None}
     department_ids = _collect_department_ids_from_users(users_by_id.values())
     departments = queries.find_departments_by_ids(session, department_ids=sorted(department_ids))
     departments_by_id = {int(department.id): department for department in departments}
-
     return {
         user_id: _extract_secondary_department_name(user.department, departments_by_id)
         for user_id, user in users_by_id.items()
@@ -313,18 +346,13 @@ def _collect_department_ids_from_users(users: Iterable[User]) -> set[int]:
     return department_ids
 
 
-def _extract_secondary_department_name(
-    department: Department | None,
-    departments_by_id: dict[int, Department],
-) -> str:
+def _extract_secondary_department_name(department: Department | None, departments_by_id: dict[int, Department]) -> str:
     """优先返回二级部门名称，层级不足时回退到当前部门名称。"""
     if department is None:
         return ""
-
     path_ids = _parse_department_path_ids(department.path)
     if not path_ids:
         return department.name or ""
-
     target_department_id = path_ids[1] if len(path_ids) >= 2 else path_ids[0]
     target_department = departments_by_id.get(target_department_id)
     if target_department is not None and target_department.name:
@@ -360,24 +388,17 @@ def _normalize_labels(labels: list[str]) -> list[str]:
 def _extract_skill_metadata(*, package_filename: str, package_content: bytes) -> ExtractedSkillMetadata:
     """从压缩包中提取元数据，解析失败时回退为空元数据。"""
     try:
-        with zipfile.ZipFile(io.BytesIO(package_content)) as archive:
-            archive.testzip()
-            skill_md_path = _find_skill_md_path(archive.namelist())
-            if skill_md_path is None:
-                return ExtractedSkillMetadata(
-                    name="",
-                    description="",
-                    skill_md_content=None,
-                )
-            skill_md_content = _read_skill_md_content(archive, skill_md_path)
-    except zipfile.BadZipFile as exc:
-        raise ValueError("invalid_package_archive") from exc
+        archive_content = _open_skill_archive(package_filename=package_filename, package_content=package_content)
+        skill_md_path = _find_skill_md_path(archive_content.file_names)
+        if skill_md_path is None:
+            return ExtractedSkillMetadata(name="", description="", skill_md_content=None)
+        skill_md_content = _read_skill_md_content(archive_content.reader, skill_md_path)
     except UnicodeDecodeError:
-        return ExtractedSkillMetadata(
-            name="",
-            description="",
-            skill_md_content=None,
-        )
+        return ExtractedSkillMetadata(name="", description="", skill_md_content=None)
+    except Exception as exc:
+        if _should_fallback_to_manual_metadata(exc, package_filename=package_filename):
+            return ExtractedSkillMetadata(name="", description="", skill_md_content=None)
+        raise
 
     front_matter, body = _split_front_matter(skill_md_content)
     parsed_metadata = _parse_front_matter(front_matter)
@@ -386,6 +407,81 @@ def _extract_skill_metadata(*, package_filename: str, package_content: bytes) ->
         description=_extract_skill_description(parsed_metadata, body),
         skill_md_content=skill_md_content,
     )
+
+
+def _should_fallback_to_manual_metadata(error: Exception, *, package_filename: str) -> bool:
+    """判断是否应回退到手动补录模式。"""
+    if str(error) == "rar_dependency_missing":
+        return False
+    return _is_archive_encrypted_error(error) or _is_lenient_rar_parse_error(package_filename=package_filename)
+
+
+def _is_lenient_rar_parse_error(*, package_filename: str) -> bool:
+    """对公司环境中的 .rar 特例放宽处理，允许走手动补录。"""
+    return _resolve_archive_extension(package_filename) == ".rar"
+
+
+def _is_archive_encrypted_error(error: Exception) -> bool:
+    """判断异常是否表示压缩包已加密且当前未提供密码。"""
+    error_name = error.__class__.__name__.lower()
+    error_message = str(error).lower()
+    return "password" in error_name or "password" in error_message or "encrypted" in error_message
+
+
+def _open_skill_archive(*, package_filename: str, package_content: bytes) -> SkillArchiveContent:
+    """根据压缩包格式打开 zip/rar 并返回统一读取对象。"""
+    archive_type = _detect_archive_type(package_filename=package_filename, package_content=package_content)
+    if archive_type == ".zip":
+        return _open_zip_archive(package_content)
+    if archive_type == ".rar":
+        return _open_rar_archive(package_content)
+    raise ValueError("invalid_package_archive")
+
+
+def _detect_archive_type(*, package_filename: str, package_content: bytes) -> str:
+    """结合文件头和扩展名识别压缩包格式。"""
+    if zipfile.is_zipfile(io.BytesIO(package_content)):
+        return ".zip"
+    if _looks_like_rar_archive(package_content):
+        return ".rar"
+    return _resolve_archive_extension(package_filename)
+
+
+def _open_zip_archive(package_content: bytes) -> SkillArchiveContent:
+    """打开 zip 压缩包。"""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(package_content))
+        archive.testzip()
+    except zipfile.BadZipFile as exc:
+        raise ValueError("invalid_package_archive") from exc
+    return SkillArchiveContent(file_names=archive.namelist(), reader=archive)
+
+
+def _open_rar_archive(package_content: bytes) -> SkillArchiveContent:
+    """打开 rar 压缩包。"""
+    try:
+        import rarfile
+    except ImportError as exc:
+        raise RuntimeError("rar_dependency_missing") from exc
+    try:
+        archive = rarfile.RarFile(io.BytesIO(package_content))
+        archive.infolist()
+    except rarfile.Error as exc:
+        raise ValueError("invalid_package_archive") from exc
+    return SkillArchiveContent(file_names=archive.namelist(), reader=archive)
+
+
+def _looks_like_rar_archive(package_content: bytes) -> bool:
+    """基于文件头检测 rar 压缩包。"""
+    return package_content.startswith(b"Rar!\x1a\x07\x00") or package_content.startswith(b"Rar!\x1a\x07\x01\x00")
+
+
+def _resolve_archive_extension(filename: str | None) -> str:
+    """从文件名提取支持的压缩包扩展名，默认回退到 .zip。"""
+    extension = Path(filename or "").suffix.lower()
+    if extension in SUPPORTED_ARCHIVE_EXTENSIONS:
+        return extension
+    return ".zip"
 
 
 def _find_skill_md_path(file_names: list[str]) -> str | None:
@@ -401,7 +497,7 @@ def _find_skill_md_path(file_names: list[str]) -> str | None:
     return candidates[0]
 
 
-def _read_skill_md_content(archive: zipfile.ZipFile, skill_md_path: str) -> str:
+def _read_skill_md_content(archive: SkillArchiveReader, skill_md_path: str) -> str:
     """读取并解码压缩包中的 SKILL.md 内容。"""
     raw_content = archive.read(skill_md_path)
     for encoding in ("utf-8", "utf-8-sig"):
@@ -417,7 +513,6 @@ def _split_front_matter(skill_md_content: str) -> tuple[str, str]:
     normalized_content = skill_md_content.replace("\r\n", "\n")
     if not normalized_content.startswith("---\n"):
         return "", normalized_content
-
     lines = normalized_content.split("\n")
     for index in range(1, len(lines)):
         if lines[index].strip() == "---":
@@ -426,7 +521,7 @@ def _split_front_matter(skill_md_content: str) -> tuple[str, str]:
 
 
 def _parse_front_matter(front_matter: str) -> dict[str, str]:
-    """解析简单的 YAML 头部键值对。"""
+    """解析头部元数据，兼容简单 key:value 格式。"""
     metadata: dict[str, str] = {}
     for raw_line in front_matter.splitlines():
         line = raw_line.strip()
@@ -434,55 +529,29 @@ def _parse_front_matter(front_matter: str) -> dict[str, str]:
             continue
         key, value = line.split(":", 1)
         normalized_key = key.strip().lower()
-        normalized_value = value.strip().strip("\"'")
+        normalized_value = value.strip().strip('"').strip("'")
         if normalized_key:
             metadata[normalized_key] = normalized_value
     return metadata
 
 
 def _extract_skill_name(metadata: dict[str, str], body: str, package_filename: str) -> str:
-    """按固定优先级提取 Skill 名称。"""
-    front_matter_name = metadata.get("name", "").strip()
-    if front_matter_name:
-        return front_matter_name[:255]
-
-    for line in body.splitlines():
-        match = re.match(r"^\s*#\s+(.+?)\s*$", line)
-        if match:
-            return match.group(1).strip()[:255]
-
-    return Path(package_filename).stem.strip()[:255]
+    """按优先级提取 Skill 名称。"""
+    if metadata.get("name"):
+        return metadata["name"].strip()
+    first_heading_match = re.search(r"^#\s+(.+)$", body, re.MULTILINE)
+    if first_heading_match:
+        return first_heading_match.group(1).strip()
+    return Path(package_filename).stem.strip()
 
 
 def _extract_skill_description(metadata: dict[str, str], body: str) -> str:
-    """按固定优先级提取 Skill 描述。"""
-    front_matter_description = metadata.get("description", "").strip()
-    if front_matter_description:
-        return front_matter_description
-    return _extract_first_paragraph(body)
-
-
-def _extract_first_paragraph(body: str) -> str:
-    """提取正文中的首个自然段，作为兜底描述。"""
-    normalized_body = body.replace("\r\n", "\n")
-    paragraph_lines: list[str] = []
-    in_code_block = False
-
-    for raw_line in normalized_body.split("\n"):
-        stripped_line = raw_line.strip()
-        if stripped_line.startswith("```"):
-            in_code_block = not in_code_block
+    """按优先级提取 Skill 描述。"""
+    if metadata.get("description"):
+        return metadata["description"].strip()
+    for paragraph in re.split(r"\n\s*\n", body):
+        normalized = paragraph.strip()
+        if not normalized or normalized.startswith("#"):
             continue
-        if in_code_block:
-            continue
-        if not stripped_line:
-            if paragraph_lines:
-                break
-            continue
-        if stripped_line.startswith("#"):
-            if paragraph_lines:
-                break
-            continue
-        paragraph_lines.append(stripped_line)
-
-    return " ".join(paragraph_lines).strip()
+        return normalized
+    return ""

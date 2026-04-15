@@ -23,6 +23,36 @@ from app.domain.skills.storage import SkillPackageStorage
 
 router = APIRouter(prefix="/api/v1/skills", tags=["skills"])
 
+SUPPORTED_ARCHIVE_EXTENSIONS = (".zip", ".rar")
+
+
+def _is_supported_archive_filename(filename: str) -> bool:
+    """校验 Skill 压缩包文件名是否为支持的扩展名。"""
+    normalized_filename = (filename or "").strip().lower()
+    return normalized_filename.endswith(SUPPORTED_ARCHIVE_EXTENSIONS)
+
+
+def _supported_archive_label() -> str:
+    """返回统一的压缩包格式文案。"""
+    return "zip/rar"
+
+
+def _invalid_package_file_message() -> str:
+    """返回统一的无效压缩包提示。"""
+    return f"Skill 压缩包必须是 {_supported_archive_label()} 文件。"
+
+
+def _invalid_package_archive_message() -> str:
+    """返回统一的非法压缩包提示。"""
+    return f"Skill 压缩包不是有效的 {_supported_archive_label()} 文件。"
+
+
+def _package_required_for_parse_message() -> str:
+    """返回重新解析所需的压缩包提示。"""
+    return f"勾选解析压缩包时，必须重新上传 {_supported_archive_label()} 文件。"
+
+
+
 
 @router.get("")
 def get_skills_endpoint(
@@ -106,8 +136,8 @@ async def create_skill_endpoint(
     if not package_file.filename:
         raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包文件名不能为空。")
 
-    if not package_file.filename.lower().endswith(".zip"):
-        raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包必须是 zip 文件。")
+    if not _is_supported_archive_filename(package_file.filename):
+        raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message=_invalid_package_file_message())
 
     try:
         payload = SkillCreateRequest.from_form_data(
@@ -136,7 +166,7 @@ async def create_skill_endpoint(
         if message == "empty_package_file":
             raise_api_error(status_code=400, code="EMPTY_PACKAGE_FILE", message="Skill 压缩包内容不能为空。")
         if message == "invalid_package_archive":
-            raise_api_error(status_code=400, code="INVALID_PACKAGE_ARCHIVE", message="Skill 压缩包不是有效的 zip 文件。")
+            raise_api_error(status_code=400, code="INVALID_PACKAGE_ARCHIVE", message=_invalid_package_archive_message())
         if message == "skill_metadata_required":
             raise_api_error(
                 status_code=400,
@@ -151,6 +181,8 @@ async def create_skill_endpoint(
             raise_api_error(status_code=500, code="MINIO_DEPENDENCY_MISSING", message="MinIO 依赖未安装。")
         if str(exc) == "minio_settings_missing":
             raise_api_error(status_code=500, code="MINIO_SETTINGS_MISSING", message="MinIO 配置缺失。")
+        if str(exc) == "rar_dependency_missing":
+            raise_api_error(status_code=500, code="RAR_DEPENDENCY_MISSING", message="RAR 解析依赖未安装。")
         raise
 
     session.commit()
@@ -173,8 +205,8 @@ async def update_skill_endpoint(
     if package_file is not None:
         if not package_file.filename:
             raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包文件名不能为空。")
-        if not package_file.filename.lower().endswith(".zip"):
-            raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包必须是 zip 文件。")
+        if not _is_supported_archive_filename(package_file.filename):
+            raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message=_invalid_package_file_message())
 
     try:
         payload = SkillUpdateRequest.from_form_data(
@@ -192,7 +224,7 @@ async def update_skill_endpoint(
         raise_api_error(
             status_code=400,
             code="SKILL_PACKAGE_REQUIRED_FOR_PARSE",
-            message="勾选解析压缩包时，必须重新上传 zip 文件。",
+            message=_package_required_for_parse_message(),
         )
 
     package_content = await package_file.read() if package_file is not None else None
@@ -215,12 +247,12 @@ async def update_skill_endpoint(
         if message == "empty_package_file":
             raise_api_error(status_code=400, code="EMPTY_PACKAGE_FILE", message="Skill 压缩包内容不能为空。")
         if message == "invalid_package_archive":
-            raise_api_error(status_code=400, code="INVALID_PACKAGE_ARCHIVE", message="Skill 压缩包不是有效的 zip 文件。")
+            raise_api_error(status_code=400, code="INVALID_PACKAGE_ARCHIVE", message=_invalid_package_archive_message())
         if message == "skill_package_parse_failed":
             raise_api_error(
                 status_code=400,
                 code="SKILL_PACKAGE_PARSE_FAILED",
-                message="无法解析压缩包中的 SKILL.md 和描述，请检查 zip 内容后重试。",
+                message="无法解析压缩包中的 SKILL.md 和描述，请检查 zip/rar 内容后重试。",
             )
         raise
     except PermissionError as exc:
@@ -232,6 +264,8 @@ async def update_skill_endpoint(
             raise_api_error(status_code=500, code="MINIO_DEPENDENCY_MISSING", message="MinIO 依赖未安装。")
         if str(exc) == "minio_settings_missing":
             raise_api_error(status_code=500, code="MINIO_SETTINGS_MISSING", message="MinIO 配置缺失。")
+        if str(exc) == "rar_dependency_missing":
+            raise_api_error(status_code=500, code="RAR_DEPENDENCY_MISSING", message="RAR 解析依赖未安装。")
         raise
 
     session.commit()
