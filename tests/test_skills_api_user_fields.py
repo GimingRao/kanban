@@ -1,4 +1,4 @@
-"""Skills 接口创建者信息字段测试。"""
+"""Skills 接口创建者信息字段与鉴权行为测试。"""
 
 from __future__ import annotations
 
@@ -8,10 +8,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import create_app
-from app.api.dependencies import get_db_session, get_skill_package_storage
+from app.api.dependencies import get_current_active_user, get_db_session, get_skill_package_storage
 from app.core.db import Base
 from app.core.models import Department, Label, Skill, User
-from app.domain.skills.storage import SkillPackageUploadResult
+from app.domain.auth import service as auth_service
+from app.domain.auth.security import hash_password
+from app.domain.skills.storage import SkillPackageDownloadResult, SkillPackageUploadResult
+from tests.auth_test_support import auth_client as auth_client_fixture, login as auth_login, worker_directory  # noqa: F401
 
 TEST_DATABASE_URL = "sqlite:///./test_skills_user_fields.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
@@ -19,16 +22,22 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engin
 
 
 class FakeSkillPackageStorage:
-    """提供测试所需的 Skill 包上传桩实现。"""
+    """提供测试所需的 Skill 包存储桩实现。"""
+
+    def __init__(self) -> None:
+        self.downloads: dict[str, bytes] = {}
 
     def upload_package(self, *, skill_id: int, filename: str, content: bytes) -> SkillPackageUploadResult:
-        """返回一个稳定的对象路径，避免测试依赖外部存储。"""
         return SkillPackageUploadResult(path=f"skills/{skill_id}/{filename}")
+
+    def download_package(self, *, path: str) -> SkillPackageDownloadResult:
+        if path not in self.downloads:
+            raise FileNotFoundError(path)
+        return SkillPackageDownloadResult(filename=path.rsplit("/", 1)[-1], content=self.downloads[path])
 
 
 @pytest.fixture
 def db_session() -> Session:
-    """创建并清理当前测试使用的独立数据库。"""
     Base.metadata.create_all(bind=engine)
     session = TestingSessionLocal()
     try:
@@ -39,16 +48,31 @@ def db_session() -> Session:
 
 
 @pytest.fixture
-def client(db_session: Session) -> TestClient:
-    """绑定测试数据库和上传存储依赖，返回 FastAPI 测试客户端。"""
+def storage() -> FakeSkillPackageStorage:
+    return FakeSkillPackageStorage()
+
+
+@pytest.fixture
+def client(db_session: Session, storage: FakeSkillPackageStorage) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_db_session] = lambda: db_session
-    app.dependency_overrides[get_skill_package_storage] = lambda: FakeSkillPackageStorage()
+    app.dependency_overrides[get_skill_package_storage] = lambda: storage
+    app.dependency_overrides[get_current_active_user] = lambda: db_session.query(User).filter(User.email == "zhangsan@example.com").one()
     return TestClient(app)
 
 
+@pytest.fixture
+def auth_client(db_session: Session, storage: FakeSkillPackageStorage, worker_directory, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    from app.api.dependencies import get_db_session
+
+    app = create_app(require_auth=True)
+    app.dependency_overrides[get_db_session] = lambda: db_session
+    app.dependency_overrides[get_skill_package_storage] = lambda: storage
+    monkeypatch.setattr("app.api.auth_runtime.get_session_factory", lambda: (lambda: db_session))
+    return TestClient(app, base_url="https://testserver")
+
+
 def _seed_department_tree(db_session: Session) -> Department:
-    """写入三级部门树，并返回叶子部门供测试用户绑定。"""
     root_department = Department(name="研发中心", path="pending")
     db_session.add(root_department)
     db_session.flush()
@@ -69,15 +93,16 @@ def _seed_department_tree(db_session: Session) -> Department:
 
 
 def _seed_skill(db_session: Session) -> Skill:
-    """写入带创建者和部门信息的 Skill 样例数据。"""
     leaf_department = _seed_department_tree(db_session)
     user = User(
         name="张三",
         email="zhangsan@example.com",
         department_id=int(leaf_department.id),
-        password_hash="hashed",
+        worker_id="001508",
+        password_hash=hash_password(auth_service.DEFAULT_PASSWORD),
         status="active",
         is_admin=False,
+        must_change_password=True,
     )
     db_session.add(user)
     db_session.flush()
@@ -101,11 +126,7 @@ def _seed_skill(db_session: Session) -> Skill:
     return skill
 
 
-def test_list_skills_returns_user_name_and_secondary_department(
-    client: TestClient,
-    db_session: Session,
-) -> None:
-    """验证 Skills 列表接口返回创建者姓名和二级部门名称。"""
+def test_list_skills_returns_user_name_and_secondary_department(client: TestClient, db_session: Session) -> None:
     _seed_skill(db_session)
 
     response = client.get("/api/v1/skills")
@@ -114,13 +135,11 @@ def test_list_skills_returns_user_name_and_secondary_department(
     payload = response.json()
     assert payload["items"][0]["user_name"] == "张三"
     assert payload["items"][0]["department_name"] == "平台研发部"
+    assert payload["items"][0]["star_count"] == 0
+    assert payload["items"][0]["is_starred"] is False
 
 
-def test_get_skill_detail_returns_user_name_and_secondary_department(
-    client: TestClient,
-    db_session: Session,
-) -> None:
-    """验证 Skill 详情接口返回创建者姓名和二级部门名称。"""
+def test_get_skill_detail_returns_user_name_and_secondary_department(client: TestClient, db_session: Session) -> None:
     skill = _seed_skill(db_session)
 
     response = client.get(f"/api/v1/skills/{skill.id}")
@@ -129,3 +148,63 @@ def test_get_skill_detail_returns_user_name_and_secondary_department(
     payload = response.json()
     assert payload["user_name"] == "张三"
     assert payload["department_name"] == "平台研发部"
+    assert payload["star_count"] == 0
+    assert payload["is_starred"] is False
+
+
+def test_auth_middleware_requires_login_for_skills_list(auth_client: TestClient, db_session: Session) -> None:
+    _seed_skill(db_session)
+
+    response = auth_client.get("/api/v1/skills")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "UNAUTHORIZED"
+
+
+def test_auth_middleware_requires_login_for_skill_detail(auth_client: TestClient, db_session: Session) -> None:
+    skill = _seed_skill(db_session)
+
+    response = auth_client.get(f"/api/v1/skills/{skill.id}")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "UNAUTHORIZED"
+
+
+def test_authenticated_skills_read_returns_user_fields(auth_client: TestClient, db_session: Session) -> None:
+    _seed_skill(db_session)
+    auth_login(auth_client, worker_id="001508")
+
+    response = auth_client.get("/api/v1/skills")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["items"][0]["user_name"] == "张三"
+    assert payload["items"][0]["department_name"] == "平台研发部"
+
+
+def test_authenticated_skill_detail_returns_user_fields(auth_client: TestClient, db_session: Session) -> None:
+    skill = _seed_skill(db_session)
+    auth_login(auth_client, worker_id="001508")
+
+    response = auth_client.get(f"/api/v1/skills/{skill.id}")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["user_name"] == "张三"
+    assert payload["department_name"] == "平台研发部"
+    assert payload["star_count"] == 0
+    assert payload["is_starred"] is False
+
+
+def test_download_remains_public_with_auth_middleware(
+    auth_client: TestClient,
+    db_session: Session,
+    storage: FakeSkillPackageStorage,
+) -> None:
+    skill = _seed_skill(db_session)
+    storage.downloads[skill.path] = b"archive"
+
+    response = auth_client.get(f"/api/v1/skills/download/{skill.name}")
+
+    assert response.status_code == 200
+    assert response.content == b"archive"

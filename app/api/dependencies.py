@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import get_session
 from app.core.models import User
+from app.domain.auth import service as auth_service
+from app.api.errors import raise_api_error
 from app.domain.skills.storage import MinioSkillPackageStorage, SkillPackageStorage
 
 
@@ -21,17 +23,38 @@ def get_current_user(
     session: Session = Depends(get_db_session),
 ) -> User:
     """根据请求上下文中的用户标识加载当前登录用户。"""
+    current_user = get_optional_current_user(request=request, session=session)
+    if current_user is None:
+        raise_api_error(status_code=401, code="UNAUTHORIZED", message="请先登录。")
+    return current_user
+
+
+def get_optional_current_user(
+    request: Request,
+    session: Session = Depends(get_db_session),
+) -> User | None:
+    """在存在登录态时返回当前用户，否则返回 None。"""
     user_id = getattr(request.state, "current_user_id", None)
-    if user_id is None:
-        from app.api.errors import raise_api_error
+    user_status = getattr(request.state, "current_user_status", None)
 
-        raise_api_error(status_code=401, code="UNAUTHORIZED", message="请先登录。")
+    if user_id is not None:
+        user = session.get(User, user_id)
+        if user is None:
+            return None
+        if user_status is not None and user.status != user_status:
+            return None
+        return user
 
-    user = session.get(User, user_id)
+    raw_token = get_current_session_token(request)
+    auth_context = auth_service.get_session_auth_context(session, raw_token)
+    if auth_context.user_id is None:
+        return None
+
+    user = session.get(User, auth_context.user_id)
     if user is None:
-        from app.api.errors import raise_api_error
-
-        raise_api_error(status_code=401, code="UNAUTHORIZED", message="请先登录。")
+        return None
+    if user.status != auth_context.status:
+        return None
     return user
 
 

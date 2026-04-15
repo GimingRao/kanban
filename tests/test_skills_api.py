@@ -85,7 +85,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import create_app
-from app.api.dependencies import get_current_active_user, get_skill_package_storage
+from app.api.dependencies import get_current_active_user, get_db_session, get_skill_package_storage
 from app.core.db import Base
 from app.core.models import Label, Skill, User
 from app.domain.skills.storage import SkillPackageDownloadResult, SkillPackageUploadResult, detect_archive_content_type
@@ -143,12 +143,17 @@ def fake_storage() -> FakeSkillPackageStorage:
 
 @pytest.fixture
 def client(db_session: Session, fake_storage: FakeSkillPackageStorage) -> TestClient:
-    """创建绑定测试数据库和测试存储的 FastAPI 客户端。"""
+    """创建绑定测试数据库、默认登录态和测试存储的 FastAPI 客户端。"""
     from app.api.dependencies import get_db_session
 
     app = create_app()
     app.dependency_overrides[get_db_session] = lambda: db_session
     app.dependency_overrides[get_skill_package_storage] = lambda: fake_storage
+    app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=101,
+        email="skills-owner@example.com",
+        worker_id="001508",
+    )
     return TestClient(app)
 
 def _build_skill_zip(skill_md_content: str, *, skill_md_path: str = "SKILL.md") -> bytes:
@@ -213,12 +218,13 @@ def _seed_skills(db_session: Session) -> Skill:
     db_session.commit()
     return skill_one
 
-def _override_current_user(*, user_id: int, email: str) -> User:
+def _override_current_user(*, user_id: int, email: str, worker_id: str = "001508") -> User:
     """构造用于依赖覆盖的当前用户对象。"""
     return User(
         id=user_id,
         name="当前用户",
         email=email,
+        worker_id=worker_id,
         password_hash="hashed",
         status="active",
         is_admin=False,

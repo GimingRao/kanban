@@ -80,6 +80,7 @@ class User(Base):
     ai_code_records = relationship("AICodeRecord", back_populates="user")
     auth_sessions = relationship("AuthSession", back_populates="user", cascade="all, delete-orphan")
     skills = relationship("Skill", back_populates="user")
+    skill_stars = relationship("SkillStar", back_populates="user", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_users_git_name", "git_name"),
@@ -104,10 +105,31 @@ class Skill(Base):
 
     user = relationship("User", back_populates="skills")
     labels = relationship("Label", secondary="skill_labels", back_populates="skills")
+    stars = relationship("SkillStar", back_populates="skill", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_skills_name", "name", unique=True),
         Index("ix_skills_user_id", "user_id"),
+    )
+
+
+class SkillStar(Base):
+    """用户对 Skill 的收藏关系。"""
+
+    __tablename__ = "skill_stars"
+
+    id = Column(Integer, primary_key=True)
+    skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    skill = relationship("Skill", back_populates="stars")
+    user = relationship("User", back_populates="skill_stars")
+
+    __table_args__ = (
+        UniqueConstraint("skill_id", "user_id", name="uq_skill_stars_skill_user"),
+        Index("ix_skill_stars_skill_id", "skill_id"),
+        Index("ix_skill_stars_user_id", "user_id"),
     )
 
 

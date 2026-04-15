@@ -10,32 +10,32 @@ import zipfile
 from sqlalchemy.orm import Session
 
 from app.core.models import Department, Label, Skill, User
+from app.domain.auth import service as auth_service
 from app.domain.labels.service import resolve_labels_by_names
 
 from . import queries
+from .queries import SkillQueryResult
 from .schemas import SkillCreateRequest, SkillUpdateRequest
 from .storage import DEFAULT_ARCHIVE_CONTENT_TYPE, SkillPackageDownloadResult, SkillPackageStorage
 
 SUPPORTED_ARCHIVE_EXTENSIONS = (".zip", ".rar")
-
-
-class SkillArchiveReader(Protocol):
-    """统一 Skill 压缩包读取能力。"""
-
-    def namelist(self) -> list[str]:
-        """返回压缩包内的文件列表。"""
-
-    def read(self, name: str) -> bytes:
-        """读取压缩包内指定文件内容。"""
+VALID_SKILL_SORTS = {"newest", "download_count", "star_count"}
 
 
 @dataclass(slots=True)
-class ExtractedSkillMetadata:
-    """保存从压缩包中提取出的 Skill 元数据。"""
+class SkillStarPayload:
+    """Skill 收藏接口响应载荷。"""
 
-    name: str
-    description: str
-    skill_md_content: str | None
+    skill_id: int
+    star_count: int
+    is_starred: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "skill_id": self.skill_id,
+            "star_count": self.star_count,
+            "is_starred": self.is_starred,
+        }
 
 
 @dataclass(slots=True)
@@ -52,7 +52,31 @@ class SkillArchiveContent:
     """统一封装压缩包读取后的文件列表与读取器。"""
 
     file_names: list[str]
-    reader: SkillArchiveReader
+    reader: "SkillArchiveReader"
+
+
+@dataclass(slots=True)
+class ExtractedSkillMetadata:
+    """保存从压缩包中提取出的 Skill 元数据。"""
+
+    name: str
+    description: str
+    skill_md_content: str | None
+
+
+class SkillArchiveReader(Protocol):
+    """统一 Skill 压缩包读取能力。"""
+
+    def namelist(self) -> list[str]:
+        """返回压缩包内的文件列表。"""
+
+    def read(self, name: str) -> bytes:
+        """读取压缩包内指定文件内容。"""
+
+
+PUBLIC_SKILL_READ_PATHS = {"/api/v1/skills"}
+PUBLIC_SKILL_READ_PREFIXES = ("/api/v1/skills/",)
+PUBLIC_SKILL_EXCLUDED_PREFIXES = ("/api/v1/skills/download/",)
 
 
 def list_skills_payload(
@@ -62,40 +86,106 @@ def list_skills_payload(
     tag: str | None,
     page: int,
     page_size: int,
+    current_user: User | None,
+    starred_only: bool,
+    sort: str,
 ) -> dict[str, Any]:
     """组装 Skill 列表接口响应。"""
+    normalized_user = ensure_skill_read_access(current_user, starred_only=starred_only)
+    normalized_sort = _normalize_skill_sort(sort)
     items, total = queries.query_skills(
         session,
         keyword=keyword,
         tag=tag,
         page=page,
         page_size=page_size,
+        current_user_id=int(normalized_user.id) if normalized_user is not None else None,
+        starred_only=starred_only,
+        sort=normalized_sort,
     )
-    department_name_by_user_id = _build_department_name_by_user_id(session, items)
+    department_name_by_user_id = _build_department_name_by_user_id(session, [item.skill for item in items])
     return {
         "items": [
             _serialize_skill_summary(
                 item,
-                department_name=department_name_by_user_id.get(int(item.user_id), ""),
+                department_name=department_name_by_user_id.get(int(item.skill.user_id), ""),
             )
             for item in items
         ],
         "total": total,
         "page": page,
         "page_size": page_size,
+        "sort": normalized_sort,
+        "starred_only": starred_only,
     }
 
 
-def get_skill_detail_payload(session: Session, *, skill_id: int) -> dict[str, Any]:
+def get_skill_detail_payload(
+    session: Session,
+    *,
+    skill_id: int,
+    current_user: User | None,
+) -> dict[str, Any]:
     """组装 Skill 详情接口响应。"""
-    skill = queries.get_skill_by_id(session, skill_id=skill_id)
-    if skill is None:
-        raise ValueError("skill_not_found")
-    department_name_by_user_id = _build_department_name_by_user_id(session, [skill])
-    return _serialize_skill_detail(
-        skill,
-        department_name=department_name_by_user_id.get(int(skill.user_id), ""),
+    normalized_user = ensure_skill_read_access(current_user, starred_only=False)
+    skill_result = queries.get_skill_by_id(
+        session,
+        skill_id=skill_id,
+        current_user_id=int(normalized_user.id) if normalized_user is not None else None,
     )
+    if skill_result is None:
+        raise ValueError("skill_not_found")
+    department_name_by_user_id = _build_department_name_by_user_id(session, [skill_result.skill])
+    return _serialize_skill_detail(
+        skill_result,
+        department_name=department_name_by_user_id.get(int(skill_result.skill.user_id), ""),
+    )
+
+
+def create_skill_star_payload(
+    session: Session,
+    *,
+    skill_id: int,
+    current_user: User,
+) -> dict[str, Any]:
+    """创建当前用户对指定 Skill 的收藏关系。"""
+    _require_authenticated_skill_user(current_user)
+    skill_result = queries.get_skill_by_id(session, skill_id=skill_id, current_user_id=int(current_user.id))
+    if skill_result is None:
+        raise ValueError("skill_not_found")
+
+    existing_star = queries.get_skill_star(session, skill_id=skill_id, user_id=int(current_user.id))
+    if existing_star is None:
+        queries.create_skill_star(session, skill_id=skill_id, user_id=int(current_user.id))
+
+    return SkillStarPayload(
+        skill_id=skill_id,
+        star_count=queries.count_skill_stars(session, skill_id=skill_id),
+        is_starred=True,
+    ).to_dict()
+
+
+def delete_skill_star_payload(
+    session: Session,
+    *,
+    skill_id: int,
+    current_user: User,
+) -> dict[str, Any]:
+    """删除当前用户对指定 Skill 的收藏关系。"""
+    _require_authenticated_skill_user(current_user)
+    skill_result = queries.get_skill_by_id(session, skill_id=skill_id, current_user_id=int(current_user.id))
+    if skill_result is None:
+        raise ValueError("skill_not_found")
+
+    existing_star = queries.get_skill_star(session, skill_id=skill_id, user_id=int(current_user.id))
+    if existing_star is not None:
+        queries.delete_skill_star(session, star=existing_star)
+
+    return SkillStarPayload(
+        skill_id=skill_id,
+        star_count=queries.count_skill_stars(session, skill_id=skill_id),
+        is_starred=False,
+    ).to_dict()
 
 
 def create_skill_payload(
@@ -148,9 +238,11 @@ def create_skill_payload(
     session.flush()
     session.refresh(skill)
     department_name_by_user_id = _build_department_name_by_user_id(session, [skill])
-    return _serialize_skill_detail(
+    return _serialize_skill_detail_from_skill(
+        session,
         skill,
         department_name=department_name_by_user_id.get(int(skill.user_id), ""),
+        current_user_id=int(current_user.id),
     )
 
 
@@ -165,9 +257,10 @@ def update_skill_payload(
     package_storage: SkillPackageStorage,
 ) -> dict[str, Any]:
     """更新 Skill 元数据和可选的压缩包，仅 owner 可操作。"""
-    skill = queries.get_skill_by_id(session, skill_id=skill_id)
-    if skill is None:
+    skill_result = queries.get_skill_by_id(session, skill_id=skill_id, current_user_id=int(current_user.id))
+    if skill_result is None:
         raise ValueError("skill_not_found")
+    skill = skill_result.skill
     if int(skill.user_id) != int(current_user.id):
         raise PermissionError("skill_update_forbidden")
 
@@ -200,9 +293,11 @@ def update_skill_payload(
     session.flush()
     session.refresh(skill)
     department_name_by_user_id = _build_department_name_by_user_id(session, [skill])
-    return _serialize_skill_detail(
+    return _serialize_skill_detail_from_skill(
+        session,
         skill,
         department_name=department_name_by_user_id.get(int(skill.user_id), ""),
+        current_user_id=int(current_user.id),
     )
 
 
@@ -228,8 +323,66 @@ def get_skill_package_download_payload(
     return _serialize_skill_package_download(skill=skill, package=package)
 
 
-def _serialize_skill_summary(skill: Skill, *, department_name: str) -> dict[str, Any]:
+def should_allow_public_skill_read(*, method: str, path: str) -> bool:
+    """判断 Skills 读取请求是否允许匿名访问。"""
+    normalized_method = (method or "").upper()
+    if normalized_method != "GET":
+        return False
+    if path in PUBLIC_SKILL_READ_PATHS:
+        return True
+    if any(path.startswith(prefix) for prefix in PUBLIC_SKILL_EXCLUDED_PREFIXES):
+        return False
+    return any(path.startswith(prefix) for prefix in PUBLIC_SKILL_READ_PREFIXES)
+
+
+def map_skill_read_error(error: ValueError) -> tuple[int, str, str] | None:
+    """将 Skills 读接口错误映射为统一 API 错误响应。"""
+    if str(error) == "unauthorized":
+        return 401, "UNAUTHORIZED", "请先登录。"
+    if str(error) == "profile_incomplete":
+        return 403, "PROFILE_INCOMPLETE", "请先绑定工号后再访问该功能。"
+    if str(error) == "invalid_sort":
+        return 400, "INVALID_SORT", "sort 仅支持 newest、download_count、star_count。"
+    return None
+
+
+def map_skill_star_error(error: ValueError) -> tuple[int, str, str] | None:
+    """将 Skills 收藏接口错误映射为统一 API 错误响应。"""
+    if str(error) == "skill_not_found":
+        return 404, "SKILL_NOT_FOUND", "Skill 不存在。"
+    return map_skill_read_error(error)
+
+
+def ensure_skill_read_access(current_user: User | None, *, starred_only: bool) -> User | None:
+    """统一处理 Skills 列表与详情的读权限。"""
+    if current_user is None:
+        if starred_only:
+            raise ValueError("unauthorized")
+        return None
+    _require_authenticated_skill_user(current_user)
+    return current_user
+
+
+def _require_authenticated_skill_user(current_user: User | None) -> User:
+    """要求当前用户已登录且绑定工号。"""
+    if current_user is None or current_user.status != auth_service.ACTIVE_USER_STATUS:
+        raise ValueError("unauthorized")
+    if not current_user.worker_id:
+        raise ValueError("profile_incomplete")
+    return current_user
+
+
+def _normalize_skill_sort(sort: str | None) -> str:
+    """规范化 Skills 排序参数。"""
+    normalized_sort = (sort or "newest").strip()
+    if normalized_sort not in VALID_SKILL_SORTS:
+        raise ValueError("invalid_sort")
+    return normalized_sort
+
+
+def _serialize_skill_summary(skill_result: SkillQueryResult, *, department_name: str) -> dict[str, Any]:
     """序列化 Skill 列表项。"""
+    skill = skill_result.skill
     return {
         "id": int(skill.id),
         "name": skill.name,
@@ -237,14 +390,17 @@ def _serialize_skill_summary(skill: Skill, *, department_name: str) -> dict[str,
         "description": skill.description or "",
         "labels": _serialize_labels(skill.labels),
         "download_count": int(skill.download_count or 0),
+        "star_count": int(skill_result.star_count),
+        "is_starred": bool(skill_result.is_starred),
         "user_id": int(skill.user_id),
         "user_name": _extract_user_name(skill.user),
         "department_name": department_name,
     }
 
 
-def _serialize_skill_detail(skill: Skill, *, department_name: str) -> dict[str, Any]:
+def _serialize_skill_detail(skill_result: SkillQueryResult, *, department_name: str) -> dict[str, Any]:
     """序列化 Skill 详情。"""
+    skill = skill_result.skill
     return {
         "id": int(skill.id),
         "name": skill.name,
@@ -254,10 +410,30 @@ def _serialize_skill_detail(skill: Skill, *, department_name: str) -> dict[str, 
         "path": skill.path or "",
         "labels": _serialize_labels(skill.labels),
         "download_count": int(skill.download_count or 0),
+        "star_count": int(skill_result.star_count),
+        "is_starred": bool(skill_result.is_starred),
         "user_id": int(skill.user_id),
         "user_name": _extract_user_name(skill.user),
         "department_name": department_name,
     }
+
+
+def _serialize_skill_detail_from_skill(
+    session: Session,
+    skill: Skill,
+    *,
+    department_name: str,
+    current_user_id: int | None,
+) -> dict[str, Any]:
+    """基于 Skill 实体补齐星标信息后序列化详情。"""
+    star_count = queries.count_skill_stars(session, skill_id=int(skill.id))
+    is_starred = False
+    if current_user_id is not None:
+        is_starred = queries.get_skill_star(session, skill_id=int(skill.id), user_id=current_user_id) is not None
+    return _serialize_skill_detail(
+        SkillQueryResult(skill=skill, star_count=star_count, is_starred=is_starred),
+        department_name=department_name,
+    )
 
 
 def _serialize_skill_package_download(*, skill: Skill, package: SkillPackageDownloadResult) -> SkillPackageDownloadPayload:
@@ -370,19 +546,6 @@ def _parse_department_path_ids(path: str | None) -> list[int]:
 def _resolve_labels(session: Session, labels: list[str]) -> list[Label]:
     """清洗标签并自动补建不存在的标签。"""
     return resolve_labels_by_names(session, names=labels)
-
-
-def _normalize_labels(labels: list[str]) -> list[str]:
-    """清洗并去重标签内容。"""
-    normalized_labels: list[str] = []
-    seen: set[str] = set()
-    for label in labels:
-        normalized = str(label).strip()
-        if not normalized or normalized in seen:
-            continue
-        normalized_labels.append(normalized)
-        seen.add(normalized)
-    return normalized_labels
 
 
 def _extract_skill_metadata(*, package_filename: str, package_content: bytes) -> ExtractedSkillMetadata:

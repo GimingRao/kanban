@@ -13,9 +13,13 @@ from app.api.errors import raise_api_error
 from app.core.models import User
 from app.domain.skills import (
     create_skill_payload,
+    create_skill_star_payload,
+    delete_skill_star_payload,
     get_skill_detail_payload,
     get_skill_package_download_payload,
     list_skills_payload,
+    map_skill_read_error,
+    map_skill_star_error,
     update_skill_payload,
 )
 from app.domain.skills.schemas import SkillCreateRequest, SkillUpdateRequest
@@ -27,63 +31,110 @@ SUPPORTED_ARCHIVE_EXTENSIONS = (".zip", ".rar")
 
 
 def _is_supported_archive_filename(filename: str) -> bool:
-    """校验 Skill 压缩包文件名是否为支持的扩展名。"""
     normalized_filename = (filename or "").strip().lower()
     return normalized_filename.endswith(SUPPORTED_ARCHIVE_EXTENSIONS)
 
 
 def _supported_archive_label() -> str:
-    """返回统一的压缩包格式文案。"""
     return "zip/rar"
 
 
 def _invalid_package_file_message() -> str:
-    """返回统一的无效压缩包提示。"""
     return f"Skill 压缩包必须是 {_supported_archive_label()} 文件。"
 
 
 def _invalid_package_archive_message() -> str:
-    """返回统一的非法压缩包提示。"""
     return f"Skill 压缩包不是有效的 {_supported_archive_label()} 文件。"
 
 
 def _package_required_for_parse_message() -> str:
-    """返回重新解析所需的压缩包提示。"""
     return f"勾选解析压缩包时，必须重新上传 {_supported_archive_label()} 文件。"
-
-
 
 
 @router.get("")
 def get_skills_endpoint(
     keyword: str | None = Query(None, description="按名称和描述搜索的关键字"),
     tag: str | None = Query(None, description="按标签过滤"),
+    starred_only: bool = Query(False, description="只查看当前用户已收藏的 Skill"),
+    sort: str | None = Query("newest", description="排序方式：newest、download_count、star_count"),
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
 ) -> dict[str, Any]:
-    """返回 Skill 分页列表。"""
-    return list_skills_payload(
-        session,
-        keyword=keyword,
-        tag=tag,
-        page=page,
-        page_size=page_size,
-    )
+    try:
+        return list_skills_payload(
+            session,
+            keyword=keyword,
+            tag=tag,
+            page=page,
+            page_size=page_size,
+            current_user=current_user,
+            starred_only=starred_only,
+            sort=sort or "newest",
+        )
+    except ValueError as exc:
+        mapped = map_skill_read_error(exc)
+        if mapped is not None:
+            status_code, code, message = mapped
+            raise_api_error(status_code=status_code, code=code, message=message)
+        raise
 
 
 @router.get("/{skill_id}")
 def get_skill_detail_endpoint(
     skill_id: int = Path(..., ge=1, description="Skill 主键"),
     session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
 ) -> dict[str, Any]:
-    """返回单个 Skill 的详情信息。"""
     try:
-        return get_skill_detail_payload(session, skill_id=skill_id)
+        return get_skill_detail_payload(session, skill_id=skill_id, current_user=current_user)
     except ValueError as exc:
+        mapped = map_skill_read_error(exc)
+        if mapped is not None:
+            status_code, code, message = mapped
+            raise_api_error(status_code=status_code, code=code, message=message)
         if str(exc) == "skill_not_found":
             raise HTTPException(status_code=404, detail="Skill not found") from exc
         raise
+
+
+@router.post("/{skill_id}/star")
+def star_skill_endpoint(
+    skill_id: int = Path(..., ge=1, description="Skill 主键"),
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
+) -> dict[str, Any]:
+    try:
+        payload = create_skill_star_payload(session, skill_id=skill_id, current_user=current_user)
+    except ValueError as exc:
+        mapped = map_skill_star_error(exc)
+        if mapped is not None:
+            status_code, code, message = mapped
+            raise_api_error(status_code=status_code, code=code, message=message)
+        raise
+
+    session.commit()
+    return payload
+
+
+@router.delete("/{skill_id}/star")
+def unstar_skill_endpoint(
+    skill_id: int = Path(..., ge=1, description="Skill 主键"),
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
+) -> dict[str, Any]:
+    try:
+        payload = delete_skill_star_payload(session, skill_id=skill_id, current_user=current_user)
+    except ValueError as exc:
+        mapped = map_skill_star_error(exc)
+        if mapped is not None:
+            status_code, code, message = mapped
+            raise_api_error(status_code=status_code, code=code, message=message)
+        raise
+
+    session.commit()
+    return payload
 
 
 @router.get("/download/{skill_name}")
@@ -92,7 +143,6 @@ def download_skill_package_endpoint(
     session: Session = Depends(get_db_session),
     package_storage: SkillPackageStorage = Depends(get_skill_package_storage),
 ) -> StreamingResponse:
-    """按名称下载指定 Skill 对应的 zip 压缩包，无需登录。"""
     try:
         package = get_skill_package_download_payload(
             session,
@@ -105,7 +155,7 @@ def download_skill_package_endpoint(
         if str(exc) == "skill_package_path_missing":
             raise_api_error(status_code=404, code="SKILL_PACKAGE_NOT_FOUND", message="Skill 压缩包不存在。")
         raise
-    except FileNotFoundError as exc:
+    except FileNotFoundError:
         raise_api_error(status_code=404, code="SKILL_PACKAGE_NOT_FOUND", message="Skill 压缩包不存在。")
     except RuntimeError as exc:
         if str(exc) == "minio_dependency_missing":
@@ -132,7 +182,6 @@ async def create_skill_endpoint(
     current_user: User = Depends(get_current_active_user),
     package_storage: SkillPackageStorage = Depends(get_skill_package_storage),
 ) -> dict[str, Any]:
-    """创建新的 Skill，并上传对应的压缩包。"""
     if not package_file.filename:
         raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包文件名不能为空。")
 
@@ -201,7 +250,6 @@ async def update_skill_endpoint(
     current_user: User = Depends(get_current_active_user),
     package_storage: SkillPackageStorage = Depends(get_skill_package_storage),
 ) -> dict[str, Any]:
-    """更新 Skill，可按需替换压缩包并选择是否重新解析 SKILL.md。"""
     if package_file is not None:
         if not package_file.filename:
             raise_api_error(status_code=400, code="INVALID_PACKAGE_FILE", message="Skill 压缩包文件名不能为空。")
@@ -273,7 +321,6 @@ async def update_skill_endpoint(
 
 
 def _build_download_content_disposition(filename: str) -> str:
-    """生成兼容常见浏览器的附件下载响应头。"""
     fallback_filename = "".join(char if char.isascii() and char not in {'"', "\\"} else "_" for char in filename)
     fallback_filename = fallback_filename or "skill-package.zip"
     quoted_filename = quote(filename)
