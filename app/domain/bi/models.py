@@ -61,6 +61,14 @@ class LeaderboardsBlock(BaseModel):
     department_level3_top3: list[DepartmentTopItem]
 
 
+class SkillsOverview(BaseModel):
+    """Aggregated skill counts for the BI home page."""
+
+    total_skills: int
+    total_downloads: int
+    total_stars: int
+
+
 class AIHomeOverviewResponse(BaseModel):
     """BI home overview response."""
 
@@ -69,3 +77,4 @@ class AIHomeOverviewResponse(BaseModel):
     last_7_days: SummaryBlock
     trend: TrendBlock
     leaderboards: LeaderboardsBlock
+    skills_overview: SkillsOverview

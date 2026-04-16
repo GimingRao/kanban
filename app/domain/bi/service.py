@@ -13,11 +13,12 @@ from app.domain.bi.models import (
     DepartmentTopItem,
     LeaderboardsBlock,
     RankingRules,
+    SkillsOverview,
     SummaryBlock,
     TrendBlock,
     UserTopItem,
 )
-from app.domain.bi.queries import get_department_bi_rankings, get_user_bi_rankings
+from app.domain.bi.queries import get_department_bi_rankings, get_skills_overview, get_user_bi_rankings
 from app.domain.leaderboard.models import DepartmentInfo, DepartmentRef, MetricsInfo, PeriodInfo, UserInfo
 from app.domain.metrics.service import get_repo_trend
 
@@ -132,11 +133,14 @@ def get_ai_home_overview(session: Session) -> dict[str, Any]:
         min_commits=DEPARTMENT_LEVEL3_MIN_COMMITS,
     )
 
+    skills_data = get_skills_overview(session)
+
     return AIHomeOverviewResponse(
         generated_at=datetime.now().isoformat(timespec="seconds"),
         today=_build_window_summary_block(session, today_window),
         last_7_days=_build_window_summary_block(session, week_window),
         trend=_build_trend_block(session, month_window),
+        skills_overview=SkillsOverview(**skills_data),
         leaderboards=LeaderboardsBlock(
             personal_rules=RankingRules(
                 min_total_lines=PERSONAL_MIN_TOTAL_LINES,

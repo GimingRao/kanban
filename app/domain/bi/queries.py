@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from app.core.models import CommitStat, DailyStat, Department, User
+from app.core.models import CommitStat, DailyStat, Department, Skill, SkillStar, User
 
 
 def _month_range_filter(column: Any, start_date: date, end_date: date) -> Any:
@@ -221,3 +221,15 @@ def get_department_bi_rankings(
         key=lambda item: (-item["metrics"]["ai_ratio"], -item["metrics"]["total_lines"], item["department_id"])
     )
     return qualified_rows
+
+
+def get_skills_overview(session: Session) -> dict[str, int]:
+    """Return aggregated skill counts: total skills, total downloads, total stars."""
+    total_skills = session.execute(select(func.count(Skill.id))).scalar() or 0
+    total_downloads = session.execute(select(func.coalesce(func.sum(Skill.download_count), 0))).scalar() or 0
+    total_stars = session.execute(select(func.count(SkillStar.id))).scalar() or 0
+    return {
+        "total_skills": int(total_skills),
+        "total_downloads": int(total_downloads),
+        "total_stars": int(total_stars),
+    }
