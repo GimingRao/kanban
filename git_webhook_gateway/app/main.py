@@ -4,16 +4,20 @@ import logging
 
 from fastapi import FastAPI
 
-from git_webhook_gateway.app.api.webhooks import build_router
+from git_webhook_gateway.app.api.repo_registration import build_router as build_repo_registration_router
+from git_webhook_gateway.app.api.webhooks import build_router as build_webhook_router
 from git_webhook_gateway.app.core.config import GatewaySettings, load_settings
+from git_webhook_gateway.app.runtime import replace_runtime_settings
 
 
-def create_app() -> FastAPI:
+def create_app(settings: GatewaySettings | None = None) -> FastAPI:
     """创建轻量 Git Webhook 网关应用。"""
-    settings = load_settings()
-    _configure_logging(settings)
+    resolved_settings = settings or load_settings()
+    _configure_logging(resolved_settings)
     app = FastAPI(title="Git Webhook Gateway")
-    app.include_router(build_router(settings))
+    replace_runtime_settings(app, resolved_settings)
+    app.include_router(build_webhook_router())
+    app.include_router(build_repo_registration_router())
     return app
 
 

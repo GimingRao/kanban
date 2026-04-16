@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.utils import Normalizer
 from git_webhook_gateway.app.api.webhooks import build_router
 from git_webhook_gateway.app.core.config import GatewaySettings, GitLabSettings, KafkaSettings, LoggingSettings, RepoSettings
+from git_webhook_gateway.app.runtime import build_repo_index
 from git_webhook_gateway.app.core import error_archive as gateway_error_archive
 from git_webhook_gateway.app.schemas import GitLabPushContext
 from git_webhook_gateway.app.services.delivery import KafkaEventProducer
@@ -421,7 +422,9 @@ def test_receive_push_skips_kafka_send_when_events_are_empty(monkeypatch) -> Non
         logging=LoggingSettings(),
     )
     app = FastAPI()
-    app.include_router(build_router(settings))
+    app.state.gateway_settings = settings
+    app.state.repo_by_url = build_repo_index(settings.repos)
+    app.include_router(build_router())
     client = TestClient(app)
 
     response = client.post(
@@ -500,7 +503,9 @@ def test_receive_push_filters_existing_commits_before_loading_diff(monkeypatch) 
         logging=LoggingSettings(),
     )
     app = FastAPI()
-    app.include_router(build_router(settings))
+    app.state.gateway_settings = settings
+    app.state.repo_by_url = build_repo_index(settings.repos)
+    app.include_router(build_router())
     client = TestClient(app)
 
     response = client.post(
@@ -570,7 +575,9 @@ def test_receive_push_passes_global_and_repo_ignore_patterns(monkeypatch) -> Non
         logging=LoggingSettings(),
     )
     app = FastAPI()
-    app.include_router(build_router(settings))
+    app.state.gateway_settings = settings
+    app.state.repo_by_url = build_repo_index(settings.repos)
+    app.include_router(build_router())
     client = TestClient(app)
 
     response = client.post(
@@ -646,7 +653,9 @@ def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, capl
         logging=LoggingSettings(),
     )
     app = FastAPI()
-    app.include_router(build_router(settings))
+    app.state.gateway_settings = settings
+    app.state.repo_by_url = build_repo_index(settings.repos)
+    app.include_router(build_router())
     client = TestClient(app)
 
     with caplog.at_level("WARNING"):
@@ -691,7 +700,9 @@ def test_receive_push_archives_error_to_daily_jsonl(monkeypatch, tmp_path) -> No
         logging=LoggingSettings(),
     )
     app = FastAPI()
-    app.include_router(build_router(settings))
+    app.state.gateway_settings = settings
+    app.state.repo_by_url = build_repo_index(settings.repos)
+    app.include_router(build_router())
     client = TestClient(app)
 
     response = client.post(
@@ -769,7 +780,9 @@ def test_receive_push_uses_request_repo_url_and_derived_key_for_regex_fallback(m
         logging=LoggingSettings(),
     )
     app = FastAPI()
-    app.include_router(build_router(settings))
+    app.state.gateway_settings = settings
+    app.state.repo_by_url = build_repo_index(settings.repos)
+    app.include_router(build_router())
     client = TestClient(app)
 
     response = client.post(
@@ -885,7 +898,9 @@ def test_receive_push_continues_when_project_name_resolution_fails(monkeypatch, 
         logging=LoggingSettings(),
     )
     app = FastAPI()
-    app.include_router(build_router(settings))
+    app.state.gateway_settings = settings
+    app.state.repo_by_url = build_repo_index(settings.repos)
+    app.include_router(build_router())
     client = TestClient(app)
 
     with caplog.at_level("WARNING"):

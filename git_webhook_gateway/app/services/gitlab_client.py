@@ -103,12 +103,18 @@ class GitLabService:
         *,
         url: str,
         push_events: bool = True,
+        tag_push_events: bool = False,
+        merge_requests_events: bool = False,
+        enable_ssl_verification: bool = False,
         token: str = "",
     ) -> dict[str, Any]:
-        """更新指定 project hook 的地址和 push 配置。"""
+        """更新指定 project hook 的地址和关键事件配置。"""
         hook = self._project.hooks.get(hook_id)
         hook.url = url
         hook.push_events = push_events
+        hook.tag_push_events = tag_push_events
+        hook.merge_requests_events = merge_requests_events
+        hook.enable_ssl_verification = enable_ssl_verification
         if token:
             hook.token = token
         hook.save()
@@ -120,12 +126,18 @@ class GitLabService:
         *,
         url: str,
         push_events: bool = True,
+        tag_push_events: bool = False,
+        merge_requests_events: bool = False,
+        enable_ssl_verification: bool = False,
         token: str = "",
     ) -> dict[str, Any]:
-        """创建新的 project push hook。"""
+        """创建新的 project hook，并写入关键事件配置。"""
         payload = {
             "url": url,
             "push_events": push_events,
+            "tag_push_events": tag_push_events,
+            "merge_requests_events": merge_requests_events,
+            "enable_ssl_verification": enable_ssl_verification,
         }
         if token:
             payload["token"] = token

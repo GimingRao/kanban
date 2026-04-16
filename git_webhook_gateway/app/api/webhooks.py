@@ -73,12 +73,9 @@ def _match_repo_context(project_web_url: str, repo_by_url: dict[str, RepoSetting
     return None
 
 
-def build_router(settings: GatewaySettings) -> APIRouter:
-    """根据配置构建 GitLab Webhook 路由。"""
+def build_router() -> APIRouter:
+    """根据运行时配置构建 GitLab Webhook 路由。"""
     router = APIRouter(prefix="/webhooks/gitlab", tags=["gitlab-webhook-gateway"])
-    repo_by_url = {(Normalizer.repo_url(item.web_url) or ""): item for item in settings.repos}
-    producer = KafkaEventProducer(settings.kafka)
-    main_service_client = MainServiceClient(settings.main_service)
 
     @router.post("/push", status_code=status.HTTP_202_ACCEPTED)
     async def receive_push(
@@ -90,6 +87,11 @@ def build_router(settings: GatewaySettings) -> APIRouter:
         payload: object | None = None
 
         try:
+            settings: GatewaySettings = request.app.state.gateway_settings
+            repo_by_url: dict[str, RepoSettings] = request.app.state.repo_by_url
+            producer = KafkaEventProducer(settings.kafka)
+            main_service_client = MainServiceClient(settings.main_service)
+
             if x_gitlab_event != "Push Hook":
                 raise HTTPException(status_code=400, detail="Only Push Hook is supported")
             if x_gitlab_token != settings.gitlab.webhook_token:
@@ -121,7 +123,6 @@ def build_router(settings: GatewaySettings) -> APIRouter:
             if not commit_shas:
                 return {"received": 0, "queued": 0, "skipped": 0}
 
-            # 先用主服务的 exists 接口做批量查重，避免重复拉取 diff 和重复入库。
             commit_urls = [build_commit_url(matched_repo.repo_url, commit_sha) for commit_sha in commit_shas]
             existing_commit_urls: set[str] = set()
             try:

@@ -8,6 +8,23 @@ from urllib.parse import urlsplit
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from git_webhook_gateway.app.utils import Normalizer
+
+DEFAULT_CONFIG_ENCODING = "utf-8"
+DEFAULT_YAML_DUMP_OPTIONS = {
+    "allow_unicode": True,
+    "sort_keys": False,
+}
+
+
+class RepoUpsertResult(BaseModel):
+    """保存仓库配置写回结果。"""
+
+    path: Path
+    settings: "GatewaySettings"
+    repo: "RepoSettings"
+    action: str
+
 DEFAULT_IGNORE_PATTERNS = [".md", ".markdown", ".json", ".yml", ".yaml"]
 
 
@@ -113,9 +130,65 @@ class GatewaySettings(BaseModel):
 def load_settings(config_path: str | Path | None = None) -> GatewaySettings:
     """从候选路径中加载网关配置。"""
     path = _resolve_config_path(config_path)
-    with path.open("r", encoding="utf-8") as handle:
+    with path.open("r", encoding=DEFAULT_CONFIG_ENCODING) as handle:
         raw = yaml.safe_load(handle) or {}
     return GatewaySettings(**raw)
+
+
+def save_settings(settings: GatewaySettings, *, config_path: str | Path | None = None) -> Path:
+    """将网关配置写回目标 YAML 文件。"""
+    explicit_path = config_path or os.getenv("GATEWAY_CONFIG_PATH")
+    path = Path(explicit_path) if explicit_path else _resolve_config_path(config_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = settings.model_dump(by_alias=True, exclude_none=True)
+    with path.open("w", encoding=DEFAULT_CONFIG_ENCODING) as handle:
+        yaml.safe_dump(raw, handle, **DEFAULT_YAML_DUMP_OPTIONS)
+    return path
+
+
+def ensure_settings_file(config_path: str | Path | None = None) -> Path:
+    """确保配置文件存在，不存在时写入默认配置。"""
+    explicit_path = config_path or os.getenv("GATEWAY_CONFIG_PATH")
+    path = Path(explicit_path) if explicit_path else _resolve_config_path(config_path)
+    if path.exists():
+        return path
+    save_settings(GatewaySettings(), config_path=path)
+    return path
+
+
+
+
+def upsert_repo_settings(*, repo_url: str, token: str, config_path: str | Path | None = None) -> RepoUpsertResult:
+    """按归一化仓库地址新增或更新仓库配置。"""
+    normalized_repo_url = Normalizer.repo_url(repo_url)
+    normalized_token = Normalizer.optional_string(token)
+    if not normalized_repo_url:
+        raise ValueError("repo_url 不能为空")
+    if not normalized_token:
+        raise ValueError("token 不能为空")
+
+    resolved_path = ensure_settings_file(config_path) if config_path is not None else _resolve_config_path(config_path)
+    settings = load_settings(resolved_path).model_copy(deep=True)
+    action = "created"
+    updated_repo: RepoSettings | None = None
+
+    for index, repo in enumerate(settings.repos):
+        if Normalizer.repo_url(repo.web_url) != normalized_repo_url:
+            continue
+        updated_repo = repo.model_copy(update={"web_url": normalized_repo_url, "token": normalized_token})
+        settings.repos[index] = updated_repo
+        action = "updated"
+        break
+
+    if updated_repo is None:
+        repo_key = Normalizer.repo_key_from_url(normalized_repo_url)
+        if not repo_key:
+            raise ValueError("无法从 repo_url 推导 repo.key")
+        updated_repo = RepoSettings(key=repo_key, web_url=normalized_repo_url, token=normalized_token)
+        settings.repos.append(updated_repo)
+
+    path = save_settings(settings, config_path=resolved_path)
+    return RepoUpsertResult(path=path, settings=settings, repo=updated_repo, action=action)
 
 
 def _resolve_config_path(config_path: str | Path | None) -> Path:

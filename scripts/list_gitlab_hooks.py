@@ -14,13 +14,20 @@ if str(ROOT) not in sys.path:
 
 from git_webhook_gateway.app.core.config import RepoSettings, load_settings
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
+from git_webhook_gateway.app.services.hook_registration import (
+    NEW_HOOK_URL,
+    OLD_HOOK_URL,
+    build_target_hook_payload,
+    classify_hooks as classify_registered_hooks,
+    find_matching_hook,
+)
 from git_webhook_gateway.app.utils import Normalizer
 
-OLD_HOOK_URL = "http://192.168.2.121:8000/webhooks/gitlab/push"
-NEW_HOOK_URL = "https://aihub.ronds.com/hook/webhooks/gitlab/push"
 StatusType = Literal["old_hook_exists", "new_hook_exists", "no_matching_hook", "both_exist"]
 ActionType = Literal["prompt_replace", "prompt_create", "noop"]
 
+TARGET_HOOK_CONFIG = build_target_hook_payload("")
+TARGET_HOOK_CONFIG.pop("token", None)
 
 @dataclass(frozen=True)
 class RuntimeOptions:
@@ -43,8 +50,8 @@ class RepoLookupResult:
 
 
 @dataclass(frozen=True)
-class HookClassification:
-    """保存目标 hook 的分类结果。"""
+class ScriptHookClassification:
+    """保存脚本执行时使用的 hook 分类结果。"""
 
     status: StatusType
     action: ActionType
@@ -52,17 +59,29 @@ class HookClassification:
     new_hooks: list[dict[str, object]]
 
 
+PromptFunc = Callable[[str], str]
+
+
+def _classify_for_script(hooks: list[dict[str, object]]) -> ScriptHookClassification:
+    """为脚本补充交互动作字段。"""
+    base = classify_registered_hooks(hooks)
+    if base.status == "old_hook_exists":
+        action: ActionType = "prompt_replace"
+    elif base.status == "no_matching_hook":
+        action = "prompt_create"
+    else:
+        action = "noop"
+    return ScriptHookClassification(status=base.status, action=action, old_hooks=base.old_hooks, new_hooks=base.new_hooks)
+
+
 @dataclass(frozen=True)
 class ActionResult:
     """保存脚本执行结果。"""
 
     status: StatusType
-    action: ActionType
+    action: ActionType | Literal["noop"]
     changed: bool
     message: str
-
-
-PromptFunc = Callable[[str], str]
 
 
 def parse_args() -> argparse.Namespace:
@@ -196,18 +215,14 @@ def list_hooks(
     return gitlab_service.list_project_hooks()
 
 
-def classify_hooks(hooks: list[dict[str, object]]) -> HookClassification:
-    """按旧/新 URL 分类 hook。"""
-    old_hooks = [item for item in hooks if item.get("url") == OLD_HOOK_URL]
-    new_hooks = [item for item in hooks if item.get("url") == NEW_HOOK_URL]
+def classify_hooks(hooks: list[dict[str, object]]) -> ScriptHookClassification:
+    """按旧/新 URL 分类 hook，并返回脚本动作。"""
+    return _classify_for_script(hooks)
 
-    if old_hooks and new_hooks:
-        return HookClassification(status="both_exist", action="noop", old_hooks=old_hooks, new_hooks=new_hooks)
-    if old_hooks:
-        return HookClassification(status="old_hook_exists", action="prompt_replace", old_hooks=old_hooks, new_hooks=[])
-    if new_hooks:
-        return HookClassification(status="new_hook_exists", action="noop", old_hooks=[], new_hooks=new_hooks)
-    return HookClassification(status="no_matching_hook", action="prompt_create", old_hooks=[], new_hooks=[])
+
+def build_apply_failed_message(action_label: str) -> str:
+    """生成 create/update 未生效时的错误提示。"""
+    return f"GitLab hook {action_label}未生效，请检查仓库 hook 状态"
 
 
 def prompt_user(message: str, *, input_func: PromptFunc = input) -> bool:
@@ -216,7 +231,7 @@ def prompt_user(message: str, *, input_func: PromptFunc = input) -> bool:
     return answer in {"y", "yes"}
 
 
-def build_status_message(options: RuntimeOptions, classification: HookClassification) -> str:
+def build_status_message(options: RuntimeOptions, classification: ScriptHookClassification) -> str:
     """生成当前仓库的状态提示。"""
     if classification.status == "old_hook_exists":
         return f"仓库 {options.repo_key} 存在旧 hook：{OLD_HOOK_URL}"
@@ -227,15 +242,29 @@ def build_status_message(options: RuntimeOptions, classification: HookClassifica
     return f"仓库 {options.repo_key} 未发现旧/新目标 hook"
 
 
+def build_success_message(action_label: str) -> str:
+    """生成 create/update 成功提示。"""
+    return f"已{action_label}新的 hook"
+
+
+def verify_apply_result(*, service: GitLabService, action_label: str) -> ActionResult | None:
+    """重新拉取 hooks，校验 create/update 是否真正生效。"""
+    final_hook = find_matching_hook(service.list_project_hooks())
+    if final_hook is not None:
+        return ActionResult(status="new_hook_exists", action="noop", changed=True, message=build_success_message(action_label))
+    return None
+
+
 def apply_action(
     *,
     options: RuntimeOptions,
-    classification: HookClassification,
+    classification: ScriptHookClassification,
     gitlab_service_factory: Callable[[str, str], GitLabService] = GitLabService,
     input_func: PromptFunc = input,
 ) -> ActionResult:
     """根据分类结果与用户确认执行更新或新建。"""
     service = gitlab_service_factory(options.repo_url, options.token)
+    target_payload = build_target_hook_payload(options.webhook_token)
 
     if classification.status == "old_hook_exists":
         if not prompt_user(
@@ -245,15 +274,11 @@ def apply_action(
             return ActionResult(status=classification.status, action=classification.action, changed=False, message="未执行修改")
 
         hook_id = int(classification.old_hooks[0]["id"])
-        updated_hook = service.update_project_hook(
-            hook_id,
-            url=NEW_HOOK_URL,
-            push_events=True,
-            token=options.webhook_token,
-        )
-        if updated_hook.get("url") != NEW_HOOK_URL:
-            return ActionResult(status=classification.status, action=classification.action, changed=False, message="GitLab hook 更新未生效，请检查仓库 hook 状态")
-        return ActionResult(status=classification.status, action=classification.action, changed=True, message="已将旧 hook 更新为新地址")
+        service.update_project_hook(hook_id, **target_payload)
+        verified_result = verify_apply_result(service=service, action_label="更新")
+        if verified_result is not None:
+            return verified_result
+        return ActionResult(status=classification.status, action=classification.action, changed=False, message=build_apply_failed_message("更新"))
 
     if classification.status == "no_matching_hook":
         if not prompt_user(
@@ -262,14 +287,11 @@ def apply_action(
         ):
             return ActionResult(status=classification.status, action=classification.action, changed=False, message="未执行修改")
 
-        created_hook = service.create_project_hook(
-            url=NEW_HOOK_URL,
-            push_events=True,
-            token=options.webhook_token,
-        )
-        if created_hook.get("url") != NEW_HOOK_URL:
-            return ActionResult(status=classification.status, action=classification.action, changed=False, message="GitLab hook 新建未生效，请检查仓库 hook 状态")
-        return ActionResult(status=classification.status, action=classification.action, changed=True, message="已创建新的 hook")
+        service.create_project_hook(**target_payload)
+        verified_result = verify_apply_result(service=service, action_label="创建")
+        if verified_result is not None:
+            return verified_result
+        return ActionResult(status=classification.status, action=classification.action, changed=False, message=build_apply_failed_message("新建"))
 
     if classification.status == "new_hook_exists":
         return ActionResult(status=classification.status, action=classification.action, changed=False, message="已配置新 hook，无需修改")
@@ -280,7 +302,7 @@ def apply_action(
 def build_output_payload(
     options: RuntimeOptions,
     hooks: list[dict[str, object]],
-    classification: HookClassification,
+    classification: ScriptHookClassification,
     result: ActionResult | None = None,
 ) -> dict[str, object]:
     """生成最终输出结构。"""

@@ -37,8 +37,26 @@ class _FakeGitLabService:
     def list_project_hooks(self) -> list[dict[str, object]]:
         return [dict(item) for item in self._hooks]
 
-    def update_project_hook(self, hook_id: int, *, url: str, push_events: bool = True, token: str = "") -> dict[str, object]:
-        payload = {"hook_id": hook_id, "url": url, "push_events": push_events, "token": token}
+    def update_project_hook(
+        self,
+        hook_id: int,
+        *,
+        url: str,
+        push_events: bool = True,
+        tag_push_events: bool = False,
+        merge_requests_events: bool = False,
+        enable_ssl_verification: bool = False,
+        token: str = "",
+    ) -> dict[str, object]:
+        payload = {
+            "hook_id": hook_id,
+            "url": url,
+            "push_events": push_events,
+            "tag_push_events": tag_push_events,
+            "merge_requests_events": merge_requests_events,
+            "enable_ssl_verification": enable_ssl_verification,
+            "token": token,
+        }
         self.updated_calls.append(payload)
         for index, hook in enumerate(self._hooks):
             if hook.get("id") != hook_id:
@@ -47,13 +65,32 @@ class _FakeGitLabService:
                 updated_hook = dict(hook)
                 updated_hook["url"] = url
                 updated_hook["push_events"] = push_events
+                updated_hook["tag_push_events"] = tag_push_events
+                updated_hook["merge_requests_events"] = merge_requests_events
+                updated_hook["enable_ssl_verification"] = enable_ssl_verification
                 self._hooks[index] = updated_hook
                 return updated_hook
             return dict(hook)
         return payload
 
-    def create_project_hook(self, *, url: str, push_events: bool = True, token: str = "") -> dict[str, object]:
-        payload = {"url": url, "push_events": push_events, "token": token}
+    def create_project_hook(
+        self,
+        *,
+        url: str,
+        push_events: bool = True,
+        tag_push_events: bool = False,
+        merge_requests_events: bool = False,
+        enable_ssl_verification: bool = False,
+        token: str = "",
+    ) -> dict[str, object]:
+        payload = {
+            "url": url,
+            "push_events": push_events,
+            "tag_push_events": tag_push_events,
+            "merge_requests_events": merge_requests_events,
+            "enable_ssl_verification": enable_ssl_verification,
+            "token": token,
+        }
         self.created_calls.append(payload)
         if not self.create_persists:
             return {"url": "", "push_events": push_events}
@@ -61,6 +98,9 @@ class _FakeGitLabService:
             "id": max((int(item.get("id", 0)) for item in self._hooks), default=0) + 1,
             "url": url,
             "push_events": push_events,
+            "tag_push_events": tag_push_events,
+            "merge_requests_events": merge_requests_events,
+            "enable_ssl_verification": enable_ssl_verification,
         }
         self._hooks.append(created_hook)
         return created_hook
@@ -250,12 +290,22 @@ def test_apply_action_updates_old_hook_after_confirmation() -> None:
             "hook_id": 12,
             "url": MODULE.NEW_HOOK_URL,
             "push_events": True,
+            "tag_push_events": False,
+            "merge_requests_events": False,
+            "enable_ssl_verification": False,
             "token": "hook-secret",
         }
     ]
     assert factory.instances[0].created_calls == []
     assert factory.instances[0].list_project_hooks() == [
-        {"id": 12, "url": MODULE.NEW_HOOK_URL, "push_events": True}
+        {
+            "id": 12,
+            "url": MODULE.NEW_HOOK_URL,
+            "push_events": True,
+            "tag_push_events": False,
+            "merge_requests_events": False,
+            "enable_ssl_verification": False,
+        }
     ]
 
 
@@ -328,12 +378,22 @@ def test_apply_action_creates_new_hook_after_confirmation() -> None:
         {
             "url": MODULE.NEW_HOOK_URL,
             "push_events": True,
+            "tag_push_events": False,
+            "merge_requests_events": False,
+            "enable_ssl_verification": False,
             "token": "hook-secret",
         }
     ]
     assert factory.instances[0].updated_calls == []
     assert factory.instances[0].list_project_hooks() == [
-        {"id": 1, "url": MODULE.NEW_HOOK_URL, "push_events": True}
+        {
+            "id": 1,
+            "url": MODULE.NEW_HOOK_URL,
+            "push_events": True,
+            "tag_push_events": False,
+            "merge_requests_events": False,
+            "enable_ssl_verification": False,
+        }
     ]
 
 
@@ -443,7 +503,16 @@ def test_main_compact_output_uses_post_action_hooks(monkeypatch, capsys) -> None
     payload = json.loads(output_lines[-1])
     assert payload["status"] == "new_hook_exists"
     assert payload["changed"] is True
-    assert payload["new_hooks"] == [{"id": 12, "url": MODULE.NEW_HOOK_URL, "push_events": True}]
+    assert payload["new_hooks"] == [
+        {
+            "id": 12,
+            "url": MODULE.NEW_HOOK_URL,
+            "push_events": True,
+            "tag_push_events": False,
+            "merge_requests_events": False,
+            "enable_ssl_verification": False,
+        }
+    ]
     assert payload["old_hooks"] == []
 
 
