@@ -163,3 +163,4 @@ git_webhook_gateway/config/settings.yaml
 logs/
 .claude/settings.local.json
 .claude/settings.local.json
+graphify-out/

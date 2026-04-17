@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from git_webhook_gateway.app.api.repo_registration import build_router as build_repo_registration_router
 from git_webhook_gateway.app.api.webhooks import build_router as build_webhook_router
@@ -15,6 +16,18 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
     resolved_settings = settings or load_settings()
     _configure_logging(resolved_settings)
     app = FastAPI(title="Git Webhook Gateway")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:3000",
+            "http://192.168.2.121:3000",
+            "http://192.168.2.121:13136",
+            "https://aihub.ronds.com",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     replace_runtime_settings(app, resolved_settings)
     app.include_router(build_webhook_router())
     app.include_router(build_repo_registration_router())

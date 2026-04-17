@@ -135,6 +135,18 @@ def test_register_repo_api_creates_config_and_hook(monkeypatch, tmp_path) -> Non
     assert payload["hook_status"] == "new_hook_exists"
     assert payload["hook_action"] == "created"
     assert payload["changed"] is True
+    assert payload["message"] == "仓库注册成功"
+    assert payload["steps"]["config"] == {
+        "status": "success",
+        "action": "created",
+        "message": "配置写入成功",
+    }
+    assert payload["steps"]["webhook"]["status"] == "success"
+    assert payload["steps"]["runtime_reload"] == {
+        "status": "success",
+        "action": "",
+        "message": "运行时配置已刷新",
+    }
     assert "https://gitlab.example.com/group/project" in client.app.state.repo_by_url
 
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -159,7 +171,11 @@ def test_register_repo_api_updates_existing_repo(monkeypatch, tmp_path) -> None:
     )
 
     assert response.status_code == 200
-    assert response.json()["config_action"] == "updated"
+    payload = response.json()
+    assert payload["config_action"] == "updated"
+    assert payload["steps"]["config"]["status"] == "success"
+    assert payload["steps"]["webhook"]["status"] == "success"
+    assert payload["steps"]["runtime_reload"]["status"] == "success"
     reloaded = load_settings(config_path)
     assert reloaded.repos[0].token == "new-token"
     assert client.app.state.gateway_settings.repos[0].token == "new-token"
@@ -229,7 +245,7 @@ def test_register_repo_api_rejects_invalid_repo_url(monkeypatch, tmp_path) -> No
     assert response.json()["detail"] == "Invalid repo_url"
 
 
-def test_register_repo_api_returns_500_when_gitlab_fails(monkeypatch, tmp_path) -> None:
+def test_register_repo_api_returns_partial_failure_when_gitlab_fails(monkeypatch, tmp_path) -> None:
     config_path = tmp_path / "settings.yaml"
     save_settings(GatewaySettings(gitlab=GitLabSettings(webhook_token="hook-secret")), config_path=config_path)
     monkeypatch.setenv("GATEWAY_CONFIG_PATH", str(config_path))
@@ -249,5 +265,50 @@ def test_register_repo_api_returns_500_when_gitlab_fails(monkeypatch, tmp_path) 
         },
     )
 
-    assert response.status_code == 500
-    assert "Failed to register repo" in response.json()["detail"]
+    assert response.status_code == 207
+    payload = response.json()
+    assert payload["message"] == "仓库已写入配置，但 WebHook 创建失败"
+    assert payload["steps"]["config"] == {
+        "status": "success",
+        "action": "created",
+        "message": "配置写入成功",
+    }
+    assert payload["steps"]["webhook"]["status"] == "failed"
+    assert "WebHook 写入失败" in payload["steps"]["webhook"]["message"]
+    assert payload["steps"]["runtime_reload"] == {
+        "status": "skipped",
+        "action": "",
+        "message": "",
+    }
+
+
+def test_register_repo_api_returns_partial_failure_when_runtime_reload_fails(monkeypatch, tmp_path) -> None:
+    config_path = tmp_path / "settings.yaml"
+    save_settings(GatewaySettings(gitlab=GitLabSettings(webhook_token="hook-secret")), config_path=config_path)
+    monkeypatch.setenv("GATEWAY_CONFIG_PATH", str(config_path))
+    monkeypatch.setattr("git_webhook_gateway.app.api.repo_registration.GitLabService", _FakeGitLabService)
+
+    def _raise_runtime_error(app, settings) -> None:
+        raise RuntimeError("reload boom")
+
+    monkeypatch.setattr("git_webhook_gateway.app.api.repo_registration.replace_runtime_settings", _raise_runtime_error)
+
+    client = TestClient(create_app(load_settings(config_path)))
+    response = client.post(
+        "/api/repos/register",
+        json={
+            "repo_url": "https://gitlab.example.com/group/project",
+            "token": "gitlab-token",
+        },
+    )
+
+    assert response.status_code == 207
+    payload = response.json()
+    assert payload["message"] == "仓库与 WebHook 已处理，但运行时刷新失败"
+    assert payload["steps"]["config"]["status"] == "success"
+    assert payload["steps"]["webhook"]["status"] == "success"
+    assert payload["steps"]["runtime_reload"]["status"] == "failed"
+    assert "运行时刷新失败" in payload["steps"]["runtime_reload"]["message"]
+    reloaded = load_settings(config_path)
+    assert len(reloaded.repos) == 1
+    assert reloaded.repos[0].token == "gitlab-token"
