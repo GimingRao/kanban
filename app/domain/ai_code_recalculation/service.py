@@ -31,17 +31,21 @@ def _iter_commit_batches(commits: list[CommitStat], batch_size: int) -> list[lis
 def _select_commits_for_recalculation(
     session: Session,
     *,
-    start: datetime,
-    end: datetime,
+    start: datetime | None,
+    end: datetime | None,
     repo_id: int | None,
+    user_id: int | None,
 ) -> list[CommitStat]:
-    """查询指定范围内待重算的 commit。"""
-    stmt = select(CommitStat).where(
-        CommitStat.committed_at >= start,
-        CommitStat.committed_at < end,
-    )
+    """查询指定条件下待重算的 commit。"""
+    stmt = select(CommitStat)
+    if start is not None:
+        stmt = stmt.where(CommitStat.committed_at >= start)
+    if end is not None:
+        stmt = stmt.where(CommitStat.committed_at < end)
     if repo_id is not None:
         stmt = stmt.where(CommitStat.repo_id == repo_id)
+    if user_id is not None:
+        stmt = stmt.where(CommitStat.user_id == user_id)
     stmt = stmt.order_by(CommitStat.committed_at.asc(), CommitStat.id.asc())
     return list(session.execute(stmt).scalars().all())
 
@@ -136,17 +140,18 @@ def rebuild_ai_code_lines(
 def recalculate_ai_code_history(
     session: Session,
     *,
-    start: datetime,
-    end: datetime,
+    start: datetime | None = None,
+    end: datetime | None = None,
     repo_id: int | None = None,
+    user_id: int | None = None,
     batch_size: int = 100,
     days_window: int = 30,
     dry_run: bool = False,
 ) -> RecalculateSummary:
-    """按时间范围重算历史 commit 的 AI 代码行数。"""
+    """按筛选条件重算历史 commit 的 AI 代码行数。"""
     if batch_size <= 0:
         raise ValueError("batch_size must be greater than 0")
-    if start >= end:
+    if start is not None and end is not None and start >= end:
         raise ValueError("start must be earlier than end")
 
     commits = _select_commits_for_recalculation(
@@ -154,6 +159,7 @@ def recalculate_ai_code_history(
         start=start,
         end=end,
         repo_id=repo_id,
+        user_id=user_id,
     )
     if not commits:
         return RecalculateSummary(0, 0, 0, 0, 0)
