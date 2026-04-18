@@ -5,7 +5,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import Base
 from app.core.models import Department, Repo, User
-from app.domain.users.service import resolve_repo, resolve_user
+from app.domain.users.service import (
+    _clear_repo_resolution_cache,
+    _get_repo_resolution_cache_snapshot,
+    refresh_repo_resolution_cache,
+    resolve_repo,
+    resolve_user,
+)
 from app.domain.users.worker_directory import WorkerDirectory, WorkerProfile
 from app.utils import Normalizer
 
@@ -179,6 +185,7 @@ def test_resolve_repo_prefers_web_url_and_reuses_existing_repo() -> None:
     Base.metadata.create_all(bind=engine)
     session: Session = TestingSessionLocal()
     try:
+        _clear_repo_resolution_cache()
         existing_repo = Repo(
             repo_key="group/existing-repo",
             name="group/existing-repo",
@@ -196,6 +203,101 @@ def test_resolve_repo_prefers_web_url_and_reuses_existing_repo() -> None:
         assert repo is not None
         assert repo.id == existing_repo.id
         assert repo.repo_key == "group/existing-repo"
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_resolve_repo_matches_existing_repo_by_alias() -> None:
+    """验证仓库解析会通过 aliases_json 命中已有仓库。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        _clear_repo_resolution_cache()
+        existing_repo = Repo(
+            repo_key="frontend/ronds-os-frontend",
+            name="frontend/ronds-os-frontend",
+            web_url="http://172.16.0.9:30000/frontend/ronds-os-frontend",
+            aliases_json='["http://172.16.0.9:30000/yinrenjie/ronds-os-frontend"]',
+        )
+        session.add(existing_repo)
+        session.commit()
+
+        repo = resolve_repo(
+            session,
+            repo_key="yinrenjie/ronds-os-frontend",
+            repo_url="http://172.16.0.9:30000/yinrenjie/ronds-os-frontend",
+        )
+
+        assert repo is not None
+        assert repo.id == existing_repo.id
+        assert _get_repo_resolution_cache_snapshot()["http://172.16.0.9:30000/yinrenjie/ronds-os-frontend"] == existing_repo.id
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_resolve_repo_matches_existing_repo_by_normalized_alias() -> None:
+    """验证仓库别名会按现有 URL 规则标准化后参与匹配。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        _clear_repo_resolution_cache()
+        existing_repo = Repo(
+            repo_key="frontend/ronds-os-frontend",
+            name="frontend/ronds-os-frontend",
+            web_url="http://172.16.0.9:30000/frontend/ronds-os-frontend",
+            aliases_json='["http://172.16.0.9:30000/yinrenjie/ronds-os-frontend.git/"]',
+        )
+        session.add(existing_repo)
+        session.commit()
+
+        repo = resolve_repo(
+            session,
+            repo_key="yinrenjie/ronds-os-frontend",
+            repo_url="http://172.16.0.9:30000/yinrenjie/ronds-os-frontend/",
+        )
+
+        assert repo is not None
+        assert repo.id == existing_repo.id
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_resolve_repo_requires_cache_refresh_after_alias_update() -> None:
+    """验证手工修改 aliases_json 后需要显式刷新缓存才会命中新别名。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        _clear_repo_resolution_cache()
+        existing_repo = Repo(
+            repo_key="frontend/ronds-os-frontend",
+            name="frontend/ronds-os-frontend",
+            web_url="http://172.16.0.9:30000/frontend/ronds-os-frontend",
+        )
+        session.add(existing_repo)
+        session.commit()
+
+        refresh_repo_resolution_cache(session)
+        existing_repo.aliases_json = '["http://172.16.0.9:30000/yinrenjie/ronds-os-frontend"]'
+        session.commit()
+
+        assert resolve_repo(
+            session,
+            repo_key=None,
+            repo_url="http://172.16.0.9:30000/yinrenjie/ronds-os-frontend",
+        ) is None
+
+        refresh_repo_resolution_cache(session)
+        repo = resolve_repo(
+            session,
+            repo_key=None,
+            repo_url="http://172.16.0.9:30000/yinrenjie/ronds-os-frontend",
+        )
+
+        assert repo is not None
+        assert repo.id == existing_repo.id
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)

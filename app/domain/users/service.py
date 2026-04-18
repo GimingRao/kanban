@@ -14,6 +14,7 @@ from app.utils import Normalizer
 logger = logging.getLogger(__name__)
 _WORKER_ID_PATTERN = re.compile(r"^(?:\d{6}|9\d+)$")
 _MAX_WORKER_PROFILE_SEARCH_LIMIT = 100
+_REPO_URL_TO_ID_CACHE: dict[str, int] = {}
 
 
 def resolve_repo(
@@ -23,10 +24,17 @@ def resolve_repo(
     repo_url: str | None = None,
     project_name: str | None = None,
 ) -> Repo | None:
-    """优先按 repo_key 解析仓库实体，未命中时再按仓库 URL 复用。"""
+    """优先按 URL 缓存解析仓库实体，未命中时再按数据库 URL、repo_key 复用。"""
     normalized_key = Normalizer.optional_string(repo_key)
     normalized_url = Normalizer.repo_url(repo_url)
     normalized_project_name = Normalizer.optional_string(project_name)
+
+    repo = _resolve_repo_from_url_cache(session, normalized_url)
+    if repo is not None:
+        _sync_repo_key(repo, normalized_key)
+        _sync_repo_url(repo, normalized_url)
+        _sync_project_name(repo, normalized_project_name)
+        return repo
 
     if normalized_url:
         stmt = select(Repo).where(func.lower(Repo.web_url) == normalized_url.lower())
@@ -35,6 +43,7 @@ def resolve_repo(
             _sync_repo_key(repo, normalized_key)
             _sync_repo_url(repo, normalized_url)
             _sync_project_name(repo, normalized_project_name)
+            _refresh_repo_resolution_cache(session)
             return repo
 
     if normalized_key:
@@ -44,6 +53,7 @@ def resolve_repo(
             _sync_repo_key(repo, normalized_key)
             _sync_repo_url(repo, normalized_url)
             _sync_project_name(repo, normalized_project_name)
+            _refresh_repo_resolution_cache(session)
             return repo
 
     if not normalized_key:
@@ -67,7 +77,74 @@ def resolve_repo(
         _sync_repo_key(repo, normalized_key)
         _sync_repo_url(repo, normalized_url)
         _sync_project_name(repo, normalized_project_name)
+
+    _refresh_repo_resolution_cache(session)
     return repo
+
+
+def refresh_repo_resolution_cache(session: Session) -> None:
+    """显式刷新仓库 URL 到 repo_id 的解析缓存。"""
+    _refresh_repo_resolution_cache(session)
+
+
+def _resolve_repo_from_url_cache(session: Session, normalized_url: str | None) -> Repo | None:
+    """优先通过 URL 缓存解析仓库。"""
+    if not normalized_url:
+        return None
+
+    if not _REPO_URL_TO_ID_CACHE:
+        _refresh_repo_resolution_cache(session)
+
+    repo_id = _REPO_URL_TO_ID_CACHE.get(normalized_url)
+    if repo_id is None:
+        return None
+
+    stmt = select(Repo).where(Repo.id == repo_id)
+    repo = session.execute(stmt).scalars().first()
+    if repo is not None:
+        return repo
+
+    _refresh_repo_resolution_cache(session)
+    repo_id = _REPO_URL_TO_ID_CACHE.get(normalized_url)
+    if repo_id is None:
+        return None
+
+    stmt = select(Repo).where(Repo.id == repo_id)
+    return session.execute(stmt).scalars().first()
+
+
+def _refresh_repo_resolution_cache(session: Session) -> None:
+    """重建并原子替换仓库 URL 解析缓存。"""
+    global _REPO_URL_TO_ID_CACHE
+
+    stmt = select(Repo)
+    repo_url_to_id: dict[str, int] = {}
+    for repo in session.execute(stmt).scalars().all():
+        _cache_repo_url(repo_url_to_id, repo.normalized_web_url, repo.id)
+        for alias in repo.aliases:
+            _cache_repo_url(repo_url_to_id, alias, repo.id)
+
+    _REPO_URL_TO_ID_CACHE = repo_url_to_id
+
+
+def _cache_repo_url(cache: dict[str, int], repo_url: str | None, repo_id: int) -> None:
+    """向 URL 缓存写入标准化后的仓库地址。"""
+    if repo_url:
+        cache[repo_url] = repo_id
+
+
+def _clear_repo_resolution_cache() -> None:
+    """测试辅助：清空仓库 URL 解析缓存。"""
+    _REPO_URL_TO_ID_CACHE.clear()
+
+
+def _get_repo_resolution_cache_snapshot() -> dict[str, int]:
+    """测试辅助：返回当前仓库 URL 解析缓存快照。"""
+    return dict(_REPO_URL_TO_ID_CACHE)
+
+
+# 保持对旧调用方的兼容别名。
+refresh_repo_url_cache = refresh_repo_resolution_cache
 
 
 def resolve_user(

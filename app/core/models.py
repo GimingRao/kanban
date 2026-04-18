@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
+
+from app.utils import Normalizer
 
 from sqlalchemy import (
     Boolean,
@@ -29,10 +32,41 @@ class Repo(Base):
     name = Column(String(255), nullable=False)
     project_name = Column(String(255), nullable=True)
     web_url = Column(String(512))
+    aliases_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     commit_stats = relationship("CommitStat", back_populates="repo")
     daily_stats = relationship("DailyStat", back_populates="repo")
+
+    @property
+    def aliases(self) -> tuple[str, ...]:
+        """解析 aliases_json 并返回标准化后的仓库别名列表。"""
+        if not self.aliases_json:
+            return ()
+
+        try:
+            raw_aliases = json.loads(self.aliases_json)
+        except (TypeError, ValueError):
+            return ()
+
+        if not isinstance(raw_aliases, list):
+            return ()
+
+        normalized_aliases: list[str] = []
+        seen: set[str] = set()
+        for raw_alias in raw_aliases:
+            normalized_alias = Normalizer.repo_url(raw_alias)
+            if not normalized_alias or normalized_alias in seen:
+                continue
+            normalized_aliases.append(normalized_alias)
+            seen.add(normalized_alias)
+
+        return tuple(normalized_aliases)
+
+    @property
+    def normalized_web_url(self) -> str | None:
+        """返回标准化后的仓库主 URL。"""
+        return Normalizer.repo_url(self.web_url)
 
 
 class Department(Base):
