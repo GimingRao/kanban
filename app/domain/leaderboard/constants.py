@@ -1,0 +1,21 @@
+"""Leaderboard threshold constants re-exported from BI thresholds."""
+
+from __future__ import annotations
+
+from app.domain.bi.thresholds import (
+    DEPARTMENT_LEVEL2_MIN_COMMITS,
+    DEPARTMENT_LEVEL2_MIN_TOTAL_LINES,
+    DEPARTMENT_LEVEL3_MIN_COMMITS,
+    DEPARTMENT_LEVEL3_MIN_TOTAL_LINES,
+    PERSONAL_MIN_COMMITS,
+    PERSONAL_MIN_TOTAL_LINES,
+)
+
+__all__ = [
+    "PERSONAL_MIN_TOTAL_LINES",
+    "PERSONAL_MIN_COMMITS",
+    "DEPARTMENT_LEVEL2_MIN_TOTAL_LINES",
+    "DEPARTMENT_LEVEL2_MIN_COMMITS",
+    "DEPARTMENT_LEVEL3_MIN_TOTAL_LINES",
+    "DEPARTMENT_LEVEL3_MIN_COMMITS",
+]

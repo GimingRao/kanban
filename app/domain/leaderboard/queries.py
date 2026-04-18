@@ -22,6 +22,8 @@ def get_department_leaderboard_data(
     sort: str,
     start_date: date,
     end_date: date,
+    min_total_lines: int,
+    min_commits: int,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
@@ -33,16 +35,9 @@ def get_department_leaderboard_data(
 
     if level is not None:
         if level == 2:
-            parent = aliased(Department)
-            dept_query = dept_query.join(parent, Department.parent_id == parent.id).where(parent.parent_id.is_(None))
+            dept_query = dept_query.where(func.length(Department.path) - func.length(func.replace(Department.path, "/", "")) == 2)
         elif level == 3:
-            parent = aliased(Department)
-            grandparent = aliased(Department)
-            dept_query = (
-                dept_query.join(parent, Department.parent_id == parent.id)
-                .join(grandparent, parent.parent_id == grandparent.id)
-                .where(grandparent.parent_id.is_(None))
-            )
+            dept_query = dept_query.where(func.length(Department.path) - func.length(func.replace(Department.path, "/", "")) == 3)
         else:
             return {"total": 0, "rows": []}
 
@@ -51,7 +46,11 @@ def get_department_leaderboard_data(
         return {"total": 0, "rows": []}
 
     total_lines_subq = (
-        select(DailyStat.user_id, func.sum(DailyStat.added).label("total_lines"))
+        select(
+            DailyStat.user_id,
+            func.sum(DailyStat.added).label("total_lines"),
+            func.sum(DailyStat.commits_count).label("commits_count"),
+        )
         .where(_month_range_filter(DailyStat.day, start_date, end_date))
     )
     if repo_id is not None:
@@ -71,6 +70,7 @@ def get_department_leaderboard_data(
 
     total_sum_expr = func.coalesce(func.sum(total_lines_cte.c.total_lines), 0)
     ai_sum_expr = func.coalesce(func.sum(ai_lines_cte.c.ai_lines), 0)
+    commits_sum_expr = func.coalesce(func.sum(total_lines_cte.c.commits_count), 0)
     ai_ratio_expr = case(
         (
             total_sum_expr > 0,
@@ -87,6 +87,7 @@ def get_department_leaderboard_data(
             target_dept.parent_id,
             total_sum_expr.label("total_lines"),
             ai_sum_expr.label("ai_lines"),
+            commits_sum_expr.label("commits_count"),
         )
         .select_from(target_dept)
         .outerjoin(
@@ -99,6 +100,8 @@ def get_department_leaderboard_data(
         .where(target_dept.id.in_(dept_ids))
         .group_by(target_dept.id, target_dept.name, target_dept.path, target_dept.parent_id)
         .having(total_sum_expr > 0)
+        .having(commits_sum_expr >= min_commits)
+        .having(total_sum_expr >= min_total_lines)
     )
 
     if sort == "ai_ratio":
@@ -122,6 +125,7 @@ def get_department_leaderboard_data(
             "parent_id": row.parent_id,
             "total_lines": int(row.total_lines or 0),
             "ai_lines": int(row.ai_lines or 0),
+            "commits_count": int(row.commits_count or 0),
             "ai_ratio": round((float(row.ai_lines or 0) / float(row.total_lines) * 100), 2),
         }
         for row in rows
@@ -138,6 +142,8 @@ def get_user_leaderboard_data(
     start_date: date,
     end_date: date,
     search: str | None,
+    min_total_lines: int,
+    min_commits: int,
     page: int,
     page_size: int,
 ) -> dict[str, Any]:
@@ -194,6 +200,8 @@ def get_user_leaderboard_data(
         else_=cast(literal("0"), Float),
     )
 
+    commits_expr = func.coalesce(total_lines_cte.c.commits_count, 0)
+
     base_query = (
         select(
             User.id,
@@ -203,7 +211,7 @@ def get_user_leaderboard_data(
             Department.name.label("dept_name"),
             total_expr.label("total_lines"),
             ai_expr.label("ai_lines"),
-            func.coalesce(total_lines_cte.c.commits_count, 0).label("commits_count"),
+            commits_expr.label("commits_count"),
         )
         .select_from(User)
         .outerjoin(Department, User.department_id == Department.id)
@@ -211,6 +219,8 @@ def get_user_leaderboard_data(
         .outerjoin(ai_lines_cte, ai_lines_cte.c.user_id == User.id)
         .where(User.id.in_(user_ids))
         .where(total_expr > 0)
+        .where(total_expr >= min_total_lines)
+        .where(commits_expr >= min_commits)
     )
 
     if sort == "ai_ratio":

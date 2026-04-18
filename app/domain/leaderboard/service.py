@@ -17,10 +17,12 @@ from app.domain.leaderboard.models import (
     MetricsInfo,
     PaginationInfo,
     PeriodInfo,
+    RulesInfo,
     UserInfo,
     UserLeaderboardItem,
     UserLeaderboardResponse,
 )
+from app.domain.leaderboard import rules as leaderboard_rules
 
 
 def get_department_leaderboard(
@@ -42,6 +44,7 @@ def get_department_leaderboard(
 
     # 查询层使用左闭右开的时间窗口，这里将包含结束日的接口语义转换为半开区间。
     query_end_date = end_date + timedelta(days=1)
+    applied_rules = leaderboard_rules.get_department_rules(level)
 
     query_result = queries.get_department_leaderboard_data(
         session=session,
@@ -51,9 +54,12 @@ def get_department_leaderboard(
         sort=sort,
         start_date=start_date,
         end_date=query_end_date,
+        min_total_lines=applied_rules["min_total_lines"],
+        min_commits=applied_rules["min_commits"],
         page=page,
         page_size=page_size,
     )
+
 
     total = query_result["total"]
     raw_rows = query_result["rows"]
@@ -63,10 +69,12 @@ def get_department_leaderboard(
     for idx, row in enumerate(raw_rows):
         total_lines = row["total_lines"]
         ai_lines = row["ai_lines"]
+        commits_count = row["commits_count"]
         ai_ratio = row["ai_ratio"] / 100 if total_lines > 0 else 0.0
         human_lines = total_lines - ai_lines
         path = row["path"]
         level_value = path.count("/") if path else 0
+        qualified = leaderboard_rules.is_department_qualified(total_lines, commits_count, level)
         items.append(
             DepartmentLeaderboardItem(
                 rank=rank_offset + idx + 1,
@@ -82,6 +90,8 @@ def get_department_leaderboard(
                     human_lines=human_lines,
                     ai_ratio=ai_ratio,
                 ),
+                commits_count=commits_count,
+                qualified=qualified,
             )
         )
 
@@ -93,6 +103,7 @@ def get_department_leaderboard(
             end_date=end_date.isoformat(),
         ),
         sort=sort,
+        rules=RulesInfo(**applied_rules),
         items=items,
         pagination=PaginationInfo(
             total=total,
@@ -128,6 +139,8 @@ def get_user_leaderboard(
     # 查询层使用左闭右开的时间窗口，这里将包含结束日的接口语义转换为半开区间。
     query_end_date = end_date + timedelta(days=1)
 
+    applied_rules = leaderboard_rules.get_user_rules()
+
     query_result = queries.get_user_leaderboard_data(
         session=session,
         repo_id=repo_id,
@@ -136,6 +149,8 @@ def get_user_leaderboard(
         start_date=start_date,
         end_date=query_end_date,
         search=normalized_search,
+        min_total_lines=applied_rules["min_total_lines"],
+        min_commits=applied_rules["min_commits"],
         page=page,
         page_size=page_size,
     )
@@ -144,12 +159,15 @@ def get_user_leaderboard(
     raw_rows = query_result["rows"]
     rank_offset = (page - 1) * page_size
 
+
     items: list[UserLeaderboardItem] = []
     for idx, row in enumerate(raw_rows):
         total_lines = row["total_lines"]
         ai_lines = row["ai_lines"]
+        commits_count = row["commits_count"]
         ai_ratio = row["ai_ratio"] / 100 if total_lines > 0 else 0.0
         human_lines = total_lines - ai_lines
+        qualified = leaderboard_rules.is_user_qualified(total_lines, commits_count)
         items.append(
             UserLeaderboardItem(
                 rank=rank_offset + idx + 1,
@@ -168,6 +186,8 @@ def get_user_leaderboard(
                     human_lines=human_lines,
                     ai_ratio=ai_ratio,
                 ),
+                commits_count=commits_count,
+                qualified=qualified,
             )
         )
 
@@ -179,6 +199,7 @@ def get_user_leaderboard(
             end_date=end_date.isoformat(),
         ),
         sort=sort,
+        rules=RulesInfo(**applied_rules),
         items=items,
         pagination=PaginationInfo(
             total=total,

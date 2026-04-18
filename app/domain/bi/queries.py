@@ -21,16 +21,9 @@ def _department_level_query(session: Session, level: int) -> list[dict[str, Any]
     dept_query = select(Department.id, Department.name, Department.path, Department.parent_id)
 
     if level == 2:
-        parent = aliased(Department)
-        dept_query = dept_query.join(parent, Department.parent_id == parent.id).where(parent.parent_id.is_(None))
+        dept_query = dept_query.where(func.length(Department.path) - func.length(func.replace(Department.path, "/", "")) == 2)
     elif level == 3:
-        parent = aliased(Department)
-        grandparent = aliased(Department)
-        dept_query = (
-            dept_query.join(parent, Department.parent_id == parent.id)
-            .join(grandparent, parent.parent_id == grandparent.id)
-            .where(grandparent.parent_id.is_(None))
-        )
+        dept_query = dept_query.where(func.length(Department.path) - func.length(func.replace(Department.path, "/", "")) == 3)
     else:
         return []
 

@@ -37,12 +37,21 @@ class MetricsInfo(BaseModel):
     ai_ratio: float
 
 
+class RulesInfo(BaseModel):
+    """Applied qualification rules."""
+
+    min_total_lines: int
+    min_commits: int
+
+
 class DepartmentLeaderboardItem(BaseModel):
     """Department leaderboard item."""
 
     rank: int
     department: DepartmentInfo
     metrics: MetricsInfo
+    commits_count: int
+    qualified: bool
 
 
 class UserLeaderboardItem(BaseModel):
@@ -51,6 +60,8 @@ class UserLeaderboardItem(BaseModel):
     rank: int
     user: UserInfo
     metrics: MetricsInfo
+    commits_count: int
+    qualified: bool
 
 
 class PaginationInfo(BaseModel):
@@ -75,6 +86,7 @@ class DepartmentLeaderboardResponse(BaseModel):
     view: str
     period: PeriodInfo
     sort: str
+    rules: RulesInfo
     items: list[DepartmentLeaderboardItem]
     pagination: PaginationInfo
 
@@ -85,5 +97,6 @@ class UserLeaderboardResponse(BaseModel):
     view: str
     period: PeriodInfo
     sort: str
+    rules: RulesInfo
     items: list[UserLeaderboardItem]
     pagination: PaginationInfo

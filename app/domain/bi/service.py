@@ -22,12 +22,14 @@ from app.domain.bi.queries import get_department_bi_rankings, get_skills_overvie
 from app.domain.leaderboard.models import DepartmentInfo, DepartmentRef, MetricsInfo, PeriodInfo, UserInfo
 from app.domain.metrics.service import get_repo_trend
 
-PERSONAL_MIN_TOTAL_LINES = 300
-PERSONAL_MIN_COMMITS = 2
-DEPARTMENT_LEVEL2_MIN_TOTAL_LINES = 1000
-DEPARTMENT_LEVEL2_MIN_COMMITS = 3
-DEPARTMENT_LEVEL3_MIN_TOTAL_LINES = 600
-DEPARTMENT_LEVEL3_MIN_COMMITS = 2
+from app.domain.bi.thresholds import (
+    DEPARTMENT_LEVEL2_MIN_COMMITS,
+    DEPARTMENT_LEVEL2_MIN_TOTAL_LINES,
+    DEPARTMENT_LEVEL3_MIN_COMMITS,
+    DEPARTMENT_LEVEL3_MIN_TOTAL_LINES,
+    PERSONAL_MIN_COMMITS,
+    PERSONAL_MIN_TOTAL_LINES,
+)
 
 
 @dataclass(frozen=True)
@@ -109,10 +111,12 @@ def get_ai_home_overview(session: Session) -> dict[str, Any]:
     week_window = _Window(start_date=today - timedelta(days=6), end_date=today)
     month_window = _Window(start_date=today - timedelta(days=29), end_date=today)
 
+    leaderboard_end_date = week_window.end_date + timedelta(days=1)
+
     personal_rows = get_user_bi_rankings(
         session,
         start_date=week_window.start_date,
-        end_date=week_window.end_date,
+        end_date=leaderboard_end_date,
         min_total_lines=PERSONAL_MIN_TOTAL_LINES,
         min_commits=PERSONAL_MIN_COMMITS,
     )
@@ -120,7 +124,7 @@ def get_ai_home_overview(session: Session) -> dict[str, Any]:
         session,
         level=2,
         start_date=week_window.start_date,
-        end_date=week_window.end_date,
+        end_date=leaderboard_end_date,
         min_total_lines=DEPARTMENT_LEVEL2_MIN_TOTAL_LINES,
         min_commits=DEPARTMENT_LEVEL2_MIN_COMMITS,
     )
@@ -128,7 +132,7 @@ def get_ai_home_overview(session: Session) -> dict[str, Any]:
         session,
         level=3,
         start_date=week_window.start_date,
-        end_date=week_window.end_date,
+        end_date=leaderboard_end_date,
         min_total_lines=DEPARTMENT_LEVEL3_MIN_TOTAL_LINES,
         min_commits=DEPARTMENT_LEVEL3_MIN_COMMITS,
     )

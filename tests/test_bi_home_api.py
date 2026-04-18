@@ -29,7 +29,7 @@ def db_session() -> Session:
         yield session
     finally:
         session.close()
-        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
         Path("test_bi_home.db").unlink(missing_ok=True)
 
 
@@ -195,12 +195,14 @@ def test_bi_home_overview_returns_summary_trend_and_top3(client: TestClient, db_
     department_level2_top3 = data["leaderboards"]["department_level2_top3"]
     department_level3_top3 = data["leaderboards"]["department_level3_top3"]
 
-    assert [item["user"]["name"] for item in personal_top3] == ["Bob Li", "Alice Chen", "Carol Wang"]
-    assert personal_top3[0]["metrics"]["ai_ratio"] > personal_top3[1]["metrics"]["ai_ratio"] > personal_top3[2]["metrics"]["ai_ratio"]
+    assert [item["user"]["name"] for item in personal_top3] == ["Alice Chen", "Carol Wang", "Dave Xu"]
+    assert personal_top3[0]["metrics"]["ai_ratio"] > personal_top3[1]["metrics"]["ai_ratio"]
+    assert personal_top3[1]["metrics"]["ai_ratio"] == personal_top3[2]["metrics"]["ai_ratio"]
+    assert personal_top3[1]["metrics"]["total_lines"] > personal_top3[2]["metrics"]["total_lines"]
     assert all(item["qualified"] is True for item in personal_top3)
     assert all(item["user"]["id"] != seeded["tiny_id"] for item in personal_top3)
 
-    assert [item["department"]["name"] for item in department_level2_top3] == ["Team A", "Team B", "Team C"]
+    assert [item["department"]["name"] for item in department_level2_top3] == ["Team A", "Team C"]
     assert [item["department"]["name"] for item in department_level3_top3] == ["Squad A1", "Squad B1", "Squad C1"]
 
     assert department_level2_top3[0]["qualified"] is True
