@@ -76,6 +76,7 @@ def _seed_project_data(db_session: Session) -> dict[str, int]:
         name="Repo A",
         project_name="Platform/Kanban",
         web_url="https://example.com/group/repo-a",
+        aliases_json='["https://example.com/legacy/repo-a"]',
     )
     repo_2 = Repo(
         repo_key="group/repo-b",
@@ -383,6 +384,22 @@ def test_project_profile_returns_summary_commits_and_ai_records(client: TestClie
     assert data["project"]["repo_count"] == 2
     assert data["project"]["labels"] == ["共享", "平台"]
     assert len(data["project"]["repos"]) == 2
+    assert data["project"]["repos"] == [
+        {
+            "id": data["project"]["repos"][0]["id"],
+            "repo_key": "group/repo-a",
+            "name": "Repo A",
+            "web_url": "https://example.com/group/repo-a",
+            "aliases": ["https://example.com/legacy/repo-a"],
+        },
+        {
+            "id": data["project"]["repos"][1]["id"],
+            "repo_key": "group/repo-b",
+            "name": "Repo B",
+            "web_url": "https://example.com/group/repo-b",
+            "aliases": [],
+        },
+    ]
     assert data["period"] == {"start_date": "2026-03-01", "end_date": "2026-03-31"}
     assert data["summary"] == {
         "commits": 2,

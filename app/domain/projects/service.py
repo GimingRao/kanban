@@ -315,8 +315,8 @@ def build_project_id(project_name: str) -> int:
 def _load_project_groups(session: Session) -> list[dict[str, Any]]:
     """读取所有有效项目并附带当前归属仓库列表。"""
     rows = session.execute(
-        select(Repo.id, Repo.repo_key, Repo.name, Repo.project_name, Repo.web_url).order_by(Repo.name.asc(), Repo.id.asc())
-    ).all()
+        select(Repo).order_by(Repo.name.asc(), Repo.id.asc())
+    ).scalars().all()
 
     grouped: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
@@ -329,6 +329,7 @@ def _load_project_groups(session: Session) -> list[dict[str, Any]]:
                 "repo_key": row.repo_key,
                 "name": row.name,
                 "web_url": row.web_url,
+                "aliases": list(row.aliases),
             }
         )
 

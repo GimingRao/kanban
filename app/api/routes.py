@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 from typing import Any
 
@@ -19,6 +20,7 @@ from app.domain.users.profile_service import (
     get_user_profile_payload,
 )
 from app.domain.users import service as users_service
+from app.utils import Normalizer
 
 router = APIRouter()
 
@@ -47,9 +49,10 @@ class WorkerProfileBindRequest(BaseModel):
 
 
 class RepoProjectUpdateRequest(BaseModel):
-    """更新仓库项目名请求。"""
+    """更新仓库元数据请求。"""
 
     project_name: str | None = None
+    aliases: list[str] | None = None
 
 
 class ProjectLabelsUpdateRequest(BaseModel):
@@ -97,14 +100,28 @@ def api_update_repo_project_name(
     repo_id: int = Path(..., ge=1),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """更新仓库归属的项目名。"""
+    """更新仓库归属的项目名与别名。"""
     repo = session.get(Repo, repo_id)
     if repo is None:
         raise HTTPException(status_code=404, detail="Repo not found")
 
     normalized_project_name = payload.project_name.strip() if payload.project_name else None
     repo.project_name = normalized_project_name or None
+
+    if payload.aliases is not None:
+        normalized_primary_url = Normalizer.repo_url(repo.web_url)
+        normalized_aliases: list[str] = []
+        seen_aliases: set[str] = set()
+        for raw_alias in payload.aliases:
+            normalized_alias = Normalizer.repo_url(raw_alias)
+            if not normalized_alias or normalized_alias == normalized_primary_url or normalized_alias in seen_aliases:
+                continue
+            normalized_aliases.append(normalized_alias)
+            seen_aliases.add(normalized_alias)
+        repo.aliases_json = json.dumps(normalized_aliases, ensure_ascii=False)
+
     session.commit()
+    users_service.refresh_repo_resolution_cache(session)
     session.refresh(repo)
     return {
         "id": int(repo.id),
@@ -112,6 +129,7 @@ def api_update_repo_project_name(
         "repo_key": repo.repo_key,
         "project_name": repo.project_name,
         "web_url": repo.web_url,
+        "aliases": list(repo.aliases),
     }
 
 
