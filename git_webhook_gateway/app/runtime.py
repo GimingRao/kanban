@@ -2,13 +2,8 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from git_webhook_gateway.app.core.config import GatewaySettings, RepoSettings
-from git_webhook_gateway.app.utils import Normalizer
-
-
-def build_repo_index(repos: list[RepoSettings]) -> dict[str, RepoSettings]:
-    """根据仓库配置构建精确匹配索引。"""
-    return {(Normalizer.repo_url(item.web_url) or ""): item for item in repos}
+from git_webhook_gateway.app.core.config import GatewaySettings
+from git_webhook_gateway.app.core.repo_matcher import build_repo_index
 
 
 def replace_runtime_settings(app: FastAPI, settings: GatewaySettings) -> None:

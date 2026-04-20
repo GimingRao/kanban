@@ -25,7 +25,19 @@ class RepoUpsertResult(BaseModel):
     repo: "RepoSettings"
     action: str
 
+
+class RepoIgnoreUpdateResult(BaseModel):
+    """保存仓库 Ignore 配置写回结果。"""
+
+    path: Path
+    settings: "GatewaySettings"
+    repo: "RepoSettings"
+    matched_repo_url: str
+    updated_by_pattern: bool
+
+
 DEFAULT_IGNORE_PATTERNS = [".md", ".markdown", ".json", ".yml", ".yaml"]
+
 
 
 class GitLabSettings(BaseModel):
@@ -189,6 +201,97 @@ def upsert_repo_settings(*, repo_url: str, token: str, config_path: str | Path |
 
     path = save_settings(settings, config_path=resolved_path)
     return RepoUpsertResult(path=path, settings=settings, repo=updated_repo, action=action)
+
+
+def update_repo_ignore_settings(
+    *,
+    repo_url: str,
+    ignore: list[str],
+    config_path: str | Path | None = None,
+) -> RepoIgnoreUpdateResult:
+    """按归一化仓库地址或正则匹配规则更新仓库 Ignore 配置。"""
+    normalized_repo_url = Normalizer.repo_url(repo_url)
+    if not normalized_repo_url:
+        raise ValueError("repo_url 不能为空")
+
+    resolved_path = ensure_settings_file(config_path) if config_path is not None else _resolve_config_path(config_path)
+    settings = load_settings(resolved_path).model_copy(deep=True)
+
+    updated_repo, updated_by_pattern = _update_repo_ignore_by_match(
+        settings.repos,
+        normalized_repo_url=normalized_repo_url,
+        ignore=ignore,
+    )
+    if updated_repo is None:
+        raise ValueError("repo 未配置")
+
+    path = save_settings(settings, config_path=resolved_path)
+    return RepoIgnoreUpdateResult(
+        path=path,
+        settings=settings,
+        repo=updated_repo,
+        matched_repo_url=normalized_repo_url,
+        updated_by_pattern=updated_by_pattern,
+    )
+
+
+def _update_repo_ignore_by_match(
+    repos: list[RepoSettings],
+    *,
+    normalized_repo_url: str,
+    ignore: list[str],
+) -> tuple[RepoSettings | None, bool]:
+    normalized_ignore = [item for item in (Normalizer.optional_string(raw) for raw in ignore) if item]
+
+    for index, repo in enumerate(repos):
+        if Normalizer.repo_url(repo.web_url) != normalized_repo_url:
+            continue
+        updated_repo = repo.model_copy(update={"ignore": normalized_ignore})
+        repos[index] = updated_repo
+        return updated_repo, False
+
+    pattern_repo, pattern_index = _find_repo_by_pattern(repos, normalized_repo_url)
+    if pattern_repo is None or pattern_index is None:
+        return None, False
+
+    updated_repo = pattern_repo.model_copy(update={"ignore": normalized_ignore})
+    repos[pattern_index] = updated_repo
+    return updated_repo, True
+
+
+def _find_repo_by_pattern(repos: list[RepoSettings], normalized_repo_url: str) -> tuple[RepoSettings | None, int | None]:
+    import re
+
+    for index, repo in enumerate(repos):
+        pattern = Normalizer.optional_string(repo.web_url_pattern)
+        if not pattern:
+            continue
+        if re.fullmatch(pattern, normalized_repo_url):
+            return repo, index
+    return None, None
+
+
+def find_repo_settings_by_url(
+    repos: list[RepoSettings],
+    *,
+    repo_url: str,
+) -> RepoSettings | None:
+    """按归一化 URL 或 regex fallback 查找 repo 配置项。"""
+    normalized_repo_url = Normalizer.repo_url(repo_url)
+    if not normalized_repo_url:
+        return None
+
+    for repo in repos:
+        if Normalizer.repo_url(repo.web_url) == normalized_repo_url:
+            return repo
+
+    pattern_repo, _ = _find_repo_by_pattern(repos, normalized_repo_url)
+    return pattern_repo
+
+
+def get_repo_ignore(repo: RepoSettings) -> list[str]:
+    """返回仓库级 Ignore，保持拷贝语义避免意外共享。"""
+    return list(repo.ignore)
 
 
 def _resolve_config_path(config_path: str | Path | None) -> Path:
