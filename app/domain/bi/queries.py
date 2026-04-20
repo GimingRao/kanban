@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from app.core.models import CommitStat, DailyStat, Department, Skill, SkillStar, User
+from app.core.models import CommitStat, DailyStat, Department, Label, Skill, SkillLabel, SkillStar, User
 
 
 def _month_range_filter(column: Any, start_date: date, end_date: date) -> Any:
@@ -214,6 +215,85 @@ def get_department_bi_rankings(
         key=lambda item: (-item["metrics"]["ai_ratio"], -item["metrics"]["total_lines"], item["department_id"])
     )
     return qualified_rows
+
+
+def get_distribution_buckets(
+    rows: Iterable[dict[str, Any]],
+    *,
+    scope: str,
+    label: str,
+) -> dict[str, Any]:
+    """Build fixed AI-ratio distribution buckets from ranking rows."""
+    bucket_specs = [
+        ("0_20", "0-20%", 0.0, 0.2),
+        ("20_40", "20-40%", 0.2, 0.4),
+        ("40_60", "40-60%", 0.4, 0.6),
+        ("60_80", "60-80%", 0.6, 0.8),
+        ("80_100", "80-100%", 0.8, 1.000001),
+    ]
+    buckets = [
+        {
+            "key": key,
+            "label": bucket_label,
+            "min_ratio": min_ratio,
+            "max_ratio": 1.0 if max_ratio > 1 else max_ratio,
+            "count": 0,
+        }
+        for key, bucket_label, min_ratio, max_ratio in bucket_specs
+    ]
+    total_entities = 0
+    qualified_entities = 0
+
+    for row in rows:
+        total_entities += 1
+        if row["qualified"]:
+            qualified_entities += 1
+        ratio = float(row["metrics"]["ai_ratio"])
+        for bucket, (_, _, min_ratio, max_ratio) in zip(buckets, bucket_specs, strict=False):
+            if ratio >= min_ratio and ratio < max_ratio:
+                bucket["count"] += 1
+                break
+
+    return {
+        "scope": scope,
+        "label": label,
+        "total_entities": total_entities,
+        "qualified_entities": qualified_entities,
+        "buckets": buckets,
+    }
+
+
+def get_skill_tag_composition(session: Session, *, limit: int = 4) -> dict[str, Any]:
+    """Return top skill labels as overview composition data."""
+    total_labeled_skills = int(
+        session.execute(select(func.count(func.distinct(SkillLabel.skill_id)))).scalar() or 0
+    )
+    if total_labeled_skills == 0:
+        return {
+            "total_labeled_skills": 0,
+            "top_tags": [],
+        }
+
+    rows = session.execute(
+        select(Label.name.label("tag"), func.count(func.distinct(SkillLabel.skill_id)).label("count"))
+        .select_from(SkillLabel)
+        .join(Label, Label.id == SkillLabel.label_id)
+        .group_by(Label.id, Label.name)
+        .order_by(func.count(func.distinct(SkillLabel.skill_id)).desc(), Label.name.asc())
+        .limit(limit)
+    ).all()
+
+    return {
+        "total_labeled_skills": total_labeled_skills,
+        "top_tags": [
+            {
+                "tag": str(row.tag),
+                "count": int(row.count or 0),
+                "ratio": round((int(row.count or 0) / total_labeled_skills), 6),
+            }
+            for row in rows
+        ],
+    }
 
 
 def get_skills_overview(session: Session) -> dict[str, int]:

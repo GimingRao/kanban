@@ -50,17 +50,6 @@ class DepartmentTopItem(BaseModel):
     commits_count: int
 
 
-class LeaderboardsBlock(BaseModel):
-    """BI leaderboard block."""
-
-    personal_rules: RankingRules
-    department_level2_rules: RankingRules
-    department_level3_rules: RankingRules
-    personal_top3: list[UserTopItem]
-    department_level2_top3: list[DepartmentTopItem]
-    department_level3_top3: list[DepartmentTopItem]
-
-
 class SkillsOverview(BaseModel):
     """Aggregated skill counts for the BI home page."""
 
@@ -69,12 +58,74 @@ class SkillsOverview(BaseModel):
     total_stars: int
 
 
+class SummaryCardsBlock(BaseModel):
+    """Summary card payloads for the overview page."""
+
+    today: SummaryBlock
+    last_7_days: SummaryBlock
+    skills: SkillsOverview
+
+
+class DistributionBucket(BaseModel):
+    """A single AI ratio bucket count."""
+
+    key: str
+    label: str
+    min_ratio: float
+    max_ratio: float
+    count: int
+
+
+class DistributionScopeBlock(BaseModel):
+    """Distribution buckets for a ranking scope."""
+
+    scope: str
+    label: str
+    total_entities: int
+    qualified_entities: int
+    buckets: list[DistributionBucket]
+
+
+class DistributionBlock(BaseModel):
+    """Overview distribution payload."""
+
+    period: PeriodInfo
+    scopes: list[DistributionScopeBlock]
+
+
+class RankingsBlock(BaseModel):
+    """Expanded overview rankings block."""
+
+    period: PeriodInfo
+    personal_rules: RankingRules
+    department_level2_rules: RankingRules
+    department_level3_rules: RankingRules
+    personal_top10: list[UserTopItem]
+    department_level2_topn: list[DepartmentTopItem]
+    department_level3_heatmap_items: list[DepartmentTopItem]
+
+
+class SkillTagCompositionItem(BaseModel):
+    """Top skill label item for overview composition."""
+
+    tag: str
+    count: int
+    ratio: float
+
+
+class SkillTagCompositionBlock(BaseModel):
+    """Skill tag composition payload."""
+
+    total_labeled_skills: int
+    top_tags: list[SkillTagCompositionItem]
+
+
 class AIHomeOverviewResponse(BaseModel):
     """BI home overview response."""
 
     generated_at: str
-    today: SummaryBlock
-    last_7_days: SummaryBlock
+    summary_cards: SummaryCardsBlock
     trend: TrendBlock
-    leaderboards: LeaderboardsBlock
-    skills_overview: SkillsOverview
+    distribution: DistributionBlock
+    rankings: RankingsBlock
+    skill_tag_composition: SkillTagCompositionBlock

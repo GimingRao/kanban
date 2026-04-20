@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import create_app
 from app.core.db import Base
-from app.core.models import CommitStat, DailyStat, Department, Repo, User
+from app.core.models import CommitStat, DailyStat, Department, Label, Repo, Skill, SkillLabel, SkillStar, User
 
 TEST_DATABASE_URL = "sqlite:///./test_bi_home.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
@@ -148,6 +148,40 @@ def _seed_bi_overview_data(db_session: Session) -> dict[str, int]:
         ),
     ]
     db_session.add_all(daily_rows + commit_rows)
+    db_session.flush()
+
+    ai_label = Label(name="AI")
+    review_label = Label(name="Review")
+    docs_label = Label(name="Docs")
+    tests_label = Label(name="Tests")
+    db_session.add_all([ai_label, review_label, docs_label, tests_label])
+    db_session.flush()
+
+    skill_alpha = Skill(name="alpha", version="1.0.0", user_id=alice.id, description="alpha", path="alpha.zip", download_count=12)
+    skill_beta = Skill(name="beta", version="1.0.0", user_id=bob.id, description="beta", path="beta.zip", download_count=7)
+    skill_gamma = Skill(name="gamma", version="1.0.0", user_id=carol.id, description="gamma", path="gamma.zip", download_count=5)
+    skill_delta = Skill(name="delta", version="1.0.0", user_id=dave.id, description="delta", path="delta.zip", download_count=3)
+    db_session.add_all([skill_alpha, skill_beta, skill_gamma, skill_delta])
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            SkillLabel(skill_id=skill_alpha.id, label_id=ai_label.id),
+            SkillLabel(skill_id=skill_alpha.id, label_id=review_label.id),
+            SkillLabel(skill_id=skill_beta.id, label_id=ai_label.id),
+            SkillLabel(skill_id=skill_beta.id, label_id=docs_label.id),
+            SkillLabel(skill_id=skill_gamma.id, label_id=review_label.id),
+            SkillLabel(skill_id=skill_gamma.id, label_id=tests_label.id),
+            SkillLabel(skill_id=skill_delta.id, label_id=ai_label.id),
+        ]
+    )
+    db_session.add_all(
+        [
+            SkillStar(skill_id=skill_alpha.id, user_id=bob.id),
+            SkillStar(skill_id=skill_alpha.id, user_id=carol.id),
+            SkillStar(skill_id=skill_beta.id, user_id=alice.id),
+        ]
+    )
     db_session.commit()
 
     return {
@@ -161,7 +195,7 @@ def _seed_bi_overview_data(db_session: Session) -> dict[str, int]:
     }
 
 
-def test_bi_home_overview_returns_summary_trend_and_top3(client: TestClient, db_session: Session) -> None:
+def test_bi_home_overview_returns_new_overview_contract(client: TestClient, db_session: Session) -> None:
     seeded = _seed_bi_overview_data(db_session)
     response = client.get("/bi/home/ai-overview")
     assert response.status_code == 200
@@ -169,41 +203,150 @@ def test_bi_home_overview_returns_summary_trend_and_top3(client: TestClient, db_
     data = response.json()
     today = date.today().isoformat()
 
-    assert data["today"]["period"] == {"start_date": today, "end_date": today}
-    assert data["last_7_days"]["period"]["end_date"] == today
+    assert "skills_trend" not in data
+    assert data["summary_cards"]["today"]["period"] == {"start_date": today, "end_date": today}
+    assert data["summary_cards"]["last_7_days"]["period"]["end_date"] == today
+    assert data["summary_cards"]["today"]["summary"]["total_lines"] == 2960
+    assert data["summary_cards"]["today"]["summary"]["ai_lines"] == 780
+    assert data["summary_cards"]["skills"] == {
+        "total_skills": 4,
+        "total_downloads": 27,
+        "total_stars": 3,
+    }
+
     assert data["trend"]["period"] == {
         "start_date": (date.today() - timedelta(days=29)).isoformat(),
         "end_date": today,
     }
     assert len(data["trend"]["data_points"]) == 30
-    assert data["today"]["summary"]["total_lines"] == 2960
-    assert data["today"]["summary"]["ai_lines"] == 780
-    assert data["leaderboards"]["personal_rules"] == {
+
+    assert data["rankings"]["personal_rules"] == {
         "min_total_lines": 300,
         "min_commits": 2,
     }
-    assert data["leaderboards"]["department_level2_rules"] == {
+    assert data["rankings"]["department_level2_rules"] == {
         "min_total_lines": 1000,
         "min_commits": 3,
     }
-    assert data["leaderboards"]["department_level3_rules"] == {
+    assert data["rankings"]["department_level3_rules"] == {
         "min_total_lines": 600,
         "min_commits": 2,
     }
 
-    personal_top3 = data["leaderboards"]["personal_top3"]
-    department_level2_top3 = data["leaderboards"]["department_level2_top3"]
-    department_level3_top3 = data["leaderboards"]["department_level3_top3"]
+    personal_top10 = data["rankings"]["personal_top10"]
+    department_level2_topn = data["rankings"]["department_level2_topn"]
+    department_level3_heatmap_items = data["rankings"]["department_level3_heatmap_items"]
 
-    assert [item["user"]["name"] for item in personal_top3] == ["Alice Chen", "Carol Wang", "Dave Xu"]
-    assert personal_top3[0]["metrics"]["ai_ratio"] > personal_top3[1]["metrics"]["ai_ratio"]
-    assert personal_top3[1]["metrics"]["ai_ratio"] == personal_top3[2]["metrics"]["ai_ratio"]
-    assert personal_top3[1]["metrics"]["total_lines"] > personal_top3[2]["metrics"]["total_lines"]
-    assert all(item["qualified"] is True for item in personal_top3)
-    assert all(item["user"]["id"] != seeded["tiny_id"] for item in personal_top3)
+    assert [item["user"]["name"] for item in personal_top10] == ["Alice Chen", "Carol Wang", "Dave Xu", "Eve Zhao"]
+    assert personal_top10[0]["metrics"]["ai_ratio"] > personal_top10[1]["metrics"]["ai_ratio"]
+    assert personal_top10[1]["metrics"]["ai_ratio"] == personal_top10[2]["metrics"]["ai_ratio"]
+    assert personal_top10[1]["metrics"]["total_lines"] > personal_top10[2]["metrics"]["total_lines"]
+    assert all(item["qualified"] is True for item in personal_top10)
+    assert all(item["user"]["id"] != seeded["tiny_id"] for item in personal_top10)
 
-    assert [item["department"]["name"] for item in department_level2_top3] == ["Team A", "Team C"]
-    assert [item["department"]["name"] for item in department_level3_top3] == ["Squad A1", "Squad B1", "Squad C1"]
+    assert [item["department"]["name"] for item in department_level2_topn] == ["Team A", "Team C"]
+    assert [item["department"]["name"] for item in department_level3_heatmap_items] == ["Squad A1", "Squad B1", "Squad C1"]
+    assert department_level2_topn[0]["qualified"] is True
+    assert department_level3_heatmap_items[0]["qualified"] is True
 
-    assert department_level2_top3[0]["qualified"] is True
-    assert department_level3_top3[0]["qualified"] is True
+    scopes = {scope["scope"]: scope for scope in data["distribution"]["scopes"]}
+    assert scopes["personal"]["qualified_entities"] == 4
+    assert scopes["personal"]["total_entities"] == 4
+    assert sum(bucket["count"] for bucket in scopes["personal"]["buckets"]) == 4
+    assert scopes["department_level2"]["total_entities"] == 2
+    assert scopes["department_level3"]["total_entities"] == 3
+
+    top_tags = data["skill_tag_composition"]["top_tags"]
+    assert data["skill_tag_composition"]["total_labeled_skills"] == 4
+    assert len(top_tags) == 4
+    assert [item["tag"] for item in top_tags] == ["AI", "Review", "Docs", "Tests"]
+    assert top_tags[0]["count"] == 3
+    assert top_tags[0]["ratio"] == 0.75
+    assert all(item["ratio"] <= 1 for item in top_tags)
+    assert all("skills_trend" not in item for item in top_tags)
+    assert all(item["tag"] for item in top_tags)
+
+    personal_bucket_counts = {bucket["key"]: bucket["count"] for bucket in scopes["personal"]["buckets"]}
+    level3_bucket_counts = {bucket["key"]: bucket["count"] for bucket in scopes["department_level3"]["buckets"]}
+    assert personal_bucket_counts["20_40"] == 4
+    assert level3_bucket_counts["20_40"] == 3
+    assert scopes["personal"]["label"] == "个人分布"
+    assert data["rankings"]["period"] == {
+        "start_date": (date.today() - timedelta(days=6)).isoformat(),
+        "end_date": today,
+    }
+    assert data["distribution"]["period"] == {
+        "start_date": (date.today() - timedelta(days=6)).isoformat(),
+        "end_date": today,
+    }
+
+    assert seeded["repo_id"] > 0
+    assert seeded["alice_id"] > 0
+    assert seeded["team_a_id"] > 0
+    assert seeded["team_b_id"] > 0
+    assert seeded["team_c_id"] > 0
+
+
+def test_bi_home_overview_returns_empty_skill_tag_composition_without_skills(client: TestClient, db_session: Session) -> None:
+    repo = Repo(repo_key="repo-empty-skills", name="Repo Empty Skills", web_url="https://example.com/repo-empty-skills")
+    db_session.add(repo)
+    db_session.commit()
+
+    response = client.get("/bi/home/ai-overview")
+    assert response.status_code == 200
+
+    data = response.json()
+    assert data["summary_cards"]["skills"] == {
+        "total_skills": 0,
+        "total_downloads": 0,
+        "total_stars": 0,
+    }
+    assert data["skill_tag_composition"] == {
+        "total_labeled_skills": 0,
+        "top_tags": [],
+    }
+    assert "skills_trend" not in data
+
+    scopes = {scope["scope"]: scope for scope in data["distribution"]["scopes"]}
+    assert scopes["personal"]["total_entities"] == 0
+    assert scopes["department_level2"]["total_entities"] == 0
+    assert scopes["department_level3"]["total_entities"] == 0
+    assert all(bucket["count"] == 0 for scope in scopes.values() for bucket in scope["buckets"])
+
+    assert data["rankings"]["personal_top10"] == []
+    assert data["rankings"]["department_level2_topn"] == []
+    assert data["rankings"]["department_level3_heatmap_items"] == []
+
+    assert len(data["trend"]["data_points"]) == 30
+    assert data["summary_cards"]["today"]["summary"]["total_lines"] == 0
+    assert data["summary_cards"]["last_7_days"]["summary"]["total_lines"] == 0
+
+    today = date.today().isoformat()
+    assert data["summary_cards"]["today"]["period"] == {"start_date": today, "end_date": today}
+    assert data["rankings"]["period"]["end_date"] == today
+    assert data["distribution"]["period"]["end_date"] == today
+
+    assert data["rankings"]["personal_rules"] == {
+        "min_total_lines": 300,
+        "min_commits": 2,
+    }
+    assert data["rankings"]["department_level2_rules"] == {
+        "min_total_lines": 1000,
+        "min_commits": 3,
+    }
+    assert data["rankings"]["department_level3_rules"] == {
+        "min_total_lines": 600,
+        "min_commits": 2,
+    }
+
+    assert data["generated_at"]
+    assert len(data["distribution"]["scopes"]) == 3
+    assert all(scope["qualified_entities"] == 0 for scope in data["distribution"]["scopes"])
+    assert len(data["distribution"]["scopes"][0]["buckets"]) == 5
+    assert data["summary_cards"]["today"]["summary"]["ai_lines"] == 0
+    assert data["summary_cards"]["last_7_days"]["summary"]["ai_lines"] == 0
+    assert data["trend"]["summary"]["total_lines"] == 0
+
+
+# noqa: PLR0915
+# The assertions are intentionally explicit to lock the new API contract.

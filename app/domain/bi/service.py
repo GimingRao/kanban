@@ -11,14 +11,24 @@ from sqlalchemy.orm import Session
 from app.domain.bi.models import (
     AIHomeOverviewResponse,
     DepartmentTopItem,
-    LeaderboardsBlock,
+    DistributionBlock,
+    DistributionScopeBlock,
     RankingRules,
+    RankingsBlock,
+    SkillTagCompositionBlock,
     SkillsOverview,
     SummaryBlock,
+    SummaryCardsBlock,
     TrendBlock,
     UserTopItem,
 )
-from app.domain.bi.queries import get_department_bi_rankings, get_skills_overview, get_user_bi_rankings
+from app.domain.bi.queries import (
+    get_department_bi_rankings,
+    get_distribution_buckets,
+    get_skill_tag_composition,
+    get_skills_overview,
+    get_user_bi_rankings,
+)
 from app.domain.leaderboard.models import DepartmentInfo, DepartmentRef, MetricsInfo, PeriodInfo, UserInfo
 from app.domain.metrics.service import get_repo_trend
 
@@ -138,14 +148,27 @@ def get_ai_home_overview(session: Session) -> dict[str, Any]:
     )
 
     skills_data = get_skills_overview(session)
+    distribution_scopes = [
+        get_distribution_buckets(personal_rows, scope="personal", label="个人分布"),
+        get_distribution_buckets(department_level2_rows, scope="department_level2", label="二级部门分布"),
+        get_distribution_buckets(department_level3_rows, scope="department_level3", label="三级部门分布"),
+    ]
+    skill_tag_composition = get_skill_tag_composition(session)
 
     return AIHomeOverviewResponse(
         generated_at=datetime.now().isoformat(timespec="seconds"),
-        today=_build_window_summary_block(session, today_window),
-        last_7_days=_build_window_summary_block(session, week_window),
+        summary_cards=SummaryCardsBlock(
+            today=_build_window_summary_block(session, today_window),
+            last_7_days=_build_window_summary_block(session, week_window),
+            skills=SkillsOverview(**skills_data),
+        ),
         trend=_build_trend_block(session, month_window),
-        skills_overview=SkillsOverview(**skills_data),
-        leaderboards=LeaderboardsBlock(
+        distribution=DistributionBlock(
+            period=_make_period(week_window),
+            scopes=[DistributionScopeBlock(**scope) for scope in distribution_scopes],
+        ),
+        rankings=RankingsBlock(
+            period=_make_period(week_window),
             personal_rules=RankingRules(
                 min_total_lines=PERSONAL_MIN_TOTAL_LINES,
                 min_commits=PERSONAL_MIN_COMMITS,
@@ -158,12 +181,13 @@ def get_ai_home_overview(session: Session) -> dict[str, Any]:
                 min_total_lines=DEPARTMENT_LEVEL3_MIN_TOTAL_LINES,
                 min_commits=DEPARTMENT_LEVEL3_MIN_COMMITS,
             ),
-            personal_top3=[_build_user_item(index + 1, row) for index, row in enumerate(personal_rows[:3])],
-            department_level2_top3=[
-                _build_department_item(index + 1, row) for index, row in enumerate(department_level2_rows[:3])
+            personal_top10=[_build_user_item(index + 1, row) for index, row in enumerate(personal_rows[:10])],
+            department_level2_topn=[
+                _build_department_item(index + 1, row) for index, row in enumerate(department_level2_rows)
             ],
-            department_level3_top3=[
-                _build_department_item(index + 1, row) for index, row in enumerate(department_level3_rows[:3])
+            department_level3_heatmap_items=[
+                _build_department_item(index + 1, row) for index, row in enumerate(department_level3_rows)
             ],
         ),
+        skill_tag_composition=SkillTagCompositionBlock(**skill_tag_composition),
     ).model_dump()
