@@ -164,6 +164,32 @@ def build_router() -> APIRouter:
         )
 
         try:
+            replace_runtime_settings(request.app, upsert_result.settings)
+        except Exception as exc:
+            response.status_code = status.HTTP_207_MULTI_STATUS
+            steps["runtime_reload"] = RegisterRepoStepResult(status="failed", message=f"运行时刷新失败：{exc}")
+            message = "仓库已写入配置，但运行时刷新失败"
+            return RegisterRepoResponse(
+                repo_key=repo_key,
+                repo_url=upsert_result.repo.web_url,
+                config_action=config_action,
+                config_path=config_path,
+                hook_status=hook_status,
+                hook_action=hook_action,
+                changed=changed,
+                message=message,
+                old_hooks=old_hooks,
+                new_hooks=new_hooks,
+                hook_count=hook_count,
+                steps=steps,
+            )
+
+        steps["runtime_reload"] = RegisterRepoStepResult(
+            status="success",
+            message="运行时配置已刷新",
+        )
+
+        try:
             gitlab_service = GitLabService(repo_web_url=upsert_result.repo.web_url, token=upsert_result.repo.token)
             hook_result = ensure_target_hook(service=gitlab_service, webhook_token=upsert_result.settings.gitlab.webhook_token)
         except ValueError as exc:
@@ -173,7 +199,7 @@ def build_router() -> APIRouter:
         except Exception as exc:
             response.status_code = status.HTTP_207_MULTI_STATUS
             steps["webhook"] = RegisterRepoStepResult(status="failed", message=f"WebHook 写入失败：{exc}")
-            message = "仓库已写入配置，但 WebHook 创建失败"
+            message = "仓库与运行时已处理，但 WebHook 创建失败"
             return RegisterRepoResponse(
                 repo_key=repo_key,
                 repo_url=upsert_result.repo.web_url,
@@ -199,32 +225,6 @@ def build_router() -> APIRouter:
             status="success",
             action=hook_result.action,
             message=hook_result.message,
-        )
-
-        try:
-            replace_runtime_settings(request.app, upsert_result.settings)
-        except Exception as exc:
-            response.status_code = status.HTTP_207_MULTI_STATUS
-            steps["runtime_reload"] = RegisterRepoStepResult(status="failed", message=f"运行时刷新失败：{exc}")
-            message = "仓库与 WebHook 已处理，但运行时刷新失败"
-            return RegisterRepoResponse(
-                repo_key=repo_key,
-                repo_url=upsert_result.repo.web_url,
-                config_action=config_action,
-                config_path=config_path,
-                hook_status=hook_status,
-                hook_action=hook_action,
-                changed=changed,
-                message=message,
-                old_hooks=old_hooks,
-                new_hooks=new_hooks,
-                hook_count=hook_count,
-                steps=steps,
-            )
-
-        steps["runtime_reload"] = RegisterRepoStepResult(
-            status="success",
-            message="运行时配置已刷新",
         )
         message = "仓库注册成功"
 

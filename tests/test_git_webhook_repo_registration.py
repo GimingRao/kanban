@@ -402,19 +402,19 @@ def test_register_repo_api_returns_partial_failure_when_gitlab_fails(monkeypatch
 
     assert response.status_code == 207
     payload = response.json()
-    assert payload["message"] == "仓库已写入配置，但 WebHook 创建失败"
+    assert payload["message"] == "仓库与运行时已处理，但 WebHook 创建失败"
     assert payload["steps"]["config"] == {
         "status": "success",
         "action": "created",
         "message": "配置写入成功",
     }
+    assert payload["steps"]["runtime_reload"] == {
+        "status": "success",
+        "action": "",
+        "message": "运行时配置已刷新",
+    }
     assert payload["steps"]["webhook"]["status"] == "failed"
     assert "WebHook 写入失败" in payload["steps"]["webhook"]["message"]
-    assert payload["steps"]["runtime_reload"] == {
-        "status": "skipped",
-        "action": "",
-        "message": "",
-    }
 
 
 def test_register_repo_api_returns_partial_failure_when_runtime_reload_fails(monkeypatch, tmp_path) -> None:
@@ -439,11 +439,15 @@ def test_register_repo_api_returns_partial_failure_when_runtime_reload_fails(mon
 
     assert response.status_code == 207
     payload = response.json()
-    assert payload["message"] == "仓库与 WebHook 已处理，但运行时刷新失败"
+    assert payload["message"] == "仓库已写入配置，但运行时刷新失败"
     assert payload["steps"]["config"]["status"] == "success"
-    assert payload["steps"]["webhook"]["status"] == "success"
     assert payload["steps"]["runtime_reload"]["status"] == "failed"
     assert "运行时刷新失败" in payload["steps"]["runtime_reload"]["message"]
+    assert payload["steps"]["webhook"] == {
+        "status": "skipped",
+        "action": "",
+        "message": "",
+    }
     reloaded = load_settings(config_path)
     assert len(reloaded.repos) == 1
     assert reloaded.repos[0].token == "gitlab-token"
