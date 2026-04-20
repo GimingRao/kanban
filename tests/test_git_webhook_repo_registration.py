@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 from fastapi.testclient import TestClient
 
-from git_webhook_gateway.app.core.config import GatewaySettings, GitLabSettings, load_settings, save_settings, upsert_repo_settings
+from git_webhook_gateway.app.core.config import GatewaySettings, GitLabSettings, RepoSettings, load_settings, save_settings, upsert_repo_settings
 from git_webhook_gateway.app.main import create_app
 from git_webhook_gateway.app.services.main_service_client import MainServiceError
 
@@ -203,6 +203,141 @@ def test_reload_repos_api_refreshes_runtime_state(monkeypatch, tmp_path) -> None
     }
     assert len(client.app.state.gateway_settings.repos) == 1
     assert "https://gitlab.example.com/group/project" in client.app.state.repo_by_url
+
+
+def test_get_repo_ignore_returns_exact_match(monkeypatch, tmp_path) -> None:
+    config_path = tmp_path / "settings.yaml"
+    save_settings(
+        GatewaySettings(
+            gitlab=GitLabSettings(webhook_token="hook-secret"),
+            repos=[
+                RepoSettings(
+                    key="group/project",
+                    web_url="https://gitlab.example.com/group/project",
+                    token="gitlab-token",
+                    ignore=["generated/", "dist/"],
+                )
+            ],
+        ),
+        config_path=config_path,
+    )
+    monkeypatch.setenv("GATEWAY_CONFIG_PATH", str(config_path))
+
+    client = TestClient(create_app(load_settings(config_path)))
+    response = client.get("/api/repos/ignore", params={"repo_url": "https://gitlab.example.com/group/project.git"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "repo_key": "group/project",
+        "repo_url": "https://gitlab.example.com/group/project",
+        "ignore": ["generated/", "dist/"],
+    }
+
+
+def test_get_repo_ignore_supports_regex_fallback(monkeypatch, tmp_path) -> None:
+    config_path = tmp_path / "settings.yaml"
+    save_settings(
+        GatewaySettings(
+            gitlab=GitLabSettings(webhook_token="hook-secret"),
+            repos=[
+                RepoSettings(
+                    key="sandboxes/default",
+                    web_url="https://gitlab.example.com/sandboxes/template",
+                    web_url_pattern=r"https://gitlab\.example\.com/sandboxes/.+",
+                    token="gitlab-token",
+                    ignore=["build/"],
+                )
+            ],
+        ),
+        config_path=config_path,
+    )
+    monkeypatch.setenv("GATEWAY_CONFIG_PATH", str(config_path))
+
+    client = TestClient(create_app(load_settings(config_path)))
+    response = client.get("/api/repos/ignore", params={"repo_url": "https://gitlab.example.com/sandboxes/demo.git"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "repo_key": "sandboxes/demo",
+        "repo_url": "https://gitlab.example.com/sandboxes/demo",
+        "ignore": ["build/"],
+    }
+
+
+def test_update_repo_ignore_persists_and_refreshes_runtime(monkeypatch, tmp_path) -> None:
+    config_path = tmp_path / "settings.yaml"
+    save_settings(
+        GatewaySettings(
+            gitlab=GitLabSettings(webhook_token="hook-secret"),
+            repos=[
+                RepoSettings(
+                    key="group/project",
+                    web_url="https://gitlab.example.com/group/project",
+                    token="gitlab-token",
+                    ignore=["generated/"],
+                )
+            ],
+        ),
+        config_path=config_path,
+    )
+    monkeypatch.setenv("GATEWAY_CONFIG_PATH", str(config_path))
+
+    client = TestClient(create_app(load_settings(config_path)))
+    response = client.put(
+        "/api/repos/ignore",
+        json={
+            "repo_url": "https://gitlab.example.com/group/project/",
+            "ignore": ["generated/", "tmp/", "  ", "dist/"],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "repo_key": "group/project",
+        "repo_url": "https://gitlab.example.com/group/project",
+        "ignore": ["generated/", "tmp/", "dist/"],
+    }
+    reloaded = load_settings(config_path)
+    assert reloaded.repos[0].ignore == ["generated/", "tmp/", "dist/"]
+    assert client.app.state.gateway_settings.repos[0].ignore == ["generated/", "tmp/", "dist/"]
+
+
+def test_update_repo_ignore_uses_regex_matched_config(monkeypatch, tmp_path) -> None:
+    config_path = tmp_path / "settings.yaml"
+    save_settings(
+        GatewaySettings(
+            gitlab=GitLabSettings(webhook_token="hook-secret"),
+            repos=[
+                RepoSettings(
+                    key="sandboxes/default",
+                    web_url="https://gitlab.example.com/sandboxes/template",
+                    web_url_pattern=r"https://gitlab\.example\.com/sandboxes/.+",
+                    token="gitlab-token",
+                    ignore=["build/"],
+                )
+            ],
+        ),
+        config_path=config_path,
+    )
+    monkeypatch.setenv("GATEWAY_CONFIG_PATH", str(config_path))
+
+    client = TestClient(create_app(load_settings(config_path)))
+    response = client.put(
+        "/api/repos/ignore",
+        json={
+            "repo_url": "https://gitlab.example.com/sandboxes/demo",
+            "ignore": ["build/", "vendor/"],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "repo_key": "sandboxes/demo",
+        "repo_url": "https://gitlab.example.com/sandboxes/demo",
+        "ignore": ["build/", "vendor/"],
+    }
+    reloaded = load_settings(config_path)
+    assert reloaded.repos[0].ignore == ["build/", "vendor/"]
 
 
 def test_reload_repos_api_keeps_old_runtime_state_when_load_fails(monkeypatch, tmp_path) -> None:

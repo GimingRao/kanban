@@ -6,12 +6,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_db_session, require_admin_user
+from app.api.dependencies import get_current_active_user, get_db_session, require_admin_user
 from app.api.validators import validate_real_date_range
-from app.core.models import Department, Repo, User
+from app.core.models import CommitStat, Department, Repo, User
 from app.domain.departments import service as departments_service
 from app.domain.processor.service import get_repo_daily_metrics, get_repo_totals, list_repos
 from app.domain.projects import service as projects_service
@@ -59,6 +59,99 @@ class ProjectLabelsUpdateRequest(BaseModel):
     """覆盖式更新项目标签请求。"""
 
     labels: list[str] = []
+
+
+class RepoAccessResponse(BaseModel):
+    """当前用户对指定仓库 URL 的访问检查结果。"""
+
+    accessible: bool
+    repo_id: int | None = None
+    repo_key: str | None = None
+    normalized_repo_url: str | None = None
+    reason: str | None = None
+    is_admin: bool = False
+
+
+def _find_repo_by_url(session: Session, normalized_repo_url: str) -> Repo | None:
+    repos = session.execute(select(Repo)).scalars().all()
+    for repo in repos:
+        if repo.normalized_web_url == normalized_repo_url:
+            return repo
+        if normalized_repo_url in repo.aliases:
+            return repo
+    return None
+
+
+def _build_repo_access_response(
+    *,
+    accessible: bool,
+    repo: Repo | None,
+    normalized_repo_url: str,
+    reason: str | None = None,
+    is_admin: bool = False,
+) -> RepoAccessResponse:
+    return RepoAccessResponse(
+        accessible=accessible,
+        repo_id=int(repo.id) if repo is not None and repo.id is not None else None,
+        repo_key=repo.repo_key if repo is not None else None,
+        normalized_repo_url=normalized_repo_url,
+        reason=reason,
+        is_admin=is_admin,
+    )
+
+
+def _check_user_repo_commit_access(session: Session, *, repo_id: int, user_id: int) -> bool:
+    stmt = select(func.count(CommitStat.id)).where(CommitStat.repo_id == repo_id, CommitStat.user_id == user_id)
+    count = session.execute(stmt).scalar_one()
+    return bool(count)
+
+
+def _resolve_repo_access(session: Session, *, current_user: User, repo_url: str) -> RepoAccessResponse:
+    normalized_repo_url = Normalizer.repo_url(repo_url)
+    if not normalized_repo_url:
+        raise HTTPException(status_code=400, detail="Invalid repo_url")
+
+    repo = _find_repo_by_url(session, normalized_repo_url)
+    if repo is None:
+        return _build_repo_access_response(
+            accessible=False,
+            repo=None,
+            normalized_repo_url=normalized_repo_url,
+            reason="repo_not_found",
+            is_admin=bool(getattr(current_user, "is_admin", False)),
+        )
+
+    if bool(getattr(current_user, "is_admin", False)):
+        return _build_repo_access_response(
+            accessible=True,
+            repo=repo,
+            normalized_repo_url=normalized_repo_url,
+            is_admin=True,
+        )
+
+    if _check_user_repo_commit_access(session, repo_id=int(repo.id), user_id=int(current_user.id)):
+        return _build_repo_access_response(
+            accessible=True,
+            repo=repo,
+            normalized_repo_url=normalized_repo_url,
+        )
+
+    return _build_repo_access_response(
+        accessible=False,
+        repo=repo,
+        normalized_repo_url=normalized_repo_url,
+        reason="no_commit_access",
+    )
+
+
+@router.get("/api/v1/open-platform/repo-access")
+def api_check_repo_access(
+    repo_url: str = Query(..., description="仓库 web_url"),
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
+) -> RepoAccessResponse:
+    """检查当前用户是否可访问指定仓库的 Open Platform Ignore 功能。"""
+    return _resolve_repo_access(session, current_user=current_user, repo_url=repo_url)
 
 
 def _ensure_repo(session: Session, repo_id: int) -> None:

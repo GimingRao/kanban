@@ -1,9 +1,16 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
-from git_webhook_gateway.app.core.config import _resolve_config_path, load_settings, upsert_repo_settings
+from git_webhook_gateway.app.core.config import (
+    _resolve_config_path,
+    get_repo_ignore as get_repo_ignore_config,
+    load_settings,
+    update_repo_ignore_settings,
+    upsert_repo_settings,
+)
+from git_webhook_gateway.app.core.repo_matcher import match_repo_context
 from git_webhook_gateway.app.runtime import replace_runtime_settings
 from git_webhook_gateway.app.services.gitlab_client import GitLabService
 from git_webhook_gateway.app.services.hook_registration import ensure_target_hook
@@ -50,16 +57,59 @@ class ReloadReposResponse(BaseModel):
     repo_count: int
 
 
+class RepoIgnoreResponse(BaseModel):
+    """仓库级 Ignore 查询/更新响应。"""
+
+    repo_key: str
+    repo_url: str
+    ignore: list[str]
+
+
+class UpdateRepoIgnoreRequest(BaseModel):
+    """更新仓库 Ignore 请求。"""
+
+    repo_url: str = Field(..., description="GitLab 仓库 URL")
+    ignore: list[str] = Field(default_factory=list, description="仓库级 Ignore 规则")
+
+
+def _normalize_repo_url_or_raise(repo_url: str) -> str:
+    normalized_repo_url = Normalizer.repo_url(repo_url)
+    if not normalized_repo_url:
+        raise HTTPException(status_code=400, detail="Invalid repo_url")
+    return normalized_repo_url
+
+
+def _normalize_ignore(ignore: list[str]) -> list[str]:
+    normalized_ignore: list[str] = []
+    for raw_item in ignore:
+        normalized_item = Normalizer.optional_string(raw_item)
+        if not normalized_item:
+            continue
+        normalized_ignore.append(normalized_item)
+    return normalized_ignore
+
+
+def _resolve_matched_repo(request: Request, repo_url: str):
+    settings = request.app.state.gateway_settings
+    repo_by_url = request.app.state.repo_by_url
+    matched_repo = match_repo_context(repo_url, repo_by_url, settings.repos)
+    if matched_repo is None:
+        raise HTTPException(status_code=404, detail="Repo not configured")
+    return matched_repo
+
+
+def _copy_repo_ignore(repo) -> list[str]:
+    return get_repo_ignore_config(repo)
+
+
 def build_router() -> APIRouter:
-    """构建仓库注册路由。"""
+    """构建仓库注册与 Ignore 管理路由。"""
     router = APIRouter(prefix="/api/repos", tags=["gitlab-webhook-gateway-admin"])
 
     @router.post("/register", response_model=RegisterRepoResponse, status_code=status.HTTP_200_OK)
     async def register_repo(request: Request, payload: RegisterRepoRequest, response: Response) -> RegisterRepoResponse:
-        normalized_repo_url = Normalizer.repo_url(payload.repo_url)
+        normalized_repo_url = _normalize_repo_url_or_raise(payload.repo_url)
         normalized_token = Normalizer.optional_string(payload.token)
-        if not normalized_repo_url:
-            raise HTTPException(status_code=400, detail="Invalid repo_url")
         if not normalized_token:
             raise HTTPException(status_code=400, detail="Invalid token")
 
@@ -191,6 +241,36 @@ def build_router() -> APIRouter:
             new_hooks=new_hooks,
             hook_count=hook_count,
             steps=steps,
+        )
+
+    @router.get("/ignore", response_model=RepoIgnoreResponse, status_code=status.HTTP_200_OK)
+    async def read_repo_ignore(request: Request, repo_url: str = Query(..., description="GitLab 仓库 URL")) -> RepoIgnoreResponse:
+        normalized_repo_url = _normalize_repo_url_or_raise(repo_url)
+        matched_repo = _resolve_matched_repo(request, normalized_repo_url)
+        return RepoIgnoreResponse(
+            repo_key=matched_repo.repo_key,
+            repo_url=matched_repo.repo_url,
+            ignore=_copy_repo_ignore(matched_repo.settings),
+        )
+
+    @router.put("/ignore", response_model=RepoIgnoreResponse, status_code=status.HTTP_200_OK)
+    async def update_repo_ignore(request: Request, payload: UpdateRepoIgnoreRequest) -> RepoIgnoreResponse:
+        normalized_repo_url = _normalize_repo_url_or_raise(payload.repo_url)
+        normalized_ignore = _normalize_ignore(payload.ignore)
+        matched_repo = _resolve_matched_repo(request, normalized_repo_url)
+
+        try:
+            update_result = update_repo_ignore_settings(repo_url=normalized_repo_url, ignore=normalized_ignore)
+        except ValueError as exc:
+            if str(exc) == "repo 未配置":
+                raise HTTPException(status_code=404, detail="Repo not configured") from exc
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        replace_runtime_settings(request.app, update_result.settings)
+        return RepoIgnoreResponse(
+            repo_key=matched_repo.repo_key,
+            repo_url=matched_repo.repo_url,
+            ignore=_copy_repo_ignore(update_result.repo),
         )
 
     @router.post("/reload", response_model=ReloadReposResponse, status_code=status.HTTP_200_OK)
