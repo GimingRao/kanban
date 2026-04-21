@@ -574,14 +574,17 @@ def _extract_skill_metadata(*, package_filename: str, package_content: bytes) ->
 
 def _should_fallback_to_manual_metadata(error: Exception, *, package_filename: str) -> bool:
     """判断是否应回退到手动补录模式。"""
-    if str(error) == "rar_dependency_missing":
+    if str(error) in {"rar_dependency_missing", "rar_runtime_unavailable"}:
         return False
-    return _is_archive_encrypted_error(error) or _is_lenient_rar_parse_error(package_filename=package_filename)
+    return _is_archive_encrypted_error(error) or _is_lenient_rar_parse_error(
+        error,
+        package_filename=package_filename,
+    )
 
 
-def _is_lenient_rar_parse_error(*, package_filename: str) -> bool:
-    """对公司环境中的 .rar 特例放宽处理，允许走手动补录。"""
-    return _resolve_archive_extension(package_filename) == ".rar"
+def _is_lenient_rar_parse_error(error: Exception, *, package_filename: str) -> bool:
+    """对 .rar 包中的可恢复解析错误放宽处理，允许走手动补录。"""
+    return _resolve_archive_extension(package_filename) == ".rar" and str(error) == "invalid_package_archive"
 
 
 def _is_archive_encrypted_error(error: Exception) -> bool:
@@ -629,9 +632,46 @@ def _open_rar_archive(package_content: bytes) -> SkillArchiveContent:
     try:
         archive = rarfile.RarFile(io.BytesIO(package_content))
         archive.infolist()
+        _validate_rar_runtime(archive, rarfile=rarfile)
+    except RuntimeError:
+        raise
+    except rarfile.NeedFirstVolume as exc:
+        raise ValueError("invalid_package_archive") from exc
+    except rarfile.PasswordRequired as exc:
+        raise RuntimeError("encrypted_archive_requires_password") from exc
+    except rarfile.RarCannotExec as exc:
+        raise RuntimeError("rar_runtime_unavailable") from exc
     except rarfile.Error as exc:
+        if _is_rar_runtime_error(exc):
+            raise RuntimeError("rar_runtime_unavailable") from exc
         raise ValueError("invalid_package_archive") from exc
     return SkillArchiveContent(file_names=archive.namelist(), reader=archive)
+
+
+def _validate_rar_runtime(archive: SkillArchiveReader, *, rarfile: Any) -> None:
+    """验证当前环境是否具备读取 RAR 文件内容的运行时能力。"""
+    for file_name in archive.namelist():
+        if file_name.endswith("/"):
+            continue
+        try:
+            archive.read(file_name)
+        except rarfile.PasswordRequired as exc:
+            raise RuntimeError("encrypted_archive_requires_password") from exc
+        except rarfile.RarCannotExec as exc:
+            raise RuntimeError("rar_runtime_unavailable") from exc
+        except rarfile.Error as exc:
+            if _is_rar_runtime_error(exc):
+                raise RuntimeError("rar_runtime_unavailable") from exc
+            raise ValueError("invalid_package_archive") from exc
+        break
+
+
+def _is_rar_runtime_error(error: Exception) -> bool:
+    """判断异常是否表示当前环境缺少可用的 RAR 运行时解析能力。"""
+    error_name = error.__class__.__name__.lower()
+    error_message = str(error).lower()
+    runtime_markers = ("cannot exec", "no suitable extractor", "unrar", "unar", "bsdtar", "tool not found")
+    return "cannotexec" in error_name or any(marker in error_message for marker in runtime_markers)
 
 
 def _looks_like_rar_archive(package_content: bytes) -> bool:

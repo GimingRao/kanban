@@ -60,6 +60,15 @@ def _mock_rar_dependency_missing(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(skill_service, "_open_rar_archive", fake_open_rar_archive)
 
+
+def _mock_rar_runtime_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟后端缺少可用的 RAR 运行时解析器。"""
+
+    def fake_open_rar_archive(package_content: bytes) -> skill_service.SkillArchiveContent:
+        raise RuntimeError("rar_runtime_unavailable")
+
+    monkeypatch.setattr(skill_service, "_open_rar_archive", fake_open_rar_archive)
+
 class EncryptedArchiveError(RuntimeError):
     """用于测试的加密压缩包错误。"""
 
@@ -610,6 +619,40 @@ def test_create_skill_returns_dependency_error_when_rar_support_missing(
     assert response.status_code == 500
     assert response.json()["code"] == "RAR_DEPENDENCY_MISSING"
 
+
+def test_create_skill_returns_runtime_error_when_rar_extractor_unavailable(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证后端缺少 RAR 运行时解析器时会返回明确错误。"""
+    _mock_rar_runtime_unavailable(monkeypatch)
+    _seed_user(db_session, user_id=1012, email="creator-rar-runtime@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1012,
+        email="creator-rar-runtime@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={
+            "version": "v1.0.0",
+            "labels": json.dumps(["创建"], ensure_ascii=False),
+        },
+        files={
+            "package_file": (
+                "runtime-unavailable.rar",
+                io.BytesIO(_build_skill_rar("# Runtime Missing\n\n依赖缺失。")),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "RAR_RUNTIME_UNAVAILABLE"
+
 def test_create_skill_allows_encrypted_rar_with_manual_metadata(
     client: TestClient,
     db_session: Session,
@@ -988,6 +1031,42 @@ description: RAR 版本的自动解析描述
     assert data["labels"] == ["代码协作", "发布"]
     assert "这是新的 rar 文档正文。" in (data["skill_md_content"] or "")
     assert fake_storage.uploads[-1]["filename"] == "github-pr-assistant-v3.rar"
+
+
+def test_update_skill_returns_runtime_error_when_rar_extractor_unavailable(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """验证更新时缺少 RAR 运行时解析器会返回明确错误。"""
+    _mock_rar_runtime_unavailable(monkeypatch)
+    skill = _seed_skills(db_session)
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=101,
+        email="skills-owner@example.com",
+    )
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={
+            "description": "手动描述",
+            "version": "v3.1.1",
+            "labels": json.dumps(["代码协作"], ensure_ascii=False),
+            "parse_package_metadata": "true",
+        },
+        files={
+            "package_file": (
+                "github-pr-assistant-v3.rar",
+                io.BytesIO(_build_skill_rar("# Runtime Missing\n\n依赖缺失。")),
+                "application/vnd.rar",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "RAR_RUNTIME_UNAVAILABLE"
 
 def test_download_skill_package_preserves_rar_filename_and_content_type(
     client: TestClient,

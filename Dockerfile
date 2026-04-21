@@ -14,7 +14,10 @@ WORKDIR /app
 # 复制依赖文件
 COPY requirements.txt .
 
-# 安装生产依赖，复用 Docker layer 与 pip 缓存。
+# 安装 RAR 解析所需的系统工具，并安装生产依赖。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libarchive-tools \
+    && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
 

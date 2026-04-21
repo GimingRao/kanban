@@ -232,6 +232,8 @@ async def create_skill_endpoint(
             raise_api_error(status_code=500, code="MINIO_SETTINGS_MISSING", message="MinIO 配置缺失。")
         if str(exc) == "rar_dependency_missing":
             raise_api_error(status_code=500, code="RAR_DEPENDENCY_MISSING", message="RAR 解析依赖未安装。")
+        if str(exc) == "rar_runtime_unavailable":
+            raise_api_error(status_code=500, code="RAR_RUNTIME_UNAVAILABLE", message="RAR 解析运行时不可用，请检查服务端是否安装 unrar/unar/bsdtar。")
         raise
 
     session.commit()
@@ -314,6 +316,8 @@ async def update_skill_endpoint(
             raise_api_error(status_code=500, code="MINIO_SETTINGS_MISSING", message="MinIO 配置缺失。")
         if str(exc) == "rar_dependency_missing":
             raise_api_error(status_code=500, code="RAR_DEPENDENCY_MISSING", message="RAR 解析依赖未安装。")
+        if str(exc) == "rar_runtime_unavailable":
+            raise_api_error(status_code=500, code="RAR_RUNTIME_UNAVAILABLE", message="RAR 解析运行时不可用，请检查服务端是否安装 unrar/unar/bsdtar。")
         raise
 
     session.commit()
