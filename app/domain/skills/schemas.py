@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -12,6 +14,7 @@ class SkillCreateRequest(BaseModel):
     description: str = Field(default="", max_length=5000)
     version: str = Field(default="", max_length=50)
     labels: list[str] = Field(default_factory=list)
+    visible_department_ids: list[int] = Field(default_factory=list)
 
     @classmethod
     def from_form_data(
@@ -21,6 +24,7 @@ class SkillCreateRequest(BaseModel):
         description: str | None,
         version: str | None,
         labels: str | None,
+        visible_department_ids: str | None = None,
     ) -> "SkillCreateRequest":
         """将 multipart/form-data 中的文本字段转换为业务请求对象。"""
         raw_labels = labels or "[]"
@@ -37,6 +41,7 @@ class SkillCreateRequest(BaseModel):
             description=(description or "").strip(),
             version=(version or "").strip(),
             labels=[str(item) for item in parsed_labels],
+            visible_department_ids=_parse_visible_department_ids(visible_department_ids, default=[]),
         )
 
 
@@ -47,6 +52,7 @@ class SkillUpdateRequest(BaseModel):
     version: str = Field(default="", max_length=50)
     labels: list[str] = Field(default_factory=list)
     parse_package_metadata: bool = Field(default=False)
+    visible_department_ids: list[int] | None = None
 
     @classmethod
     def from_form_data(
@@ -56,6 +62,7 @@ class SkillUpdateRequest(BaseModel):
         version: str | None,
         labels: str | None,
         parse_package_metadata: str | bool | None,
+        visible_department_ids: str | None = None,
     ) -> "SkillUpdateRequest":
         """将 multipart/form-data 中的更新字段转换为业务请求对象。"""
         raw_labels = labels or "[]"
@@ -78,4 +85,36 @@ class SkillUpdateRequest(BaseModel):
             version=(version or "").strip(),
             labels=[str(item) for item in parsed_labels],
             parse_package_metadata=resolved_parse_flag,
+            visible_department_ids=_parse_visible_department_ids(visible_department_ids, default=None),
         )
+
+
+def _parse_visible_department_ids(raw_value: str | None, *, default: list[int] | None) -> list[int] | None:
+    """Parse and deduplicate department visibility IDs from a form JSON field."""
+    if raw_value is None:
+        return default
+    try:
+        parsed_value: Any = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("invalid_visible_department_ids") from exc
+
+    if not isinstance(parsed_value, list):
+        raise ValueError("invalid_visible_department_ids")
+
+    result: list[int] = []
+    seen: set[int] = set()
+    for item in parsed_value:
+        if isinstance(item, bool):
+            raise ValueError("invalid_visible_department_ids")
+        if isinstance(item, int):
+            department_id = item
+        elif isinstance(item, str) and item.strip().isdigit():
+            department_id = int(item.strip())
+        else:
+            raise ValueError("invalid_visible_department_ids")
+        if department_id <= 0:
+            raise ValueError("invalid_visible_department_ids")
+        if department_id not in seen:
+            seen.add(department_id)
+            result.append(department_id)
+    return result

@@ -96,7 +96,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api import create_app
 from app.api.dependencies import get_current_active_user, get_db_session, get_skill_package_storage
 from app.core.db import Base
-from app.core.models import Label, Skill, User
+from app.core.models import Department, Label, Skill, SkillVisibleDepartment, User
 from app.domain.skills.storage import SkillPackageDownloadResult, SkillPackageUploadResult, detect_archive_content_type
 from tests.auth_test_support import auth_client, worker_directory  # noqa: F401
 
@@ -179,7 +179,7 @@ def _build_non_utf8_skill_zip(skill_md_content: str, *, encoding: str = "gbk") -
         archive.writestr("SKILL.md", skill_md_content.encode(encoding))
     return buffer.getvalue()
 
-def _seed_user(db_session: Session, *, user_id: int, email: str) -> User:
+def _seed_user(db_session: Session, *, user_id: int, email: str, department_id: int | None = None) -> User:
     """写入测试所需的用户。"""
     user = User(
         id=user_id,
@@ -188,6 +188,7 @@ def _seed_user(db_session: Session, *, user_id: int, email: str) -> User:
         password_hash="hashed",
         status="active",
         is_admin=False,
+        department_id=department_id,
     )
     db_session.add(user)
     db_session.commit()
@@ -227,7 +228,13 @@ def _seed_skills(db_session: Session) -> Skill:
     db_session.commit()
     return skill_one
 
-def _override_current_user(*, user_id: int, email: str, worker_id: str = "001508") -> User:
+def _override_current_user(
+    *,
+    user_id: int,
+    email: str,
+    worker_id: str = "001508",
+    department_id: int | None = None,
+) -> User:
     """构造用于依赖覆盖的当前用户对象。"""
     return User(
         id=user_id,
@@ -237,6 +244,7 @@ def _override_current_user(*, user_id: int, email: str, worker_id: str = "001508
         password_hash="hashed",
         status="active",
         is_admin=False,
+        department_id=department_id,
     )
 
 def test_list_skills_returns_download_count(client: TestClient, db_session: Session) -> None:
@@ -306,6 +314,119 @@ def test_list_skills_supports_exact_tag_filter(client: TestClient, db_session: S
     data = response.json()
     assert data["total"] == 1
     assert [item["name"] for item in data["items"]] == ["GitHub PR Assistant"]
+
+
+def test_skill_visibility_filters_no_department_user(client: TestClient, db_session: Session) -> None:
+    """验证无部门用户不能看到部门受限 Skill。"""
+    _seed_skills(db_session)
+    department = Department(id=10, name="平台部", path="平台部")
+    db_session.add(department)
+    restricted_skill = db_session.query(Skill).filter(Skill.name == "GitHub PR Assistant").one()
+    db_session.add(SkillVisibleDepartment(skill_id=int(restricted_skill.id), department_id=10))
+    db_session.commit()
+
+    response = client.get("/api/v1/skills")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["name"] for item in data["items"]] == ["Feishu Robot Helper"]
+
+
+def test_skill_visibility_allows_matching_department_user(client: TestClient, db_session: Session) -> None:
+    """验证同部门用户可以看到部门受限 Skill。"""
+    _seed_skills(db_session)
+    db_session.add(Department(id=10, name="平台部", path="平台部"))
+    restricted_skill = db_session.query(Skill).filter(Skill.name == "GitHub PR Assistant").one()
+    db_session.add(SkillVisibleDepartment(skill_id=int(restricted_skill.id), department_id=10))
+    db_session.commit()
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=102,
+        email="dept-user@example.com",
+        department_id=10,
+    )
+
+    response = client.get("/api/v1/skills")
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+    assert response.status_code == 200
+    assert {item["name"] for item in response.json()["items"]} == {"GitHub PR Assistant", "Feishu Robot Helper"}
+
+
+def test_update_skill_owner_not_blocked_by_visibility(client: TestClient, db_session: Session) -> None:
+    """验证 owner 即使不在可见部门内也能继续更新自己的 Skill。"""
+    _seed_user(db_session, user_id=101, email="skills-owner@example.com")
+    db_session.add(Department(id=20, name="其他部门", path="其他部门"))
+    skill = Skill(
+        name="Restricted Owner Skill",
+        version="v1.0.0",
+        user_id=101,
+        description="旧描述",
+        skill_md_content="# Restricted Owner Skill",
+        path="skills/1/restricted.zip",
+        download_count=0,
+    )
+    db_session.add(skill)
+    db_session.flush()
+    db_session.add(SkillVisibleDepartment(skill_id=int(skill.id), department_id=20))
+    db_session.commit()
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={
+            "description": "新描述",
+            "version": "v1.0.1",
+            "labels": "[]",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["description"] == "新描述"
+    assert db_session.query(SkillVisibleDepartment).filter_by(skill_id=int(skill.id)).count() == 1
+
+
+def test_update_skill_visible_departments_empty_list_clears(client: TestClient, db_session: Session) -> None:
+    """验证显式提交空可见部门列表会清空限制。"""
+    _seed_user(db_session, user_id=101, email="skills-owner@example.com")
+    db_session.add(Department(id=20, name="其他部门", path="其他部门"))
+    skill = Skill(name="Clear Visibility Skill", version="v1", user_id=101, description="desc", path="skills/1/a.zip")
+    db_session.add(skill)
+    db_session.flush()
+    db_session.add(SkillVisibleDepartment(skill_id=int(skill.id), department_id=20))
+    db_session.commit()
+
+    response = client.put(
+        f"/api/v1/skills/{skill.id}",
+        data={"description": "desc", "version": "v1", "labels": "[]", "visible_department_ids": "[]"},
+    )
+
+    assert response.status_code == 200
+    assert db_session.query(SkillVisibleDepartment).filter_by(skill_id=int(skill.id)).count() == 0
+
+
+def test_create_skill_rejects_invalid_visible_department_ids(client: TestClient, db_session: Session) -> None:
+    """验证非法或不存在的可见部门 ID 返回 400。"""
+    _seed_user(db_session, user_id=1009, email="creator-invalid-dept@example.com")
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=1009,
+        email="creator-invalid-dept@example.com",
+    )
+
+    response = client.post(
+        "/api/v1/skills",
+        data={"version": "v1", "labels": "[]", "visible_department_ids": "[999]"},
+        files={
+            "package_file": (
+                "invalid-dept.zip",
+                io.BytesIO(_build_skill_zip("# Invalid Dept\n\n描述。")),
+                "application/zip",
+            )
+        },
+    )
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_VISIBLE_DEPARTMENT_IDS"
+
 
 def test_download_skill_package_uses_name_and_increments_count(
     client: TestClient,

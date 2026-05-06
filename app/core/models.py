@@ -82,6 +82,7 @@ class Department(Base):
     parent = relationship("Department", remote_side=[id], back_populates="children")
     children = relationship("Department", back_populates="parent")
     users = relationship("User", back_populates="department")
+    visible_to_departments = relationship("SkillVisibleDepartment", back_populates="department", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_departments_path", "path"),
@@ -140,6 +141,7 @@ class Skill(Base):
     user = relationship("User", back_populates="skills")
     labels = relationship("Label", secondary="skill_labels", back_populates="skills")
     stars = relationship("SkillStar", back_populates="skill", cascade="all, delete-orphan")
+    visible_departments = relationship("SkillVisibleDepartment", back_populates="skill", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_skills_name", "name", unique=True),
@@ -196,6 +198,25 @@ class SkillLabel(Base):
         UniqueConstraint("skill_id", "label_id", name="uq_skill_labels_skill_label"),
         Index("ix_skill_labels_skill_id", "skill_id"),
         Index("ix_skill_labels_label_id", "label_id"),
+    )
+
+
+class SkillVisibleDepartment(Base):
+    """Skill 部门可见性关联实体。空关联表示全员可见。"""
+
+    __tablename__ = "skill_visible_departments"
+
+    id = Column(Integer, primary_key=True)
+    skill_id = Column(Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False)
+    department_id = Column(Integer, ForeignKey("departments.id", ondelete="CASCADE"), nullable=False)
+
+    skill = relationship("Skill", back_populates="visible_departments")
+    department = relationship("Department", back_populates="visible_to_departments")
+
+    __table_args__ = (
+        UniqueConstraint("skill_id", "department_id", name="uq_skill_visible_dept_skill_dept"),
+        Index("ix_skill_visible_dept_skill_id", "skill_id"),
+        Index("ix_skill_visible_dept_department_id", "department_id"),
     )
 
 

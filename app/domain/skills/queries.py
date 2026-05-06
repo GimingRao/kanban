@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.models import Department, Label, Skill, SkillStar, User
+from app.core.models import Department, Label, Skill, SkillStar, SkillVisibleDepartment, User
 
 
 @dataclass(slots=True)
@@ -15,6 +15,23 @@ class SkillQueryResult:
     skill: Skill
     star_count: int
     is_starred: bool
+
+
+def _apply_skill_visibility_filter(stmt, *, current_user_department_id: int | None):
+    """对 Skill 查询应用部门可见性过滤。
+
+    可见规则：
+    - Skill 未配置可见部门 → 全员可见
+    - Skill 配置了可见部门 → 仅当前用户所属部门命中时可见
+    """
+    visible_conditions = [~Skill.visible_departments.any()]
+    if current_user_department_id is not None:
+        visible_conditions.append(
+            Skill.visible_departments.any(
+                SkillVisibleDepartment.department_id == current_user_department_id
+            )
+        )
+    return stmt.where(or_(*visible_conditions))
 
 
 def query_skills(
@@ -27,6 +44,7 @@ def query_skills(
     current_user_id: int | None,
     starred_only: bool,
     sort: str,
+    current_user_department_id: int | None = None,
 ) -> tuple[list[SkillQueryResult], int]:
     """查询 Skill 列表，并支持关键字、标签、星标过滤和排序。"""
     star_count_subquery = (
@@ -63,6 +81,8 @@ def query_skills(
     )
     if user_star_subquery is not None:
         stmt = stmt.outerjoin(user_star_subquery, user_star_subquery.c.skill_id == Skill.id)
+
+    stmt = _apply_skill_visibility_filter(stmt, current_user_department_id=current_user_department_id)
 
     normalized_keyword = (keyword or "").strip().lower()
     if normalized_keyword:
@@ -101,6 +121,7 @@ def get_skill_by_id(
     *,
     skill_id: int,
     current_user_id: int | None = None,
+    current_user_department_id: int | None = None,
 ) -> SkillQueryResult | None:
     """根据主键查询单个 Skill 详情及星标信息。"""
     star_count_subquery = (
@@ -138,10 +159,26 @@ def get_skill_by_id(
     if user_star_subquery is not None:
         stmt = stmt.outerjoin(user_star_subquery, user_star_subquery.c.skill_id == Skill.id)
 
+    stmt = _apply_skill_visibility_filter(stmt, current_user_department_id=current_user_department_id)
+
     row = session.execute(stmt).one_or_none()
     if row is None:
         return None
     return SkillQueryResult(skill=row[0], star_count=int(row[1] or 0), is_starred=bool(row[2]))
+
+
+def get_skill_model_by_id(session: Session, *, skill_id: int) -> Skill | None:
+    """根据主键查询 Skill 实体，不应用部门可见性过滤。"""
+    stmt = (
+        select(Skill)
+        .options(
+            selectinload(Skill.labels),
+            selectinload(Skill.user).selectinload(User.department),
+        )
+        .where(Skill.id == skill_id)
+        .limit(1)
+    )
+    return session.execute(stmt).scalar_one_or_none()
 
 
 def get_skill_by_name(session: Session, *, name: str) -> Skill | None:
@@ -207,3 +244,30 @@ def find_departments_by_ids(session: Session, *, department_ids: list[int]) -> l
         return []
     stmt = select(Department).where(Department.id.in_(department_ids))
     return list(session.execute(stmt).scalars())
+
+
+def find_visible_department_ids_by_skill_ids(session: Session, *, skill_ids: list[int]) -> dict[int, list[int]]:
+    """批量查询指定 Skills 的可见部门 ID。"""
+    if not skill_ids:
+        return {}
+    stmt = select(
+        SkillVisibleDepartment.skill_id,
+        SkillVisibleDepartment.department_id,
+    ).where(SkillVisibleDepartment.skill_id.in_(skill_ids))
+    rows = session.execute(stmt).all()
+    result: dict[int, list[int]] = {}
+    for skill_id, department_id in rows:
+        result.setdefault(skill_id, []).append(department_id)
+    return result
+
+
+def set_skill_visible_departments(session: Session, *, skill_id: int, department_ids: list[int]) -> None:
+    """替换指定 Skill 的可见部门集合。"""
+    session.execute(delete(SkillVisibleDepartment).where(SkillVisibleDepartment.skill_id == skill_id))
+    seen: set[int] = set()
+    for department_id in department_ids:
+        if department_id in seen:
+            continue
+        seen.add(department_id)
+        session.add(SkillVisibleDepartment(skill_id=skill_id, department_id=department_id))
+    session.flush()

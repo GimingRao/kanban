@@ -177,6 +177,7 @@ async def create_skill_endpoint(
     description: str | None = Form(default=""),
     version: str | None = Form(default=""),
     labels: str | None = Form(default="[]"),
+    visible_department_ids: str | None = Form(default="[]"),
     package_file: UploadFile = File(...),
     session: Session = Depends(get_db_session),
     current_user: User = Depends(get_current_active_user),
@@ -194,10 +195,13 @@ async def create_skill_endpoint(
             description=description,
             version=version,
             labels=labels,
+            visible_department_ids=visible_department_ids,
         )
     except ValueError as exc:
         if str(exc) == "invalid_labels":
             raise_api_error(status_code=400, code="INVALID_LABELS", message="labels 必须是 JSON 数组字符串。")
+        if str(exc) == "invalid_visible_department_ids":
+            raise_api_error(status_code=400, code="INVALID_VISIBLE_DEPARTMENT_IDS", message="visible_department_ids 必须是 JSON 数组字符串。")
         raise
 
     package_content = await package_file.read()
@@ -224,6 +228,8 @@ async def create_skill_endpoint(
             )
         if message == "skill_name_already_exists":
             raise_api_error(status_code=409, code="SKILL_NAME_ALREADY_EXISTS", message="Skill 名称已存在。")
+        if message == "invalid_visible_department_ids":
+            raise_api_error(status_code=400, code="INVALID_VISIBLE_DEPARTMENT_IDS", message="visible_department_ids 包含不存在的部门。")
         raise
     except RuntimeError as exc:
         if str(exc) == "minio_dependency_missing":
@@ -247,6 +253,7 @@ async def update_skill_endpoint(
     version: str | None = Form(default=""),
     labels: str | None = Form(default="[]"),
     parse_package_metadata: str | None = Form(default="false"),
+    visible_department_ids: str | None = Form(default=None),
     package_file: UploadFile | None = File(default=None),
     session: Session = Depends(get_db_session),
     current_user: User = Depends(get_current_active_user),
@@ -264,10 +271,13 @@ async def update_skill_endpoint(
             version=version,
             labels=labels,
             parse_package_metadata=parse_package_metadata,
+            visible_department_ids=visible_department_ids,
         )
     except ValueError as exc:
         if str(exc) == "invalid_labels":
             raise_api_error(status_code=400, code="INVALID_LABELS", message="labels 必须是 JSON 数组字符串。")
+        if str(exc) == "invalid_visible_department_ids":
+            raise_api_error(status_code=400, code="INVALID_VISIBLE_DEPARTMENT_IDS", message="visible_department_ids 必须是 JSON 数组字符串。")
         raise
 
     if payload.parse_package_metadata and package_file is None:
@@ -304,6 +314,8 @@ async def update_skill_endpoint(
                 code="SKILL_PACKAGE_PARSE_FAILED",
                 message="无法解析压缩包中的 SKILL.md 和描述，请检查 zip/rar 内容后重试。",
             )
+        if message == "invalid_visible_department_ids":
+            raise_api_error(status_code=400, code="INVALID_VISIBLE_DEPARTMENT_IDS", message="visible_department_ids 包含不存在的部门。")
         raise
     except PermissionError as exc:
         if str(exc) == "skill_update_forbidden":
