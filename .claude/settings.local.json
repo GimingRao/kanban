@@ -35,7 +35,10 @@
       "mcp__postgres__query",
       "mcp__github__get_me",
       "mcp__github__create_repository",
-      "Bash(git remote:*)"
+      "Bash(git remote:*)",
+      "Bash(PYTHONPATH=/d/ronds_code_tool/ai_platform/kanban uvicorn app.main:app *)",
+      "Bash(pnpm dev *)",
+      "Skill(kill-port-process)"
     ]
   }
 }
