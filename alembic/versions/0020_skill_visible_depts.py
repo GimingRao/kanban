@@ -1,6 +1,6 @@
 """add skill_visible_departments for department-based visibility
 
-Revision ID: 0020_add_skill_visible_departments
+Revision ID: 0020_skill_visible_depts
 Revises: 0019_add_repo_aliases_json
 Create Date: 2026-05-06
 """
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = "0020_add_skill_visible_departments"
+revision = "0020_skill_visible_depts"
 down_revision = "0019_add_repo_aliases_json"
 branch_labels = None
 depends_on = None

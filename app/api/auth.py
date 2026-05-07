@@ -241,6 +241,7 @@ def _serialize_me(user: User, *, created: bool) -> dict[str, Any]:
         "worker_id": user.worker_id,
         "status": user.status,
         "is_admin": bool(user.is_admin),
+        "department_id": user.department_id,
         "department": user.department.name if user.department is not None else None,
         "must_change_password": bool(user.must_change_password),
         "has_bound_worker_profile": bool(user.worker_id),
