@@ -227,7 +227,7 @@ def _build_skill_sort_order(sort: str, star_count_expr: object) -> tuple[object,
         return (Skill.download_count.desc(), Skill.id.desc())
     if sort == "star_count":
         return (star_count_expr.desc(), Skill.id.desc())
-    return (Skill.id.desc(),)
+    return (Skill.created_at.desc(),)
 
 
 def find_labels_by_names(session: Session, *, names: list[str]) -> list[Label]:

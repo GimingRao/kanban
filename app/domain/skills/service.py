@@ -442,6 +442,8 @@ def _serialize_skill_summary(skill_result: SkillQueryResult, *, department_name:
         "user_name": _extract_user_name(skill.user),
         "department_name": department_name,
         "visible_department_ids": visible_department_ids or [],
+        "created_at": skill.created_at.isoformat() if skill.created_at else None,
+        "updated_at": skill.updated_at.isoformat() if skill.updated_at else None,
     }
 
 
@@ -463,6 +465,8 @@ def _serialize_skill_detail(skill_result: SkillQueryResult, *, department_name: 
         "user_name": _extract_user_name(skill.user),
         "department_name": department_name,
         "visible_department_ids": visible_department_ids or [],
+        "created_at": skill.created_at.isoformat() if skill.created_at else None,
+        "updated_at": skill.updated_at.isoformat() if skill.updated_at else None,
     }
 
 

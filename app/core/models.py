@@ -137,6 +137,8 @@ class Skill(Base):
     skill_md_content = Column(Text, nullable=True, default=None)
     path = Column(String(1024), nullable=False, default="")
     download_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="skills")
     labels = relationship("Label", secondary="skill_labels", back_populates="skills")
