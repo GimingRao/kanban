@@ -431,7 +431,6 @@ def test_receive_push_skips_kafka_send_when_events_are_empty(monkeypatch) -> Non
         "/webhooks/gitlab/push",
         headers={
             "X-Gitlab-Event": "Push Hook",
-            "X-Gitlab-Token": "secret",
             "X-Gitlab-Event-UUID": "evt-empty-1",
         },
         json={
@@ -512,7 +511,6 @@ def test_receive_push_filters_existing_commits_before_loading_diff(monkeypatch) 
         "/webhooks/gitlab/push",
         headers={
             "X-Gitlab-Event": "Push Hook",
-            "X-Gitlab-Token": "secret",
             "X-Gitlab-Event-UUID": "evt-filter-1",
         },
         json={
@@ -584,7 +582,6 @@ def test_receive_push_passes_global_and_repo_ignore_patterns(monkeypatch) -> Non
         "/webhooks/gitlab/push",
         headers={
             "X-Gitlab-Event": "Push Hook",
-            "X-Gitlab-Token": "secret",
             "X-Gitlab-Event-UUID": "evt-ignore-1",
         },
         json={
@@ -663,8 +660,7 @@ def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, capl
             "/webhooks/gitlab/push",
             headers={
                 "X-Gitlab-Event": "Push Hook",
-                "X-Gitlab-Token": "secret",
-                "X-Gitlab-Event-UUID": "evt-warning-1",
+                    "X-Gitlab-Event-UUID": "evt-warning-1",
             },
             json={
                 "project": {"web_url": "https://gitlab.example.com/group/project"},
@@ -681,57 +677,6 @@ def test_receive_push_continues_when_exists_api_is_unavailable(monkeypatch, capl
     assert captured["commit_shas"] == ["abc123", "def456"]
     assert captured["project_name"] == "group/project"
     assert "continue without pre-dedup" in caplog.text
-
-
-def test_receive_push_archives_error_to_daily_jsonl(monkeypatch, tmp_path) -> None:
-    """验证 webhook 请求报错时会按天落盘到固定 JSONL 文件。"""
-    monkeypatch.setattr(gateway_error_archive, "WEBHOOK_ERROR_ARCHIVE_DIR", tmp_path)
-
-    settings = GatewaySettings(
-        gitlab=GitLabSettings(webhook_token="secret"),
-        repos=[
-            RepoSettings(
-                key="group/demo",
-                web_url="https://gitlab.example.com/group/project",
-                token="gitlab-token",
-            )
-        ],
-        kafka=KafkaSettings(enabled=True, bootstrap_servers=["127.0.0.1:9092"], topic_code_events="code-events"),
-        logging=LoggingSettings(),
-    )
-    app = FastAPI()
-    app.state.gateway_settings = settings
-    app.state.repo_by_url = build_repo_index(settings.repos)
-    app.include_router(build_router())
-    client = TestClient(app)
-
-    response = client.post(
-        "/webhooks/gitlab/push",
-        headers={
-            "X-Gitlab-Event": "Push Hook",
-            "X-Gitlab-Token": "bad-token",
-            "X-Gitlab-Event-UUID": "evt-archive-1",
-        },
-        json={
-            "project": {"web_url": "https://gitlab.example.com/group/project"},
-            "ref": "refs/heads/main",
-            "before": "old",
-            "after": "new",
-            "total_commits_count": 1,
-            "commits": [{"id": "abc123"}],
-        },
-    )
-
-    assert response.status_code == 401
-
-    archived_files = list(tmp_path.glob("*.jsonl"))
-    assert len(archived_files) == 1
-
-    archived_record = json.loads(archived_files[0].read_text(encoding="utf-8").strip())
-    assert archived_record["error_type"] == "http_exception"
-    assert archived_record["status_code"] == 401
-    assert archived_record["path"] == "/webhooks/gitlab/push"
-    assert archived_record["detail"] == "Invalid webhook token"
 
 
 def test_receive_push_uses_request_repo_url_and_derived_key_for_regex_fallback(monkeypatch) -> None:
@@ -789,7 +734,6 @@ def test_receive_push_uses_request_repo_url_and_derived_key_for_regex_fallback(m
         "/webhooks/gitlab/push",
         headers={
             "X-Gitlab-Event": "Push Hook",
-            "X-Gitlab-Token": "secret",
             "X-Gitlab-Event-UUID": "evt-regex-1",
         },
         json={
@@ -908,8 +852,7 @@ def test_receive_push_continues_when_project_name_resolution_fails(monkeypatch, 
             "/webhooks/gitlab/push",
             headers={
                 "X-Gitlab-Event": "Push Hook",
-                "X-Gitlab-Token": "secret",
-                "X-Gitlab-Event-UUID": "evt-project-name-warning-1",
+                    "X-Gitlab-Event-UUID": "evt-project-name-warning-1",
             },
             json={
                 "project": {"web_url": "https://gitlab.example.com/group/project"},

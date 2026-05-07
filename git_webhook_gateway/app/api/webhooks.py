@@ -40,7 +40,6 @@ def build_router() -> APIRouter:
     async def receive_push(
         request: Request,
         x_gitlab_event: str = Header(default="", alias="X-Gitlab-Event"),
-        x_gitlab_token: str = Header(default="", alias="X-Gitlab-Token"),
     ) -> dict[str, int]:
         """接收 GitLab Push Hook，并按 commit 单条投递到共享 Kafka Topic。"""
         payload: object | None = None
@@ -53,8 +52,6 @@ def build_router() -> APIRouter:
 
             if x_gitlab_event != "Push Hook":
                 raise HTTPException(status_code=400, detail="Only Push Hook is supported")
-            if x_gitlab_token != settings.gitlab.webhook_token:
-                raise HTTPException(status_code=401, detail="Invalid webhook token")
 
             payload = await request.json()
             if not isinstance(payload, dict):
