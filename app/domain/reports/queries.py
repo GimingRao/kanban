@@ -32,6 +32,7 @@ def _build_metrics_subqueries(
     ai_lines_query = (
         select(CommitStat.user_id, func.sum(CommitStat.ai_generated_lines).label("ai_lines"))
         .where(_date_window_filter(CommitStat.committed_at, start_date, end_date))
+        .where(CommitStat.is_deleted == False)
         .group_by(CommitStat.user_id)
     )
     if repo_id is not None:

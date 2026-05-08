@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
@@ -72,7 +72,10 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
         seen_commit_urls.add(commit_url)
         seen_repo_fingerprints.add(batch_fingerprint_key)
 
-        commit_exists_stmt = select(CommitStat.id).where(CommitStat.commit_url == commit_url)
+        commit_exists_stmt = select(CommitStat.id).where(
+            CommitStat.commit_url == commit_url,
+            CommitStat.is_deleted == False,
+        )
         if session.execute(commit_exists_stmt).first():
             skipped_existing_in_db += 1
             continue
@@ -81,6 +84,7 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
             and_(
                 CommitStat.repo_id == repo_id,
                 CommitStat.patch_fingerprint == patch_fingerprint,
+                CommitStat.is_deleted == False,
             )
         )
         if session.execute(fingerprint_exists_stmt).first():
@@ -240,7 +244,7 @@ def _build_commit_stat_filters(
     end: datetime | None,
 ) -> list[Any]:
     """构建 commit_stats 查询过滤条件。"""
-    filters: list[Any] = []
+    filters: list[Any] = [CommitStat.is_deleted == False]
     if repo_id is not None:
         filters.append(CommitStat.repo_id == repo_id)
     if user_id is not None:

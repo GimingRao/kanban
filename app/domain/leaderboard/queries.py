@@ -60,6 +60,7 @@ def get_department_leaderboard_data(
     ai_lines_subq = (
         select(CommitStat.user_id, func.sum(CommitStat.ai_generated_lines).label("ai_lines"))
         .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
+        .where(CommitStat.is_deleted == False)
     )
     if repo_id is not None:
         ai_lines_subq = ai_lines_subq.where(CommitStat.repo_id == repo_id)
@@ -185,6 +186,7 @@ def get_user_leaderboard_data(
         )
         .where(CommitStat.user_id.in_(user_ids))
         .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
+        .where(CommitStat.is_deleted == False)
     )
     if repo_id is not None:
         ai_lines_subq = ai_lines_subq.where(CommitStat.repo_id == repo_id)

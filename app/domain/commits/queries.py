@@ -1,4 +1,4 @@
-﻿"""Commits domain queries."""
+"""Commits domain queries."""
 
 from datetime import date
 from typing import Any
@@ -93,6 +93,7 @@ def get_commits_by_department(
                 repo_filter,
                 CommitStat.committed_at >= start_date,
                 CommitStat.committed_at < end_date,
+                CommitStat.is_deleted == False,
             )
         )
     )
@@ -237,6 +238,7 @@ def get_commits_by_repo(
                 user_filter,
                 CommitStat.committed_at >= start_date,
                 CommitStat.committed_at < end_date,
+                CommitStat.is_deleted == False,
             )
         )
     )
@@ -372,6 +374,7 @@ def get_commits_by_user(
                 User.id == user_id,
                 CommitStat.committed_at >= start_date,
                 CommitStat.committed_at < end_date,
+                CommitStat.is_deleted == False,
             )
         )
     )

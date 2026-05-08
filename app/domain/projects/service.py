@@ -122,6 +122,7 @@ def get_project_profile_payload(
         .where(CommitStat.repo_id.in_(repo_ids))
         .where(CommitStat.committed_at >= start_dt)
         .where(CommitStat.committed_at < end_dt)
+        .where(CommitStat.is_deleted == False)
     )
     total_commits, total_lines, total_ai_lines, active_users = session.execute(summary_stmt).one()
     total_commits = int(total_commits or 0)
@@ -151,6 +152,7 @@ def get_project_profile_payload(
         .where(CommitStat.repo_id.in_(repo_ids))
         .where(CommitStat.committed_at >= start_dt)
         .where(CommitStat.committed_at < end_dt)
+        .where(CommitStat.is_deleted == False)
         .order_by(CommitStat.committed_at.desc(), CommitStat.id.desc())
         .offset(commit_offset)
         .limit(commit_page_size)
@@ -361,6 +363,7 @@ def _load_project_metrics(
         .join(Repo, CommitStat.repo_id == Repo.id)
         .where(Repo.project_name.is_not(None))
         .where(Repo.project_name != "")
+        .where(CommitStat.is_deleted == False)
     )
     if start_date is not None:
         commit_stmt = commit_stmt.where(CommitStat.committed_at >= datetime.combine(start_date, datetime.min.time()))
@@ -459,7 +462,7 @@ def _resolve_ai_record_commit(
     timestamp: datetime,
 ) -> dict[str, Any] | None:
     """尽量为 AI 记录补充最近关联的提交信息，便于前端展示来源。"""
-    filters = [CommitStat.repo_id == repo_id]
+    filters = [CommitStat.repo_id == repo_id, CommitStat.is_deleted == False]
     if user_id is not None:
         filters.append(CommitStat.user_id == user_id)
 

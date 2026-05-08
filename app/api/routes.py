@@ -101,7 +101,11 @@ def _build_repo_access_response(
 
 
 def _check_user_repo_commit_access(session: Session, *, repo_id: int, user_id: int) -> bool:
-    stmt = select(func.count(CommitStat.id)).where(CommitStat.repo_id == repo_id, CommitStat.user_id == user_id)
+    stmt = select(func.count(CommitStat.id)).where(
+        CommitStat.repo_id == repo_id,
+        CommitStat.user_id == user_id,
+        CommitStat.is_deleted == False,
+    )
     count = session.execute(stmt).scalar_one()
     return bool(count)
 

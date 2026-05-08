@@ -38,7 +38,11 @@
       "Bash(git remote:*)",
       "Bash(PYTHONPATH=/d/ronds_code_tool/ai_platform/kanban uvicorn app.main:app *)",
       "Bash(pnpm dev *)",
-      "Skill(kill-port-process)"
+      "Skill(kill-port-process)",
+      "Bash(pytest tests/test_commit_deletion.py -v)",
+      "Bash(python3 -m pytest tests/test_commit_deletion.py -v)",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('/Users/giming/code/AI-Platform/kanban/app/api/commits.py'\\).read\\(\\)\\); print\\('commits.py: OK'\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\('/Users/giming/code/AI-Platform/kanban/app/domain/commits/deletion_service.py'\\).read\\(\\)\\); print\\('deletion_service.py: OK'\\)\")"
     ]
   }
 }

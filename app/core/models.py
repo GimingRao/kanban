@@ -116,6 +116,7 @@ class User(Base):
     auth_sessions = relationship("AuthSession", back_populates="user", cascade="all, delete-orphan")
     skills = relationship("Skill", back_populates="user")
     skill_stars = relationship("SkillStar", back_populates="user", cascade="all, delete-orphan")
+    deletion_logs = relationship("CommitDeletionLog", back_populates="admin_user")
 
     __table_args__ = (
         Index("ix_users_git_name", "git_name"),
@@ -277,6 +278,8 @@ class CommitStat(Base):
     message = Column(Text)
     diff_content = Column(Text, nullable=False, default="")
     ai_generated_lines = Column(Integer, nullable=False, default=0)
+    is_deleted = Column(Boolean, nullable=False, default=False)
+    deleted_at = Column(DateTime, nullable=True)
 
     repo = relationship("Repo", back_populates="commit_stats")
     user = relationship("User", back_populates="commit_stats")
@@ -288,6 +291,28 @@ class CommitStat(Base):
             name="uq_commit_stats_repo_patch_fingerprint",
         ),
         Index("ix_commit_stats_repo_user_time", "repo_id", "user_id", "committed_at"),
+    )
+
+
+class CommitDeletionLog(Base):
+    """提交记录删除审计日志。"""
+
+    __tablename__ = "commit_deletion_logs"
+
+    id = Column(Integer, primary_key=True)
+    submission_id = Column(String(64), unique=True, nullable=False)
+    admin_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    admin_name = Column(String(255), nullable=False)
+    reason = Column(Text, nullable=False)
+    commit_ids_json = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    admin_user = relationship("User", back_populates="deletion_logs")
+
+    __table_args__ = (
+        Index("ix_deletion_logs_submission_id", "submission_id", unique=True),
+        Index("ix_deletion_logs_admin_user_id", "admin_user_id"),
+        Index("ix_deletion_logs_created_at", "created_at"),
     )
 
 

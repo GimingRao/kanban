@@ -78,6 +78,7 @@ def get_user_bi_rankings(
             func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
         )
         .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
+        .where(CommitStat.is_deleted == False)
         .group_by(CommitStat.user_id)
         .subquery()
     )
@@ -161,6 +162,7 @@ def get_department_bi_rankings(
             func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
         )
         .where(_month_range_filter(CommitStat.committed_at, start_date, end_date))
+        .where(CommitStat.is_deleted == False)
         .group_by(CommitStat.user_id)
         .subquery()
     )

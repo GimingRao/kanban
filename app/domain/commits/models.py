@@ -80,3 +80,56 @@ class CommitsResponse(BaseModel):
     period: PeriodInfo
     pagination: PaginationInfo
     items: list[CommitItem]
+
+
+# ── Deletion models ────────────────────────────────────────────
+
+
+class DeleteCommitsRequest(BaseModel):
+    """Batch delete request."""
+
+    commit_ids: list[int]
+    reason: str
+
+
+class DeleteCommitsResult(BaseModel):
+    """Result of a batch delete operation."""
+
+    submission_id: str
+    deleted_count: int
+    already_deleted: int
+    not_found: int
+    failed_count: int
+    errors: list[str]
+
+
+class DeletionLogItem(BaseModel):
+    """Single deletion log entry (list view)."""
+
+    id: int
+    submission_id: str
+    admin_user_id: int
+    admin_name: str
+    reason: str
+    commit_count: int
+    created_at: datetime
+
+
+class DeletionLogDetail(BaseModel):
+    """Deletion log entry with commit IDs."""
+
+    id: int
+    submission_id: str
+    admin_user_id: int
+    admin_name: str
+    reason: str
+    commit_count: int
+    commit_ids: list[int]
+    created_at: datetime
+
+
+class DeletionLogsResponse(BaseModel):
+    """Paginated deletion logs response."""
+
+    items: list[DeletionLogItem]
+    pagination: PaginationInfo

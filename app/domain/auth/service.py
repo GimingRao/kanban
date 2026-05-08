@@ -120,6 +120,7 @@ def search_login_candidates(
             func.count(CommitStat.id).label("commit_count"),
             func.max(CommitStat.committed_at).label("last_commit_at"),
         )
+        .where(CommitStat.is_deleted == False)
         .group_by(CommitStat.user_id)
         .subquery()
     )

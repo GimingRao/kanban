@@ -109,6 +109,7 @@ def get_department_trend_data(
                 CommitStat.user_id.in_(user_ids),
                 CommitStat.committed_at >= start_date,
                 CommitStat.committed_at < end_date,
+                CommitStat.is_deleted == False,
             )
         )
         .group_by(func.date(CommitStat.committed_at))
@@ -152,7 +153,7 @@ def get_repo_trend_data(
             func.date(CommitStat.committed_at).label("day"),
             func.coalesce(func.sum(CommitStat.ai_generated_lines), 0).label("ai_lines"),
         )
-        .where(and_(commit_repo_filter, CommitStat.committed_at >= start_date, CommitStat.committed_at < end_date))
+        .where(and_(commit_repo_filter, CommitStat.committed_at >= start_date, CommitStat.committed_at < end_date, CommitStat.is_deleted == False))
         .group_by(func.date(CommitStat.committed_at))
         .order_by(func.date(CommitStat.committed_at).asc())
     )
@@ -202,6 +203,7 @@ def get_user_trend_data(
                 repo_commit_filter,
                 CommitStat.committed_at >= start_date,
                 CommitStat.committed_at < end_date,
+                CommitStat.is_deleted == False,
             )
         )
         .group_by(func.date(CommitStat.committed_at))
@@ -253,6 +255,7 @@ def get_project_trend_data(
                 Repo.project_name == project_name,
                 CommitStat.committed_at >= start_date,
                 CommitStat.committed_at < end_date,
+                CommitStat.is_deleted == False,
             )
         )
         .group_by(func.date(CommitStat.committed_at))
