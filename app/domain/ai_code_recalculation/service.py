@@ -37,7 +37,7 @@ def _select_commits_for_recalculation(
     user_id: int | None,
 ) -> list[CommitStat]:
     """查询指定条件下待重算的 commit。"""
-    stmt = select(CommitStat)
+    stmt = select(CommitStat).where(CommitStat.is_deleted == False)
     if start is not None:
         stmt = stmt.where(CommitStat.committed_at >= start)
     if end is not None:

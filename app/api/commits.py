@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -152,8 +152,8 @@ def list_deletion_logs_endpoint(
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     admin_user_id: int | None = Query(None, description="操作管理员ID"),
-    start_date: datetime | None = Query(None, description="开始时间"),
-    end_date: datetime | None = Query(None, description="结束时间"),
+    start_date: date | None = Query(None, description="开始时间"),
+    end_date: date | None = Query(None, description="结束时间"),
     keyword: str | None = Query(None, description="删除原因关键词"),
     session: Session = Depends(get_db_session),
     _: User = Depends(require_admin_user),

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -124,18 +124,29 @@ def list_deletion_logs(
     page: int = 1,
     page_size: int = 20,
     admin_user_id: int | None = None,
-    start_date: datetime | None = None,
-    end_date: datetime | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
     keyword: str | None = None,
 ) -> dict:
     page_size = min(page_size, 100)
+
+    # Convert date-only params to datetime range for the query layer.
+    dt_start: datetime | None = None
+    dt_end: datetime | None = None
+    if start_date is not None:
+        dt_start = datetime.combine(start_date, datetime.min.time())
+    if end_date is not None:
+        # The query uses `created_at < end_date`, so add one day to make the
+        # user-provided end_date inclusive.
+        dt_end = datetime.combine(end_date, datetime.min.time()) + timedelta(days=1)
+
     return query_deletion_logs(
         session,
         page=page,
         page_size=page_size,
         admin_user_id=admin_user_id,
-        start_date=start_date,
-        end_date=end_date,
+        start_date=dt_start,
+        end_date=dt_end,
         keyword=keyword,
     )
 

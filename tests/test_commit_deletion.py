@@ -437,8 +437,8 @@ def test_deleted_commits_hidden_from_commits_api(client: TestClient, db_session:
         "/commits/by-repo",
         params={
             "repo_id": repo.id,
-            "start_date": "2025-12-01",
-            "end_date": "2026-06-01",
+            "start_date": "2026-01-01",
+            "end_date": "2026-04-01",
         },
     )
     assert resp.status_code == 200
@@ -469,8 +469,8 @@ def test_deleted_commits_hidden_from_project_profile(client: TestClient, db_sess
     resp = client.get(
         f"/projects/{project_id}/profile",
         params={
-            "start_date": "2025-12-01",
-            "end_date": "2026-06-01",
+            "start_date": "2026-01-01",
+            "end_date": "2026-04-01",
             "commit_page": 1,
             "commit_page_size": 10,
             "ai_page": 1,
