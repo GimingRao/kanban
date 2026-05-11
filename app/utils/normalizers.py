@@ -51,5 +51,5 @@ class Normalizer:
 
     @staticmethod
     def code_line(line: str) -> str:
-        """统一代码行中的制表符和尾部空白。"""
-        return line.expandtabs(4).rstrip()
+        """统一代码行中的制表符和首尾空白。"""
+        return line.expandtabs(4).strip()
