@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sqlalchemy import case, delete, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.core.models import Department, Label, Skill, SkillStar, SkillVisibleDepartment, User
 
@@ -15,6 +15,22 @@ class SkillQueryResult:
     skill: Skill
     star_count: int
     is_starred: bool
+
+
+@dataclass(slots=True)
+class SkillRankingResult:
+    """封装 Skill 排行榜聚合结果。"""
+
+    id: int
+    name: str
+    skill_count: int
+    download_count: int
+    star_count: int
+
+
+def _department_level_expr(department_path) -> object:
+    """返回与 AI Ratio 页面一致的部门层级识别表达式。"""
+    return func.length(department_path) - func.length(func.replace(department_path, "/", ""))
 
 
 def _apply_skill_visibility_filter(stmt, *, current_user_department_id: int | None):
@@ -45,6 +61,9 @@ def query_skills(
     starred_only: bool,
     sort: str,
     current_user_department_id: int | None = None,
+    owner_user_id: int | None = None,
+    owner_department_id: int | None = None,
+    owner_department_level: int | None = None,
 ) -> tuple[list[SkillQueryResult], int]:
     """查询 Skill 列表，并支持关键字、标签、星标过滤和排序。"""
     star_count_subquery = (
@@ -104,6 +123,13 @@ def query_skills(
             return [], 0
         stmt = stmt.where(user_star_subquery.c.skill_id.is_not(None))
 
+    if owner_user_id is not None:
+        stmt = stmt.where(Skill.user_id == owner_user_id)
+
+    if owner_department_id is not None:
+        dept_scope_subquery = _department_direct_scope_subquery(owner_department_id, owner_department_level)
+        stmt = stmt.join(User, User.id == Skill.user_id).where(User.department_id.in_(dept_scope_subquery))
+
     stmt = stmt.distinct()
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = int(session.execute(count_stmt).scalar_one())
@@ -114,6 +140,116 @@ def query_skills(
         SkillQueryResult(skill=row[0], star_count=int(row[1] or 0), is_starred=bool(row[2]))
         for row in rows
     ], total
+
+
+def query_skill_rankings(
+    session: Session,
+    *,
+    scope: str,
+    metric: str,
+    page: int,
+    page_size: int,
+) -> tuple[list[SkillRankingResult], int]:
+    """查询全局 Skill 排行榜，不应用当前用户可见性过滤。"""
+    if scope == "user":
+        stmt = _build_user_ranking_stmt()
+    elif scope == "department_l2":
+        stmt = _build_department_ranking_stmt(level=2)
+    elif scope == "department_l3":
+        stmt = _build_department_ranking_stmt(level=3)
+    else:
+        return [], 0
+
+    count_stmt = select(func.count()).select_from(stmt.subquery())
+    total = int(session.execute(count_stmt).scalar_one())
+
+    metric_column = getattr(stmt.selected_columns, metric)
+    paged_stmt = stmt.order_by(metric_column.desc(), stmt.selected_columns.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    rows = session.execute(paged_stmt).all()
+    return [
+        SkillRankingResult(
+            id=int(row.id),
+            name=row.name or "Unknown",
+            skill_count=int(row.skill_count or 0),
+            download_count=int(row.download_count or 0),
+            star_count=int(row.star_count or 0),
+        )
+        for row in rows
+    ], total
+
+
+def _build_user_ranking_stmt():
+    star_count_subquery = _star_count_by_skill_subquery()
+    skill_count_expr = func.count(Skill.id)
+    download_count_expr = func.coalesce(func.sum(Skill.download_count), 0)
+    star_count_expr = func.coalesce(func.sum(star_count_subquery.c.star_count), 0)
+    return (
+        select(
+            User.id.label("id"),
+            User.name.label("name"),
+            skill_count_expr.label("skill_count"),
+            download_count_expr.label("download_count"),
+            star_count_expr.label("star_count"),
+        )
+        .select_from(User)
+        .join(Skill, Skill.user_id == User.id)
+        .outerjoin(star_count_subquery, star_count_subquery.c.skill_id == Skill.id)
+        .group_by(User.id, User.name)
+        .having(skill_count_expr > 0)
+    )
+
+
+def _build_department_ranking_stmt(*, level: int):
+    target_dept = aliased(Department)
+    descendant_dept = aliased(Department)
+    star_count_subquery = _star_count_by_skill_subquery()
+    skill_count_expr = func.count(Skill.id)
+    download_count_expr = func.coalesce(func.sum(Skill.download_count), 0)
+    star_count_expr = func.coalesce(func.sum(star_count_subquery.c.star_count), 0)
+    return (
+        select(
+            target_dept.id.label("id"),
+            target_dept.name.label("name"),
+            skill_count_expr.label("skill_count"),
+            download_count_expr.label("download_count"),
+            star_count_expr.label("star_count"),
+        )
+        .select_from(target_dept)
+        .outerjoin(
+            descendant_dept,
+            or_(descendant_dept.id == target_dept.id, descendant_dept.parent_id == target_dept.id),
+        )
+        .outerjoin(User, User.department_id == descendant_dept.id)
+        .outerjoin(Skill, Skill.user_id == User.id)
+        .outerjoin(star_count_subquery, star_count_subquery.c.skill_id == Skill.id)
+        .where(_department_level_expr(target_dept.path) == level)
+        .group_by(target_dept.id, target_dept.name)
+        .having(skill_count_expr > 0)
+    )
+
+
+def _star_count_by_skill_subquery():
+    return (
+        select(
+            SkillStar.skill_id.label("skill_id"),
+            func.count(SkillStar.id).label("star_count"),
+        )
+        .group_by(SkillStar.skill_id)
+        .subquery()
+    )
+
+
+def _department_direct_scope_subquery(department_id: int, level: int | None):
+    stmt = select(Department.id).where(or_(Department.id == department_id, Department.parent_id == department_id))
+    if level in {2, 3}:
+        target_department = aliased(Department)
+        stmt = stmt.where(
+            select(target_department.id)
+            .where(target_department.id == department_id)
+            .where(_department_level_expr(target_department.path) == level)
+            .exists()
+        )
+    return stmt
 
 
 def get_skill_by_id(

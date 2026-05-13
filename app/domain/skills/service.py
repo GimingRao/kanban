@@ -20,6 +20,8 @@ from .storage import DEFAULT_ARCHIVE_CONTENT_TYPE, SkillPackageDownloadResult, S
 
 SUPPORTED_ARCHIVE_EXTENSIONS = (".zip", ".rar")
 VALID_SKILL_SORTS = {"newest", "download_count", "star_count"}
+VALID_SKILL_RANKING_SCOPES = {"department_l2", "department_l3", "user"}
+VALID_SKILL_RANKING_METRICS = {"skill_count", "download_count", "star_count"}
 
 
 @dataclass(slots=True)
@@ -89,10 +91,15 @@ def list_skills_payload(
     current_user: User | None,
     starred_only: bool,
     sort: str,
+    owner_user_id: int | None = None,
+    owner_department_id: int | None = None,
+    owner_department_level: int | None = None,
 ) -> dict[str, Any]:
     """组装 Skill 列表接口响应。"""
     normalized_user = ensure_skill_read_access(current_user, starred_only=starred_only)
     normalized_sort = _normalize_skill_sort(sort)
+    if owner_department_level is not None and owner_department_level not in {2, 3}:
+        raise ValueError("invalid_owner_department_level")
     items, total = queries.query_skills(
         session,
         keyword=keyword,
@@ -103,6 +110,9 @@ def list_skills_payload(
         starred_only=starred_only,
         sort=normalized_sort,
         current_user_department_id=_current_user_department_id(normalized_user),
+        owner_user_id=owner_user_id,
+        owner_department_id=owner_department_id,
+        owner_department_level=owner_department_level,
     )
     department_name_by_user_id = _build_department_name_by_user_id(session, [item.skill for item in items])
     visible_dept_ids_by_skill_id = queries.find_visible_department_ids_by_skill_ids(
@@ -122,6 +132,51 @@ def list_skills_payload(
         "page_size": page_size,
         "sort": normalized_sort,
         "starred_only": starred_only,
+    }
+
+
+def list_skill_rankings_payload(
+    session: Session,
+    *,
+    scope: str,
+    metric: str,
+    page: int,
+    page_size: int,
+) -> dict[str, Any]:
+    """组装 Skill 排行榜接口响应。"""
+    normalized_scope = (scope or "department_l2").strip()
+    normalized_metric = (metric or "skill_count").strip()
+    if normalized_scope not in VALID_SKILL_RANKING_SCOPES:
+        raise ValueError("invalid_ranking_scope")
+    if normalized_metric not in VALID_SKILL_RANKING_METRICS:
+        raise ValueError("invalid_ranking_metric")
+
+    items, total = queries.query_skill_rankings(
+        session,
+        scope=normalized_scope,
+        metric=normalized_metric,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
+    return {
+        "scope": normalized_scope,
+        "metric": normalized_metric,
+        "items": [
+            {
+                "rank": (page - 1) * page_size + index + 1,
+                "id": item.id,
+                "name": item.name,
+                "skill_count": item.skill_count,
+                "download_count": item.download_count,
+                "star_count": item.star_count,
+            }
+            for index, item in enumerate(items)
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
     }
 
 
@@ -373,6 +428,12 @@ def map_skill_read_error(error: ValueError) -> tuple[int, str, str] | None:
         return 403, "PROFILE_INCOMPLETE", "请先绑定工号后再访问该功能。"
     if str(error) == "invalid_sort":
         return 400, "INVALID_SORT", "sort 仅支持 newest、download_count、star_count。"
+    if str(error) == "invalid_owner_department_level":
+        return 400, "INVALID_OWNER_DEPARTMENT_LEVEL", "owner_department_level 仅支持 2 或 3。"
+    if str(error) == "invalid_ranking_scope":
+        return 400, "INVALID_RANKING_SCOPE", "scope 仅支持 department_l2、department_l3、user。"
+    if str(error) == "invalid_ranking_metric":
+        return 400, "INVALID_RANKING_METRIC", "metric 仅支持 skill_count、download_count、star_count。"
     return None
 
 

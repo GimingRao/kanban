@@ -17,6 +17,7 @@ from app.domain.skills import (
     delete_skill_star_payload,
     get_skill_detail_payload,
     get_skill_package_download_payload,
+    list_skill_rankings_payload,
     list_skills_payload,
     map_skill_read_error,
     map_skill_star_error,
@@ -57,6 +58,9 @@ def get_skills_endpoint(
     tag: str | None = Query(None, description="按标签过滤"),
     starred_only: bool = Query(False, description="只查看当前用户已收藏的 Skill"),
     sort: str | None = Query("newest", description="排序方式：newest、download_count、star_count"),
+    owner_user_id: int | None = Query(None, ge=1, description="只查看指定用户创建的 Skills"),
+    owner_department_id: int | None = Query(None, ge=1, description="只查看指定部门口径下用户创建的 Skills"),
+    owner_department_level: int | None = Query(None, ge=2, le=3, description="部门筛选层级：2 或 3"),
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页数量"),
     session: Session = Depends(get_db_session),
@@ -72,6 +76,35 @@ def get_skills_endpoint(
             current_user=current_user,
             starred_only=starred_only,
             sort=sort or "newest",
+            owner_user_id=owner_user_id,
+            owner_department_id=owner_department_id,
+            owner_department_level=owner_department_level,
+        )
+    except ValueError as exc:
+        mapped = map_skill_read_error(exc)
+        if mapped is not None:
+            status_code, code, message = mapped
+            raise_api_error(status_code=status_code, code=code, message=message)
+        raise
+
+
+@router.get("/rankings")
+def get_skill_rankings_endpoint(
+    scope: str = Query("department_l2", description="排行榜维度：department_l2、department_l3、user"),
+    metric: str = Query("skill_count", description="排行指标：skill_count、download_count、star_count"),
+    page: int = Query(1, ge=1, description="页码"),
+    page_size: int = Query(10, ge=1, le=50, description="每页数量"),
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
+) -> dict[str, Any]:
+    del current_user
+    try:
+        return list_skill_rankings_payload(
+            session,
+            scope=scope,
+            metric=metric,
+            page=page,
+            page_size=page_size,
         )
     except ValueError as exc:
         mapped = map_skill_read_error(exc)
