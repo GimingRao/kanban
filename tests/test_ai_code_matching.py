@@ -15,6 +15,7 @@ from app.domain.ai_code_matching.matcher import (
     _match_commit_lines_with_ai,
     batch_match_and_mark_ai_lines,
 )
+from app.utils.normalizers import Normalizer
 
 TEST_DATABASE_URL = "sqlite:///./test_ai_code_matching.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
@@ -279,6 +280,85 @@ def test_batch_match_and_mark_ai_lines_supports_mixed_timezone_datetimes() -> No
         )
 
         assert result == {commit.id: 1}
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_escape_like_pattern_escapes_percent_and_underscore() -> None:
+    """验证 LIKE 模式转义：% 和 _ 被转为字面量。"""
+    assert Normalizer.escape_like_pattern("test_utils.py") == "test\\_utils.py"
+    assert Normalizer.escape_like_pattern("100%_covered.py") == "100\\%\\_covered.py"
+
+
+def test_batch_query_ai_lines_like_underscore_not_wildcard() -> None:
+    """验证文件名的下划线不会在 LIKE 中被当作单字符通配符匹配不同文件。"""
+    Base.metadata.create_all(bind=engine)
+    session: Session = TestingSessionLocal()
+    try:
+        user = User(git_name="alice", worker_id="001508")
+        repo = Repo(
+            repo_key="group/repo-one",
+            name="group/repo-one",
+            web_url="https://example.com/group/repo-one",
+        )
+        session.add_all([user, repo])
+        session.flush()
+
+        target_record = AICodeRecord(
+            event_id="evt-underscore-target",
+            ai_tool="claude",
+            timestamp=datetime.utcnow(),
+            repo_id=repo.id,
+            user_id=user.id,
+            file_path="src/test_utils.py",
+            diff_content="+print(1)",
+            lines_added_total=1,
+            status="pending",
+        )
+        lookalike_record = AICodeRecord(
+            event_id="evt-underscore-lookalike",
+            ai_tool="claude",
+            timestamp=datetime.utcnow(),
+            repo_id=repo.id,
+            user_id=user.id,
+            file_path="src/testXutils.py",
+            diff_content="+print(2)",
+            lines_added_total=1,
+            status="pending",
+        )
+        session.add_all([target_record, lookalike_record])
+        session.flush()
+
+        session.add_all(
+            [
+                AICodeLine(
+                    record_id=target_record.id,
+                    line_number=1,
+                    line_content="print(1)",
+                    line_content_normalized="print(1)",
+                ),
+                AICodeLine(
+                    record_id=lookalike_record.id,
+                    line_number=1,
+                    line_content="print(2)",
+                    line_content_normalized="print(2)",
+                ),
+            ]
+        )
+        session.commit()
+
+        ai_lines = _batch_query_ai_lines(
+            session,
+            user_id=user.id,
+            repo_url="https://example.com/group/repo-one",
+            file_paths={"src/test_utils.py"},
+            window_start=datetime(2000, 1, 1),
+            window_end=datetime.utcnow(),
+        )
+
+        assert len(ai_lines) == 1
+        assert ai_lines[0].record.event_id == "evt-underscore-target"
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)

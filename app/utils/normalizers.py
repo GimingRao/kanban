@@ -53,3 +53,15 @@ class Normalizer:
     def code_line(line: str) -> str:
         """统一代码行中的制表符和尾部空白。"""
         return line.expandtabs(4).rstrip()
+
+    @staticmethod
+    def escape_like_pattern(value: str, escape_char: str = "\\") -> str:
+        """转义 SQL LIKE 模式中的通配符（%、_），用于拼接 LIKE 右侧。
+
+        注意顺序：反斜杠本身必须先转义，再转义 % 和 _。
+        """
+        return (
+            value.replace(escape_char, escape_char + escape_char)
+            .replace("%", escape_char + "%")
+            .replace("_", escape_char + "_")
+        )

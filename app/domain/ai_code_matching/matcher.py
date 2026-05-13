@@ -11,7 +11,7 @@ import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.models import AICodeLine, AICodeRecord, CommitStat, Repo
@@ -137,6 +137,25 @@ def _batch_query_ai_lines(
     normalized_window_start = _normalize_match_datetime(window_start)
     normalized_window_end = _normalize_match_datetime(window_end)
 
+    # 从 git 文件路径中提取纯文件名，用于 SQL LIKE 后缀匹配
+    git_file_names: set[str] = set()
+    for git_file_path in file_paths:
+        normalized = Normalizer.file_path(git_file_path)
+        if normalized:
+            file_name = normalized.rsplit("/", 1)[-1]
+            if file_name:
+                git_file_names.add(file_name)
+
+    if not git_file_names:
+        return []
+
+    filepath_conditions = [
+        AICodeRecord.file_path.like(
+            f"%{Normalizer.escape_like_pattern(name)}", escape="\\"
+        )
+        for name in git_file_names
+    ]
+
     stmt = (
         select(AICodeLine)
         .join(AICodeRecord, AICodeLine.record_id == AICodeRecord.id)
@@ -148,6 +167,7 @@ def _batch_query_ai_lines(
             AICodeRecord.timestamp >= normalized_window_start,
             AICodeRecord.timestamp <= normalized_window_end,
             AICodeRecord.status.in_([STATUS_PENDING, STATUS_PARTIALLY_MATCHED]),
+            or_(*filepath_conditions),
         )
     )
 
@@ -158,7 +178,6 @@ def _batch_query_ai_lines(
         if ai_line.record
         and ai_line.record.repo is not None
         and (Normalizer.repo_url(ai_line.record.repo.web_url) or "") == repo_url
-        and any(_file_path_matches(git_file_path, ai_line.record.file_path) for git_file_path in file_paths)
     ]
 
     logger.debug(
