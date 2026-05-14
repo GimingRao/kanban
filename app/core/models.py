@@ -283,6 +283,7 @@ class CommitStat(Base):
 
     repo = relationship("Repo", back_populates="commit_stats")
     user = relationship("User", back_populates="commit_stats")
+    file_diffs = relationship("CommitFileDiff", back_populates="commit", cascade="all, delete-orphan")
 
     __table_args__ = (
         UniqueConstraint(
@@ -291,6 +292,33 @@ class CommitStat(Base):
             name="uq_commit_stats_repo_patch_fingerprint",
         ),
         Index("ix_commit_stats_repo_user_time", "repo_id", "user_id", "committed_at"),
+    )
+
+
+class CommitFileDiff(Base):
+    """保存提交中单个文件的新增行与 AI 命中位置。"""
+
+    __tablename__ = "commit_file_diffs"
+
+    id = Column(Integer, primary_key=True)
+    commit_id = Column(Integer, ForeignKey("commit_stats.id"), nullable=False)
+    file_path = Column(String(1024), nullable=False)
+    added_lines_json = Column(Text, nullable=False, default="[]")
+    ai_line_positions_json = Column(Text, nullable=False, default="[]")
+    added_line_count = Column(Integer, nullable=False, default=0)
+    ai_line_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    commit = relationship("CommitStat", back_populates="file_diffs")
+
+    __table_args__ = (
+        Index("ix_commit_file_diffs_commit_id", "commit_id"),
+        UniqueConstraint(
+            "commit_id",
+            "file_path",
+            name="uq_commit_file_diffs_commit_id_file_path",
+        ),
+        Index("ix_commit_file_diffs_created_at", "created_at"),
     )
 
 

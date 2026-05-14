@@ -17,6 +17,7 @@ from app.domain.processor.service import get_repo_daily_metrics, get_repo_totals
 from app.domain.projects import service as projects_service
 from app.domain.users.profile_service import (
     get_ai_record_detail_payload,
+    get_commit_detail_payload,
     get_user_profile_payload,
 )
 from app.domain.users import service as users_service
@@ -399,6 +400,27 @@ def api_ai_record_detail(
     except ValueError as exc:
         if str(exc) == "ai_record_not_found":
             raise HTTPException(status_code=404, detail="AI record not found") from exc
+        raise
+
+
+@router.get("/api/v1/commits/{commit_id}/detail")
+def api_commit_detail(
+    commit_id: int = Path(..., ge=1),
+    session: Session = Depends(get_db_session),
+    current_user: User = Depends(get_current_active_user),
+) -> dict[str, Any]:
+    """返回提交详情，包含文件级新增行与 AI 命中标记。"""
+    try:
+        return get_commit_detail_payload(
+            session, commit_id=commit_id, current_user=current_user
+        )
+    except ValueError as exc:
+        if str(exc) == "commit_not_found":
+            raise HTTPException(status_code=404, detail="Commit not found") from exc
+        raise
+    except PermissionError as exc:
+        if str(exc) == "forbidden":
+            raise HTTPException(status_code=403, detail="Forbidden") from exc
         raise
 
 

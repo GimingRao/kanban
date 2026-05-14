@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.models import AICodeRecord, CommitStat, Repo, User
+from app.core.models import AICodeRecord, CommitFileDiff, CommitStat, Repo, User
 from app.utils import to_app_timezone
 
 
@@ -209,3 +210,76 @@ def get_user_profile_payload(
         },
         "recent_ai_records": ai_items,
     }
+
+
+COMMIT_DETAIL_UNAVAILABLE_REASON = "行级明细仅保留最近一个月，或该提交处理时尚未启用行级明细。"
+
+
+def get_commit_detail_payload(
+    session: Session,
+    *,
+    commit_id: int,
+    current_user: User,
+) -> dict[str, Any]:
+    """返回提交详情，包含文件级新增行与 AI 命中标记。"""
+    commit = session.get(CommitStat, commit_id)
+    if commit is None or commit.is_deleted:
+        raise ValueError("commit_not_found")
+
+    if not current_user.is_admin and current_user.id != commit.user_id:
+        raise PermissionError("forbidden")
+
+    additions = int(commit.additions or 0)
+    ai_lines = int(commit.ai_generated_lines or 0)
+    human_lines = max(additions - ai_lines, 0)
+    ai_ratio = round(ai_lines / additions, 4) if additions > 0 else 0.0
+
+    repo = commit.repo
+    result: dict[str, Any] = {
+        "id": int(commit.id),
+        "message": commit.message,
+        "commit_url": commit.commit_url,
+        "committed_at": commit.committed_at.isoformat() if commit.committed_at else None,
+        "repo": {
+            "id": int(repo.id),
+            "name": repo.name,
+            "web_url": getattr(repo, "web_url", None),
+            "project_name": getattr(repo, "project_name", None),
+        },
+        "additions": additions,
+        "files_changed": int(commit.files_changed or 0),
+        "ai_generated_lines": ai_lines,
+        "human_lines": human_lines,
+        "ai_ratio": ai_ratio,
+        "has_file_diff_detail": False,
+        "detail_unavailable_reason": None,
+        "files": [],
+    }
+
+    file_diffs = (
+        session.query(CommitFileDiff)
+        .filter(CommitFileDiff.commit_id == commit_id)
+        .order_by(CommitFileDiff.file_path)
+        .all()
+    )
+
+    if file_diffs:
+        result["has_file_diff_detail"] = True
+        for record in file_diffs:
+            added_lines = json.loads(record.added_lines_json)
+            ai_positions = set(json.loads(record.ai_line_positions_json))
+            for line in added_lines:
+                line["is_ai_generated"] = line["position"] in ai_positions
+            result["files"].append(
+                {
+                    "file_path": record.file_path,
+                    "file_name": record.file_path.rsplit("/", 1)[-1],
+                    "added_line_count": record.added_line_count,
+                    "ai_line_count": record.ai_line_count,
+                    "added_lines": added_lines,
+                }
+            )
+    else:
+        result["detail_unavailable_reason"] = COMMIT_DETAIL_UNAVAILABLE_REASON
+
+    return result

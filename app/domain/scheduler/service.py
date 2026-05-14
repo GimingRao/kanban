@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import get_session_factory
 from app.domain.ai_code_cleanup import cleanup_expired_ai_code_records
+from app.domain.commit_file_diffs.service import cleanup_expired_commit_file_diffs
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,39 @@ def _run_ai_code_cleanup() -> None:
         )
 
 
+def _run_commit_file_diff_cleanup() -> None:
+    """Execute commit file diff cleanup task.
+
+    Deletes CommitFileDiff records older than 30 days.
+    """
+    session_factory = get_session_factory()
+    retention_days = 30
+
+    logger.info(
+        "Starting commit_file_diff cleanup task (retention_days=%s)",
+        retention_days,
+    )
+
+    try:
+        with session_factory() as session:
+            deleted_count = cleanup_expired_commit_file_diffs(
+                session,
+                retention_days=retention_days,
+            )
+            session.commit()
+
+        logger.info(
+            "Commit file diff cleanup completed: deleted_records=%s",
+            deleted_count,
+        )
+
+    except Exception as e:
+        logger.error(
+            "Commit file diff cleanup failed: %s", e,
+            exc_info=True,
+        )
+
+
 def build_scheduler() -> BackgroundScheduler:
     settings = get_settings()
 
@@ -102,5 +136,13 @@ def build_scheduler() -> BackgroundScheduler:
         logger.info(
             f"Added AI code cleanup job with cron expression: {cron_expression}"
         )
+
+    scheduler.add_job(
+        _run_commit_file_diff_cleanup,
+        trigger=CronTrigger(hour=4, minute=0),
+        id="commit_file_diff_cleanup",
+        replace_existing=True,
+    )
+    logger.info("Added commit_file_diff cleanup job (daily at 4:00 AM)")
 
     return scheduler
