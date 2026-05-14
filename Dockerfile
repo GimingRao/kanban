@@ -18,7 +18,8 @@ COPY requirements.txt .
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libarchive-tools \
     && rm -rf /var/lib/apt/lists/*
-RUN --mount=type=cache,target=/root/.cache/pip \
+RUN --mount=type=tmpfs,target=/tmp \
+    --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
 
 # 复制应用代码
