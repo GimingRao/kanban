@@ -15,7 +15,8 @@ WORKDIR /app
 COPY requirements.txt .
 
 # 安装 RAR 解析所需的系统工具，并安装生产依赖。
-RUN apt-get update \
+RUN sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends libarchive-tools \
     && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=tmpfs,target=/tmp \
