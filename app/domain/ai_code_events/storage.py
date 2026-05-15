@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
+import hashlib
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +14,7 @@ from app.domain.users import resolve_repo, resolve_user
 from app.utils import Normalizer, normalize_datetime
 
 logger = logging.getLogger(__name__)
+DEDUP_WINDOW = timedelta(minutes=5)
 
 
 class AICodeEventStorage:
@@ -66,6 +68,25 @@ class AICodeEventStorage:
             normalized_timestamp = normalize_datetime(parsed.timestamp)
             if normalized_timestamp is None:
                 raise ValueError("parsed.timestamp is required")
+            dedup_fingerprint = self._build_dedup_fingerprint(
+                user_id=user.id,
+                repo_id=repo.id if repo is not None else None,
+                file_path=parsed.file_path,
+                ai_tool=parsed.ai_tool,
+                diff_content=parsed.diff_content,
+            )
+            if self._duplicate_content_exists(
+                session,
+                dedup_fingerprint=dedup_fingerprint,
+                timestamp=normalized_timestamp,
+            ):
+                self._duplicates_skipped += 1
+                logger.info(
+                    "Duplicate AI content skipped: event_id=%s fingerprint=%s",
+                    parsed.event_id,
+                    dedup_fingerprint,
+                )
+                return None
 
             record = AICodeRecord(
                 event_id=parsed.event_id,
@@ -76,6 +97,7 @@ class AICodeEventStorage:
                 file_path=parsed.file_path,
                 diff_content=parsed.diff_content,
                 lines_added_total=len(added_lines),
+                dedup_fingerprint=dedup_fingerprint,
                 status="pending",
             )
 
@@ -100,6 +122,46 @@ class AICodeEventStorage:
     def _event_exists(self, session: Session, event_id: str) -> bool:
         """检查事件是否已存在，避免重复入库。"""
         stmt = select(AICodeRecord).where(AICodeRecord.event_id == event_id)
+        existing = session.execute(stmt).scalars().first()
+        return existing is not None
+
+    def _build_dedup_fingerprint(
+        self,
+        *,
+        user_id: int | None,
+        repo_id: int | None,
+        file_path: str,
+        ai_tool: str,
+        diff_content: str,
+    ) -> str:
+        """根据入库核心字段生成 5 分钟内容去重指纹。"""
+        parts = [
+            str(user_id or ""),
+            str(repo_id or ""),
+            Normalizer.file_path(file_path),
+            ai_tool.strip().lower(),
+            diff_content,
+        ]
+        payload = "\x1f".join(parts)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def _duplicate_content_exists(
+        self,
+        session: Session,
+        *,
+        dedup_fingerprint: str,
+        timestamp: datetime,
+    ) -> bool:
+        """检查 5 分钟窗口内是否已有相同内容的 AI 记录。"""
+        window_start = timestamp - DEDUP_WINDOW
+        window_end = timestamp + DEDUP_WINDOW
+        stmt = (
+            select(AICodeRecord.id)
+            .where(AICodeRecord.dedup_fingerprint == dedup_fingerprint)
+            .where(AICodeRecord.timestamp >= window_start)
+            .where(AICodeRecord.timestamp <= window_end)
+            .limit(1)
+        )
         existing = session.execute(stmt).scalars().first()
         return existing is not None
 

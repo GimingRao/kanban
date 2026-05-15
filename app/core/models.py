@@ -381,6 +381,7 @@ class AICodeRecord(Base):
 
     diff_content = Column(Text, nullable=False)
     lines_added_total = Column(Integer, default=0)
+    dedup_fingerprint = Column(String(64), nullable=True)
 
     status = Column(String(20), default="pending")
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -393,6 +394,7 @@ class AICodeRecord(Base):
     __table_args__ = (
         UniqueConstraint("event_id", name="uq_ai_code_records_event_id"),
         Index("ix_ai_code_records_event_id", "event_id", unique=True),
+        Index("ix_ai_code_records_dedup_time", "dedup_fingerprint", "timestamp"),
         Index("ix_ai_code_records_timestamp", "timestamp"),
         Index("ix_ai_code_records_repo_id", "repo_id"),
         Index("ix_ai_code_records_user_id", "user_id"),

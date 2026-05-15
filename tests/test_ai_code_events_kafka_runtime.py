@@ -272,6 +272,82 @@ def test_kafka_consumer_process_message_treats_duplicate_as_success() -> None:
         Base.metadata.drop_all(bind=engine)
 
 
+def test_kafka_consumer_deduplicates_same_content_with_different_event_id_in_window() -> None:
+    """验证 5 分钟内内容相同但 event_id 不同的 AI 事件只入库一次。"""
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        _seed_user(session)
+        runner = _build_runner()
+        first_payload = _build_ai_payload()
+        second_payload = _build_ai_payload()
+        second_payload["event_id"] = "evt-kafka-runtime-duplicate-content"
+        second_payload["timestamp"] = "2026-03-12T07:24:53.950Z"
+        first_message = SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=41,
+            value={"event": "ai.code", "body": first_payload},
+        )
+        second_message = SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=42,
+            value={"event": "ai.code", "body": second_payload},
+        )
+
+        assert runner.process_message(first_message) is True
+        assert runner.process_message(second_message) is True
+
+        records = session.execute(select(AICodeRecord)).scalars().all()
+        assert len(records) == 1
+        assert records[0].event_id == "evt-kafka-runtime-1"
+        assert records[0].dedup_fingerprint
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_kafka_consumer_keeps_same_content_outside_dedup_window() -> None:
+    """验证超过 5 分钟窗口的相同内容 AI 事件会保留为独立记录。"""
+    Base.metadata.create_all(bind=engine)
+    session = TestingSessionLocal()
+    try:
+        _seed_user(session)
+        runner = _build_runner()
+        first_payload = _build_ai_payload()
+        second_payload = _build_ai_payload()
+        second_payload["event_id"] = "evt-kafka-runtime-later-content"
+        second_payload["timestamp"] = "2026-03-12T07:27:54.950Z"
+        first_message = SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=43,
+            value={"event": "ai.code", "body": first_payload},
+        )
+        second_message = SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=44,
+            value={"event": "ai.code", "body": second_payload},
+        )
+
+        assert runner.process_message(first_message) is True
+        assert runner.process_message(second_message) is True
+
+        records = session.execute(
+            select(AICodeRecord).order_by(AICodeRecord.timestamp)
+        ).scalars().all()
+        assert [record.event_id for record in records] == [
+            "evt-kafka-runtime-1",
+            "evt-kafka-runtime-later-content",
+        ]
+        assert records[0].dedup_fingerprint == records[1].dedup_fingerprint
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=engine)
+
+
 def test_kafka_consumer_process_message_archives_failed_message_without_blocking(
     tmp_path: Path,
 ) -> None:
