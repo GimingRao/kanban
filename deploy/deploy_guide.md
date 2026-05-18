@@ -2,16 +2,16 @@
 ```bash
 cd /opt/kanban
 git pull
-docker compose -f deploy/docker-compose.full.yml up -d --build
-docker compose -f deploy/docker-compose.full.yml run --rm kanban alembic upgrade head
+DOCKER_BUILDKIT=0 docker compose -f deploy/docker-compose.full.yml up -d --build
+DOCKER_BUILDKIT=0 docker compose -f deploy/docker-compose.full.yml run --rm kanban alembic upgrade head
 ```
 
 Kafka 消费失败消息会写入宿主机目录 `/opt/kanban/data/kafka_failed_messages`，容器内对应路径为 `/app/logs/ai_code_consumer/failed_messages`。
 
 只重建某一个服务：
 ```bash
-docker compose -f deploy/docker-compose.full.yml up -d --build kanban
-docker compose -f deploy/docker-compose.full.yml up -d --build git-webhook-gateway
+DOCKER_BUILDKIT=0 docker compose -f deploy/docker-compose.full.yml up -d --build kanban
+DOCKER_BUILDKIT=0 docker compose -f deploy/docker-compose.full.yml up -d --build git-webhook-gateway
 ```
 查看状态和日志：
 ```bash
