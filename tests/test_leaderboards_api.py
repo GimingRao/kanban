@@ -101,7 +101,7 @@ def test_users_search_match_name(client: TestClient, db_session: Session) -> Non
     assert data["items"][0]["user"]["name"] == "Alice Chen"
 
 
-def test_users_search_match_git_name_excludes_unqualified_results(client: TestClient, db_session: Session) -> None:
+def test_users_search_match_git_name_includes_unqualified_results(client: TestClient, db_session: Session) -> None:
     _seed_base_data(db_session)
 
     response = client.get(
@@ -111,8 +111,10 @@ def test_users_search_match_git_name_excludes_unqualified_results(client: TestCl
     assert response.status_code == 200
     data = response.json()
 
-    assert data["pagination"]["total"] == 0
-    assert data["items"] == []
+    assert data["pagination"]["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["user"]["name"] == "Delta"
+    assert data["items"][0]["qualified"] is False
 
 
 def test_users_department_filter_includes_descendants(client: TestClient, db_session: Session) -> None:
@@ -282,8 +284,9 @@ def test_users_pagination_fields_and_rank_offset(client: TestClient, db_session:
     assert response.status_code == 200
     data = response.json()
 
-    assert data["pagination"] == {"total": 2, "page": 2, "page_size": 2, "total_pages": 1}
-    assert len(data["items"]) == 0
+    assert data["pagination"] == {"total": 4, "page": 2, "page_size": 2, "total_pages": 2}
+    assert len(data["items"]) == 2
+    assert data["items"][0]["rank"] == 3
 
 
 def test_departments_pagination_fields_and_rank_offset(client: TestClient, db_session: Session) -> None:
@@ -603,21 +606,20 @@ def test_users_leaderboard_includes_rules_and_qualification(client: TestClient, 
     assert data["rules"]["min_total_lines"] == 300
     assert data["rules"]["min_commits"] == 2
 
-    assert data["pagination"]["total"] == 2
-    assert len(data["items"]) == 2
+    assert data["pagination"]["total"] == 4
+    assert len(data["items"]) == 4
 
     for item in data["items"]:
         assert "qualified" in item
         assert "commits_count" in item
-        assert item["qualified"] is True
-        assert item["metrics"]["total_lines"] >= 300
-        assert item["commits_count"] >= 2
 
-    returned_names = {item["user"]["name"] for item in data["items"]}
-    assert returned_names == {"Alice Chen", "Bob Li"}
+    items_by_name = {item["user"]["name"]: item for item in data["items"]}
+    assert set(items_by_name) == {"Alice Chen", "Bob Li", "Charlie Wang", "Delta"}
 
-    assert all(item["user"]["name"] != "Charlie Wang" for item in data["items"])
-    assert all(item["user"]["name"] != "Delta" for item in data["items"])
+    assert items_by_name["Alice Chen"]["qualified"] is True
+    assert items_by_name["Bob Li"]["qualified"] is True
+    assert items_by_name["Charlie Wang"]["qualified"] is False
+    assert items_by_name["Delta"]["qualified"] is False
 
 
 def test_departments_leaderboard_includes_rules_and_qualification(client: TestClient, db_session: Session) -> None:
@@ -782,7 +784,7 @@ def test_level3_departments_leaderboard_filters_unqualified_by_thresholds(client
     assert all(item["qualified"] is True for item in data["items"])
 
 
-def test_users_leaderboard_filters_unqualified_by_thresholds(client: TestClient, db_session: Session) -> None:
+def test_users_leaderboard_marks_unqualified_by_thresholds(client: TestClient, db_session: Session) -> None:
     repo = Repo(repo_key="repo-qual", name="Repo Qual", web_url="https://example.com/repo-qual")
     dept = Department(name="Dept Qual", parent_id=None, path="600/")
     db_session.add_all([repo, dept])
@@ -815,13 +817,13 @@ def test_users_leaderboard_filters_unqualified_by_thresholds(client: TestClient,
     assert response.status_code == 200
     data = response.json()
 
-    assert data["pagination"]["total"] == 1
-    assert len(data["items"]) == 1
-    assert data["items"][0]["user"]["id"] == qualified_user.id
-    assert data["items"][0]["qualified"] is True
-    assert data["items"][0]["commits_count"] == 3
-    assert all(it["user"]["id"] != unqualified_user.id for it in data["items"])
+    assert data["pagination"]["total"] == 2
+    assert len(data["items"]) == 2
 
-
+    items_by_user_id = {item["user"]["id"]: item for item in data["items"]}
+    assert items_by_user_id[qualified_user.id]["qualified"] is True
+    assert items_by_user_id[qualified_user.id]["commits_count"] == 3
+    assert items_by_user_id[unqualified_user.id]["qualified"] is False
+    assert items_by_user_id[unqualified_user.id]["commits_count"] == 1
 
 

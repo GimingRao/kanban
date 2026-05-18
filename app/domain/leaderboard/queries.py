@@ -220,9 +220,8 @@ def get_user_leaderboard_data(
         .outerjoin(total_lines_cte, total_lines_cte.c.user_id == User.id)
         .outerjoin(ai_lines_cte, ai_lines_cte.c.user_id == User.id)
         .where(User.id.in_(user_ids))
+        # 个人榜展示所有有新增代码的成员，是否达标由 qualified 字段表达。
         .where(total_expr > 0)
-        .where(total_expr >= min_total_lines)
-        .where(commits_expr >= min_commits)
     )
 
     if sort == "ai_ratio":

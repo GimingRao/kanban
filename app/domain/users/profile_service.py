@@ -44,6 +44,7 @@ def get_user_profile_payload(
     commit_page_size: int,
     ai_page: int,
     ai_page_size: int,
+    file_path: str | None = None,
 ) -> dict[str, Any]:
     """按日期范围查询用户画像、最近提交与 AI 代码记录。"""
     user = session.get(User, user_id)
@@ -56,6 +57,7 @@ def get_user_profile_payload(
     commit_offset = (commit_page - 1) * commit_page_size
     ai_offset = (ai_page - 1) * ai_page_size
     commit_repo_filter = True if repo_id == -1 else CommitStat.repo_id == repo_id
+    ai_repo_filter = True if repo_id == -1 else AICodeRecord.repo_id == repo_id
 
     total_stmt = (
         select(
@@ -82,7 +84,10 @@ def get_user_profile_payload(
         .where(AICodeRecord.user_id == user_id)
         .where(AICodeRecord.timestamp >= start_dt)
         .where(AICodeRecord.timestamp < end_dt)
+        .where(ai_repo_filter)
     )
+    if file_path:
+        ai_total_stmt = ai_total_stmt.where(AICodeRecord.file_path.ilike(f"%{file_path}%"))
     total_ai_records = int(session.execute(ai_total_stmt).scalar() or 0)
 
     ai_records_stmt = (
@@ -95,14 +100,19 @@ def get_user_profile_payload(
             AICodeRecord.status,
             AICodeRecord.lines_added_total,
             AICodeRecord.diff_content,
+            Repo.name.label("repo_name"),
         )
+        .join(Repo, AICodeRecord.repo_id == Repo.id)
         .where(AICodeRecord.user_id == user_id)
         .where(AICodeRecord.timestamp >= start_dt)
         .where(AICodeRecord.timestamp < end_dt)
+        .where(ai_repo_filter)
         .order_by(AICodeRecord.timestamp.desc())
         .offset(ai_offset)
         .limit(ai_page_size)
     )
+    if file_path:
+        ai_records_stmt = ai_records_stmt.where(AICodeRecord.file_path.ilike(f"%{file_path}%"))
     ai_items = []
     for row in session.execute(ai_records_stmt).all():
         diff_content = row.diff_content or ""
@@ -117,6 +127,7 @@ def get_user_profile_payload(
                 "lines_added_total": int(row.lines_added_total or 0),
                 "diff_preview": diff_content[:AI_DIFF_PREVIEW_MAX_CHARS],
                 "diff_truncated": len(diff_content) > AI_DIFF_PREVIEW_MAX_CHARS,
+                "repo_name": row.repo_name,
             }
         )
 

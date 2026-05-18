@@ -360,6 +360,7 @@ def api_user_profile(
     commit_page_size: int | None = Query(None, ge=1, le=100),
     ai_page: int | None = Query(None, ge=1),
     ai_page_size: int | None = Query(None, ge=1, le=100),
+    file_path: str | None = Query(None),
     session: Session = Depends(get_db_session),
 ) -> dict[str, Any]:
     """获取用户画像、提交和 AI 记录。"""
@@ -382,6 +383,7 @@ def api_user_profile(
             commit_page_size=effective_commit_page_size,
             ai_page=effective_ai_page,
             ai_page_size=effective_ai_page_size,
+            file_path=file_path,
         )
     except ValueError as exc:
         if str(exc) == "user_not_found":
