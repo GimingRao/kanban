@@ -380,7 +380,8 @@ def test_register_repo_api_rejects_invalid_repo_url(monkeypatch, tmp_path) -> No
     assert response.json()["detail"] == "Invalid repo_url"
 
 
-def test_register_repo_api_returns_partial_failure_when_gitlab_fails(monkeypatch, tmp_path) -> None:
+def test_register_repo_api_rejects_when_gitlab_unreachable(monkeypatch, tmp_path) -> None:
+    """GitLabService 构造在配置写入之前，连通性失败直接返回 400，不写入任何配置。"""
     config_path = tmp_path / "settings.yaml"
     save_settings(GatewaySettings(gitlab=GitLabSettings(webhook_token="hook-secret")), config_path=config_path)
     monkeypatch.setenv("GATEWAY_CONFIG_PATH", str(config_path))
@@ -400,21 +401,15 @@ def test_register_repo_api_returns_partial_failure_when_gitlab_fails(monkeypatch
         },
     )
 
-    assert response.status_code == 207
-    payload = response.json()
-    assert payload["message"] == "仓库与运行时已处理，但 WebHook 创建失败"
-    assert payload["steps"]["config"] == {
-        "status": "success",
-        "action": "created",
-        "message": "配置写入成功",
-    }
-    assert payload["steps"]["runtime_reload"] == {
-        "status": "success",
-        "action": "",
-        "message": "运行时配置已刷新",
-    }
-    assert payload["steps"]["webhook"]["status"] == "failed"
-    assert "WebHook 写入失败" in payload["steps"]["webhook"]["message"]
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert "无法访问仓库" in detail
+    assert "web_url" in detail
+    assert "token" in detail
+
+    # 确认配置未被写入
+    reloaded = load_settings(config_path)
+    assert len(reloaded.repos) == 0
 
 
 def test_register_repo_api_returns_partial_failure_when_runtime_reload_fails(monkeypatch, tmp_path) -> None:

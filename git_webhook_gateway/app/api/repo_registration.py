@@ -113,6 +113,12 @@ def build_router() -> APIRouter:
         if not normalized_token:
             raise HTTPException(status_code=400, detail="Invalid token")
 
+        # 先验证 web_url 和 token 的连通性，通过后再写入配置
+        try:
+            gitlab_service = GitLabService(repo_web_url=normalized_repo_url, token=normalized_token)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"无法访问仓库，请检查 web_url 和 token：{exc}") from exc
+
         steps: dict[str, RegisterRepoStepResult] = {
             "config": RegisterRepoStepResult(status="skipped"),
             "webhook": RegisterRepoStepResult(status="skipped"),
@@ -190,7 +196,6 @@ def build_router() -> APIRouter:
         )
 
         try:
-            gitlab_service = GitLabService(repo_web_url=upsert_result.repo.web_url, token=upsert_result.repo.token)
             hook_result = ensure_target_hook(service=gitlab_service, webhook_token=upsert_result.settings.gitlab.webhook_token)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
