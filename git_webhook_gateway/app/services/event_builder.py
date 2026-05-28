@@ -9,7 +9,7 @@ from git_webhook_gateway.app.services.gitlab_client import GitLabService
 from git_webhook_gateway.app.services.path_filter import should_ignore_path
 from git_webhook_gateway.app.utils import Normalizer
 
-_MESSAGE_SKIP_KEYWORDS = ("Merge", "merge", "合并", "cherry pick", "cherry-pick", "skip_ai_ratio")
+_MESSAGE_SKIP_KEYWORDS = ("Merge", "merge", "cherry pick", "cherry-pick", "skip_ai_ratio")
 
 
 def _is_zero_sha(sha: str | None) -> bool:

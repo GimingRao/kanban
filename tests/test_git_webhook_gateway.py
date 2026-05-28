@@ -103,6 +103,29 @@ class _FakeGitLabServiceWithFilteredMessage:
         raise AssertionError("filtered commit message should be skipped before diff is fetched")
 
 
+class _FakeGitLabServiceWithMessage:
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+    def resolve_project_name(self) -> str:
+        """返回当前测试仓库的项目名。"""
+        return "group/project"
+
+    def get_commit(self, commit_sha: str) -> _FakeCommit:
+        assert commit_sha == "abc123"
+        return _FakeCommit(message=self.message)
+
+    def get_commit_diff(self, commit_sha: str) -> list[dict[str, object]]:
+        assert commit_sha == "abc123"
+        return [
+            {
+                "old_path": "app/main.py",
+                "new_path": "app/main.py",
+                "diff": "@@ -1 +1 @@\n-print(1)\n+print(2)",
+            }
+        ]
+
+
 class _FakeGitLabServiceWithMarkdownDiff:
     def resolve_project_name(self) -> str:
         """返回当前测试仓库的项目名。"""
@@ -286,18 +309,18 @@ def test_build_commit_events_skips_message_with_merge_keyword() -> None:
     assert events == []
 
 
-def test_build_commit_events_skips_message_with_chinese_merge_keyword() -> None:
-    """验证 message 包含中文“合并”时会被直接过滤。"""
+def test_build_commit_events_keeps_message_with_chinese_merge_text() -> None:
+    """验证 message 包含中文“合并”时不再按关键词过滤。"""
     events = build_commit_events(
         repo_key="group/demo",
         repo_url="https://gitlab.example.com/group/project",
         project_name="group/project",
         delivery_id="evt-1",
         commit_shas=["abc123"],
-        gitlab_service=_FakeGitLabServiceWithFilteredMessage("合并 develop 到 main"),
+        gitlab_service=_FakeGitLabServiceWithMessage("合并 develop 到 main"),
     )
 
-    assert events == []
+    assert len(events) == 1
 
 
 def test_build_commit_events_skips_message_with_cherry_pick_keyword() -> None:
