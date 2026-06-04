@@ -430,6 +430,67 @@ def test_kafka_consumer_run_commits_failed_message_after_archiving(tmp_path: Pat
     assert list(tmp_path.glob("*.jsonl"))
 
 
+def test_kafka_consumer_run_continues_when_offset_commit_fails(tmp_path: Path) -> None:
+    """验证 offset 提交失败不会导致消费线程退出。"""
+
+    class FakeConsumer:
+        """首次提交失败，随后继续返回下一条消息。"""
+
+        def __init__(self, messages: list[SimpleNamespace]) -> None:
+            """初始化待消费消息和提交记录。"""
+            self._messages = list(messages)
+            self.commit_calls = 0
+            self.committed_offsets: list[int] = []
+
+        def poll(self, timeout_ms: int, max_records: int) -> dict[tuple[str, int], list[SimpleNamespace]]:
+            """逐条返回消息，消费完后停止循环。"""
+            del timeout_ms, max_records
+            if not self._messages:
+                runner._stop_event.set()
+                return {}
+            return {("code-events", 0): [self._messages.pop(0)]}
+
+        def commit(self, payload: dict[object, object]) -> None:
+            """首次模拟 Kafka rebalance 导致提交失败。"""
+            self.commit_calls += 1
+            if self.commit_calls == 1:
+                raise RuntimeError("consumer is not part of an active group")
+            metadata = next(iter(payload.values()))
+            self.committed_offsets.append(metadata.offset)
+
+        def close(self) -> None:
+            """模拟关闭消费者。"""
+
+    runner = _build_runner(failed_messages_dir=str(tmp_path))
+    messages = [
+        SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=10,
+            value={"event": "git.commit", "body": "invalid-payload-1"},
+        ),
+        SimpleNamespace(
+            topic="code-events",
+            partition=0,
+            offset=11,
+            value={"event": "git.commit", "body": "invalid-payload-2"},
+        ),
+    ]
+    consumer = FakeConsumer(messages)
+    runner._consumer_factory = lambda **kwargs: consumer
+
+    runner._run()
+
+    assert consumer.commit_calls == 2
+    assert consumer.committed_offsets == [12]
+    archived_lines = [
+        line
+        for path in tmp_path.glob("*.jsonl")
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(archived_lines) == 2
+
+
 def test_lifespan_starts_and_stops_ai_code_event_consumer(monkeypatch) -> None:
     """验证应用生命周期会启动并关闭共享 Topic 消费器。"""
 

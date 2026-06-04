@@ -371,12 +371,21 @@ class AICodeEventKafkaConsumerRunner:
                         if self._stop_event.is_set():
                             break
                         if self.process_message(message):
-                            self._commit_message(
-                                consumer,
-                                topic_partition_cls,
-                                offset_and_metadata_cls,
-                                message,
-                            )
+                            try:
+                                self._commit_message(
+                                    consumer,
+                                    topic_partition_cls,
+                                    offset_and_metadata_cls,
+                                    message,
+                                )
+                            except Exception:
+                                logger.exception(
+                                    "Failed to commit Kafka offset topic=%s partition=%s offset=%s consumer_index=%s",
+                                    getattr(message, "topic", ""),
+                                    getattr(message, "partition", ""),
+                                    getattr(message, "offset", ""),
+                                    consumer_index + 1,
+                                )
         finally:
             with self._consumer_lock:
                 if consumer in self._consumers:
