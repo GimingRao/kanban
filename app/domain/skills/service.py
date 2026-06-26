@@ -110,6 +110,7 @@ def list_skills_payload(
         starred_only=starred_only,
         sort=normalized_sort,
         current_user_department_id=_current_user_department_id(normalized_user),
+        is_admin=bool(normalized_user.is_admin) if normalized_user else False,
         owner_user_id=owner_user_id,
         owner_department_id=owner_department_id,
         owner_department_level=owner_department_level,
@@ -193,6 +194,7 @@ def get_skill_detail_payload(
         skill_id=skill_id,
         current_user_id=int(normalized_user.id) if normalized_user is not None else None,
         current_user_department_id=_current_user_department_id(normalized_user),
+        is_admin=bool(normalized_user.is_admin) if normalized_user else False,
     )
     if skill_result is None:
         raise ValueError("skill_not_found")
@@ -220,6 +222,7 @@ def create_skill_star_payload(
         skill_id=skill_id,
         current_user_id=int(current_user.id),
         current_user_department_id=_current_user_department_id(current_user),
+        is_admin=bool(current_user.is_admin),
     )
     if skill_result is None:
         raise ValueError("skill_not_found")
@@ -248,6 +251,7 @@ def delete_skill_star_payload(
         skill_id=skill_id,
         current_user_id=int(current_user.id),
         current_user_department_id=_current_user_department_id(current_user),
+        is_admin=bool(current_user.is_admin),
     )
     if skill_result is None:
         raise ValueError("skill_not_found")

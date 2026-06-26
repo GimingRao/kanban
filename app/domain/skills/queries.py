@@ -33,13 +33,16 @@ def _department_level_expr(department_path) -> object:
     return func.length(department_path) - func.length(func.replace(department_path, "/", ""))
 
 
-def _apply_skill_visibility_filter(stmt, *, current_user_department_id: int | None):
+def _apply_skill_visibility_filter(stmt, *, current_user_department_id: int | None, is_admin: bool = False):
     """对 Skill 查询应用部门可见性过滤。
 
     可见规则：
     - Skill 未配置可见部门 → 全员可见
     - Skill 配置了可见部门 → 仅当前用户所属部门命中时可见
+    - 管理员（is_admin=True）→ 无视可见性限制，可以看到所有 Skill
     """
+    if is_admin:
+        return stmt
     visible_conditions = [~Skill.visible_departments.any()]
     if current_user_department_id is not None:
         visible_conditions.append(
@@ -61,6 +64,7 @@ def query_skills(
     starred_only: bool,
     sort: str,
     current_user_department_id: int | None = None,
+    is_admin: bool = False,
     owner_user_id: int | None = None,
     owner_department_id: int | None = None,
     owner_department_level: int | None = None,
@@ -101,7 +105,7 @@ def query_skills(
     if user_star_subquery is not None:
         stmt = stmt.outerjoin(user_star_subquery, user_star_subquery.c.skill_id == Skill.id)
 
-    stmt = _apply_skill_visibility_filter(stmt, current_user_department_id=current_user_department_id)
+    stmt = _apply_skill_visibility_filter(stmt, current_user_department_id=current_user_department_id, is_admin=is_admin)
 
     normalized_keyword = (keyword or "").strip().lower()
     if normalized_keyword:
@@ -258,6 +262,7 @@ def get_skill_by_id(
     skill_id: int,
     current_user_id: int | None = None,
     current_user_department_id: int | None = None,
+    is_admin: bool = False,
 ) -> SkillQueryResult | None:
     """根据主键查询单个 Skill 详情及星标信息。"""
     star_count_subquery = (
@@ -295,7 +300,7 @@ def get_skill_by_id(
     if user_star_subquery is not None:
         stmt = stmt.outerjoin(user_star_subquery, user_star_subquery.c.skill_id == Skill.id)
 
-    stmt = _apply_skill_visibility_filter(stmt, current_user_department_id=current_user_department_id)
+    stmt = _apply_skill_visibility_filter(stmt, current_user_department_id=current_user_department_id, is_admin=is_admin)
 
     row = session.execute(stmt).one_or_none()
     if row is None:
