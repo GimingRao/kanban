@@ -19,7 +19,10 @@ RUN sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.li
     && apt-get update \
     && apt-get install -y --no-install-recommends libarchive-tools \
     && rm -rf /var/lib/apt/lists/*
-RUN pip install -r requirements.txt
+# 安装依赖：使用 BuildKit cache mount 缓存 pip 下载，避免重复拉取。
+# 通过独立 BuildKit builder (kanban-builder) 构建以支持 --mount 语法。
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
 
 # 复制应用代码
 COPY . .

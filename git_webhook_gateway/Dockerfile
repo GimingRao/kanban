@@ -11,7 +11,10 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /srv
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# 安装依赖：使用 BuildKit cache mount 缓存 pip 下载，避免重复拉取。
+# 通过独立 BuildKit builder (kanban-builder) 构建以支持 --mount 语法。
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
 
 COPY . /srv/git_webhook_gateway
 

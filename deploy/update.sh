@@ -24,11 +24,15 @@ echo "[1/4] 拉取最新代码..."
 git pull
 
 echo "[2/4] 构建 Docker 镜像并部署..."
-DOCKER_BUILDKIT=0 docker compose -f deploy/docker-compose.full.yml up -d --build
+# 使用独立 BuildKit builder (kanban-builder) 构建：
+# - Docker 23.0.1 内嵌 BuildKit 在本机存在 gRPC healthcheck 卡死问题，需用独立容器绕开；
+# - BUILDX_BUILDER 让 docker compose 的 build 阶段走 kanban-builder；
+# - Dockerfile 里的 --mount=type=cache 缓存 pip 下载，依赖不变时秒级完成。
+BUILDX_BUILDER=kanban-builder docker compose -f deploy/docker-compose.full.yml up -d --build
 
 
 echo "[3/4] 执行数据库迁移..."
-DOCKER_BUILDKIT=0 docker compose -f deploy/docker-compose.full.yml run --rm kanban alembic upgrade head
+BUILDX_BUILDER=kanban-builder docker compose -f deploy/docker-compose.full.yml run --rm kanban alembic upgrade head
 
 echo "[4/4] 验证容器状态..."
 sleep 10
