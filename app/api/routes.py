@@ -430,7 +430,7 @@ def api_commit_detail(
 @router.get("/departments/tree")
 def api_departments_tree(
     session: Session = Depends(get_db_session),
-    _: User = Depends(require_admin_user),
+    _: User = Depends(get_current_active_user),
 ) -> list[dict[str, Any]]:
     """获取部门树。"""
     return departments_service.list_departments(session)
