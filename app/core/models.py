@@ -104,6 +104,7 @@ class User(Base):
     password_hash = Column(String(255), nullable=False, default="")
     must_change_password = Column(Boolean, nullable=False, default=True)
     is_admin = Column(Boolean, nullable=False, default=False)
+    is_agent = Column(Boolean, nullable=False, default=False)
     last_login_at = Column(DateTime, nullable=True)
     status = Column(String(32), nullable=False, default="active")
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

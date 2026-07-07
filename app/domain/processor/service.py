@@ -51,6 +51,15 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
     skipped_fingerprint_in_db = 0
     inserted_commits = 0
 
+    # 预查 Agent 用户 ID 集合：Agent 账号的 commit 全部计入 AI 代码，跳过行级匹配。
+    all_user_ids = {int(item["user_id"]) for item in stats if item.get("user_id") is not None}
+    agent_user_ids: set[int] = set()
+    if all_user_ids:
+        agent_rows = session.execute(
+            select(User.id).where(User.id.in_(all_user_ids), User.is_agent == True)  # noqa: E712
+        ).all()
+        agent_user_ids = {int(r[0]) for r in agent_rows}
+
     for item in stats:
         commit_url = str(item["commit_url"]).strip()
         patch_fingerprint = str(item["patch_fingerprint"]).strip()
@@ -107,7 +116,10 @@ def process_commit_stats(session: Session, stats: list[dict[str, Any]]) -> None:
         inserted_commits += 1
 
         diff_content = item.get("diff", "")
-        if diff_content:
+        if diff_content and item["user_id"] in agent_user_ids:
+            # Agent 账号：全部新增行直接计为 AI 代码，且不进入行级匹配（避免被覆盖回 0）。
+            commit.ai_generated_lines = commit.additions
+        elif diff_content:
             new_commits_with_diffs.append((commit, diff_content))
 
         day_value = item["committed_at"].date()

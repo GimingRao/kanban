@@ -49,6 +49,12 @@ class WorkerProfileBindRequest(BaseModel):
     worker_id: str
 
 
+class UserAgentFlagRequest(BaseModel):
+    """设置用户 Agent 标志请求。"""
+
+    is_agent: bool
+
+
 class RepoProjectUpdateRequest(BaseModel):
     """更新仓库元数据请求。"""
 
@@ -520,6 +526,26 @@ def api_bind_user_worker_profile(
         "email": user.email,
         "department_id": user.department_id,
         "worker_id": user.worker_id,
+    }
+
+
+@router.patch("/users/{user_id}/agent-flag")
+def api_set_user_agent_flag(
+    payload: UserAgentFlagRequest,
+    user_id: int = Path(..., ge=1),
+    session: Session = Depends(get_db_session),
+    _: User = Depends(require_admin_user),
+) -> dict[str, Any]:
+    """设置用户是否为 Agent（Agent 账号的 commit 全部计入 AI 代码）。"""
+    user = session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_agent = bool(payload.is_agent)
+    session.commit()
+    return {
+        "id": int(user.id),
+        "name": user.name,
+        "is_agent": bool(user.is_agent),
     }
 
 

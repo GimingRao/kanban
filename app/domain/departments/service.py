@@ -36,7 +36,7 @@ def get_subdepartment_ids(session: Session, department_id: int) -> list[int]:
 
 def get_department_users(session: Session, department_id: int) -> list[dict[str, Any]]:
     """获取部门下的用户列表。"""
-    columns = (User.id, User.git_name, User.name, User.email, User.department_id, User.worker_id)
+    columns = (User.id, User.git_name, User.name, User.email, User.department_id, User.worker_id, User.is_agent)
 
     if department_id == -1:
         rows = session.execute(select(*columns).where(User.department_id.is_(None))).all()
@@ -56,6 +56,7 @@ def get_department_users(session: Session, department_id: int) -> list[dict[str,
             "email": row.email,
             "department_id": row.department_id,
             "worker_id": row.worker_id,
+            "is_agent": bool(row.is_agent),
         }
         for row in rows
     ]
@@ -70,7 +71,7 @@ def list_department_users_page(
     page_size: int = 20,
 ) -> dict[str, Any]:
     """按部门返回用户分页结果，支持姓名/邮箱/工号搜索。"""
-    columns = (User.id, User.git_name, User.name, User.email, User.department_id, User.worker_id)
+    columns = (User.id, User.git_name, User.name, User.email, User.department_id, User.worker_id, User.is_agent)
     statement = select(*columns)
 
     if department_id == -1:
@@ -114,6 +115,7 @@ def list_department_users_page(
                 "email": row.email,
                 "department_id": row.department_id,
                 "worker_id": row.worker_id,
+                "is_agent": bool(row.is_agent),
             }
             for row in rows
         ],
