@@ -352,6 +352,56 @@ def test_skill_visibility_allows_matching_department_user(client: TestClient, db
     assert {item["name"] for item in response.json()["items"]} == {"GitHub PR Assistant", "Feishu Robot Helper"}
 
 
+def test_skill_visibility_allows_descendant_department_user(client: TestClient, db_session: Session) -> None:
+    """验证可见部门的后代部门用户也能看到受限 Skill（向下继承）。"""
+    _seed_skills(db_session)
+    # 部门层级：根(10) -> 父(20) -> 子(30)，可见部门配置在父部门
+    db_session.add_all([
+        Department(id=10, name="集团", path="1/10/", parent_id=None),
+        Department(id=20, name="研发部", path="1/10/20/", parent_id=10),
+        Department(id=30, name="后端组", path="1/10/20/30/", parent_id=20),
+    ])
+    restricted_skill = db_session.query(Skill).filter(Skill.name == "GitHub PR Assistant").one()
+    db_session.add(SkillVisibleDepartment(skill_id=int(restricted_skill.id), department_id=20))
+    db_session.commit()
+    # 当前用户位于子部门(30)，是配置部门(20)的后代
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=103,
+        email="descendant-user@example.com",
+        department_id=30,
+    )
+
+    response = client.get("/api/v1/skills")
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+    assert response.status_code == 200
+    assert {item["name"] for item in response.json()["items"]} == {"GitHub PR Assistant", "Feishu Robot Helper"}
+
+
+def test_skill_visibility_blocks_unrelated_department_user(client: TestClient, db_session: Session) -> None:
+    """验证与可见部门无祖先关系的部门用户看不到受限 Skill。"""
+    _seed_skills(db_session)
+    db_session.add_all([
+        Department(id=10, name="集团", path="1/10/"),
+        Department(id=40, name="市场部", path="1/40/"),
+    ])
+    restricted_skill = db_session.query(Skill).filter(Skill.name == "GitHub PR Assistant").one()
+    db_session.add(SkillVisibleDepartment(skill_id=int(restricted_skill.id), department_id=10))
+    db_session.commit()
+    # 当前用户位于无关分支(40)，不是配置部门(10)的后代（兄弟分支，path 前缀不匹配）
+    client.app.dependency_overrides[get_current_active_user] = lambda: _override_current_user(
+        user_id=104,
+        email="unrelated-user@example.com",
+        department_id=40,
+    )
+
+    response = client.get("/api/v1/skills")
+
+    client.app.dependency_overrides.pop(get_current_active_user, None)
+    assert response.status_code == 200
+    assert [item["name"] for item in response.json()["items"]] == ["Feishu Robot Helper"]
+
+
 def test_update_skill_owner_not_blocked_by_visibility(client: TestClient, db_session: Session) -> None:
     """验证 owner 即使不在可见部门内也能继续更新自己的 Skill。"""
     _seed_user(db_session, user_id=101, email="skills-owner@example.com")

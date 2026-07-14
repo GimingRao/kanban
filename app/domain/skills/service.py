@@ -109,7 +109,7 @@ def list_skills_payload(
         current_user_id=int(normalized_user.id) if normalized_user is not None else None,
         starred_only=starred_only,
         sort=normalized_sort,
-        current_user_department_id=_current_user_department_id(normalized_user),
+        current_user_department_path=_current_user_department_path(session, normalized_user),
         is_admin=bool(normalized_user.is_admin) if normalized_user else False,
         owner_user_id=owner_user_id,
         owner_department_id=owner_department_id,
@@ -193,7 +193,7 @@ def get_skill_detail_payload(
         session,
         skill_id=skill_id,
         current_user_id=int(normalized_user.id) if normalized_user is not None else None,
-        current_user_department_id=_current_user_department_id(normalized_user),
+        current_user_department_path=_current_user_department_path(session, normalized_user),
         is_admin=bool(normalized_user.is_admin) if normalized_user else False,
     )
     if skill_result is None:
@@ -221,7 +221,7 @@ def create_skill_star_payload(
         session,
         skill_id=skill_id,
         current_user_id=int(current_user.id),
-        current_user_department_id=_current_user_department_id(current_user),
+        current_user_department_path=_current_user_department_path(session, current_user),
         is_admin=bool(current_user.is_admin),
     )
     if skill_result is None:
@@ -250,7 +250,7 @@ def delete_skill_star_payload(
         session,
         skill_id=skill_id,
         current_user_id=int(current_user.id),
-        current_user_department_id=_current_user_department_id(current_user),
+        current_user_department_path=_current_user_department_path(session, current_user),
         is_admin=bool(current_user.is_admin),
     )
     if skill_result is None:
@@ -476,11 +476,12 @@ def _require_authenticated_skill_user(current_user: User | None) -> User:
     return current_user
 
 
-def _current_user_department_id(current_user: User | None) -> int | None:
-    """获取当前用户的部门 ID，用于可见性过滤。"""
-    if current_user is None:
+def _current_user_department_path(session: Session, current_user: User | None) -> str | None:
+    """获取当前用户所属部门的 path，用于可见性过滤（向下继承）。"""
+    if current_user is None or current_user.department_id is None:
         return None
-    return int(current_user.department_id) if current_user.department_id is not None else None
+    department = session.get(Department, current_user.department_id)
+    return department.path if department is not None else None
 
 
 def _normalize_skill_sort(sort: str | None) -> str:
