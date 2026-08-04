@@ -38,3 +38,7 @@ minio:
   secret_key: "KanbanMinio@2026!"
   bucket: "skills"
   secure: false
+
+langfuse:
+  base_url: "http://192.168.3.25:3002"
+  api_key: "pk-lf-default-001:sk-lf-default-001"

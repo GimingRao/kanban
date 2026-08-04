@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI
 
 from .ai_code_events import router as ai_code_events_router
+from .ai_usage import router as ai_usage_router
 from .bi import router as bi_router
 from .auth import router as auth_router
 from .auth_runtime import install_auth_middleware, install_exception_handlers
@@ -33,6 +34,7 @@ def create_app(*, require_auth: bool = False, app_kwargs: dict[str, Any] | None 
     app.include_router(auth_router)
     app.include_router(main_router)
     app.include_router(ai_code_events_router)
+    app.include_router(ai_usage_router)
     app.include_router(bi_router)
     app.include_router(commit_ingest_router)
     app.include_router(department_metrics_router)

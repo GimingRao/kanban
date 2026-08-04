@@ -125,6 +125,13 @@ class MinioSettings(BaseModel):
     secure: bool = Field(False, description="是否使用 HTTPS")
 
 
+class LangfuseSettings(BaseModel):
+    """Langfuse 公开 API 配置。"""
+
+    base_url: str = Field("", description="Langfuse 公开 API 基础地址")
+    api_key: str = Field("", description="Langfuse 公开 API 密钥，格式为 pk:sk")
+
+
 class Settings(BaseModel):
     """应用总配置。"""
 
@@ -136,6 +143,7 @@ class Settings(BaseModel):
     feishu: FeishuSettings | None = None
     kafka: KafkaSettings | None = None
     minio: MinioSettings | None = None
+    langfuse: LangfuseSettings | None = None
 
 
 @lru_cache
@@ -155,6 +163,7 @@ def get_settings(config_path: str | Path = "config/settings.yaml") -> Settings:
         feishu=_load_feishu_config(config_data),
         kafka=_load_kafka_config(config_data),
         minio=_load_minio_config(config_data),
+        langfuse=_load_langfuse_config(config_data),
     )
 
 
@@ -191,3 +200,11 @@ def _load_minio_config(config_data: dict[str, Any]) -> MinioSettings | None:
     if not minio_config:
         return None
     return MinioSettings(**minio_config)
+
+
+def _load_langfuse_config(config_data: dict[str, Any]) -> LangfuseSettings | None:
+    """按需加载 Langfuse 配置。"""
+    langfuse_config = config_data.get("langfuse")
+    if not langfuse_config:
+        return None
+    return LangfuseSettings(**langfuse_config)
